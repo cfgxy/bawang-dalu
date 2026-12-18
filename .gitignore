@@ -1,0 +1,29 @@
+# Clean-room Tier 0 local research isolation (NEVER commit or package)
+research/
+*.nes
+*.unf
+*.fds
+*.chr
+*.prg
+*.sav
+*.cdl
+*.mlb
+*.tbl
+*.nsf
+
+# Dependencies & builds
+node_modules/
+dist/
+build/
+.vite/
+
+# Python / Extractor venv
+.venv/
+__pycache__/
+*.pyc
+
+# OS / Logs / Env
+.DS_Store
+*.log
+.env
+.env.local
