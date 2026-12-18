@@ -6,6 +6,7 @@ import re
 
 
 VERSION = 'm1-redacted-v1'
+BATCH1 = 'batch-1b'
 STATUS = ('unverified', 'not_applicable')
 TOKEN = re.compile(r'[a-z][a-z0-9_-]{0,63}')
 
@@ -58,6 +59,15 @@ SCHEMA = {
                   'evidence_level review_result',
 }
 FIELDS = {name: dict(spec.partition(':')[::2] for spec in specs.split()) for name, specs in SCHEMA.items()}
+
+# Batch-1b extends (rather than invalidates) earlier v1 manifests.
+BATCH_FIELDS = {
+    'officers': {'appearance_city': '@cities', 'appearance_year': 'int'},
+    'cities': {'production_indices': 'int{}', 'event_cooldown': 'int'},
+    'factions': {'initial_control': '', 'capital': '@cities'},
+    'tactics_statuses': {'availability_profiles': 'int{}'},
+    'terrain': {'tile_codes': 'int[]', 'battle_category': '@terrain'},
+}
 
 
 def missing(value):
@@ -124,6 +134,163 @@ def load_contract(path):
         return json.load(stream, object_pairs_hook=unique_keys, parse_constant=reject_constant)
 
 
+def _check_batch1(manifest):
+    kinds = {'cities': 'city', 'officers': 'officer', 'factions': 'faction', 'topology_nodes': 'node',
+             'topology_edges': 'edge', 'tactics_statuses': 'tactic', 'terrain': 'terrain'}
+    for collection in FIELDS.keys() - kinds.keys() - {'scenarios'}:
+        if manifest[collection] != 'unverified':
+            raise ValueError(f'{collection}: not substantiated by batch-1b')
+    tables = {}
+    for collection, prefix in kinds.items():
+        rows = manifest[collection]
+        if not isinstance(rows, list) or not rows:
+            raise ValueError(f'batch-1b requires a nonempty {collection} collection')
+        tables[collection] = {row['id']: row for row in rows}
+        if set(tables[collection]) != {f'{prefix}-{i:03d}' for i in range(1, len(rows) + 1)}:
+            raise ValueError(f'{collection}: expected consecutive anonymous IDs')
+        if any(not set(BATCH_FIELDS.get(collection, {})) <= row.keys() for row in rows):
+            raise ValueError(f'{collection}: missing batch-1b fields')
+
+    scenarios = manifest['scenarios']
+    if not isinstance(scenarios, list) or len(scenarios) != 1:
+        raise ValueError('batch-1b requires one initial scenario')
+    scenario = scenarios[0]
+    year, month = scenario['year'], scenario['month']
+    if (scenario['scenario_version'] != BATCH1 or type(year) is not int or not 100 <= year <= 355 or
+            type(month) is not int or scenario['id'] != f'scenario-{year:03d}-{month:02d}'):
+        raise ValueError('invalid batch-1b scenario date or ID')
+    factions = tables['factions']
+    for field in ('factions', 'player_seats'):
+        value = scenario[field]
+        if not isinstance(value, list) or len(value) != len(factions) or any(not token(x) for x in value) or set(value) != factions.keys():
+            raise ValueError(f'scenario {field} must list each faction exactly once')
+
+    def bounded(value, lower, upper, location):
+        if value == {'status': 'verified', 'value': 0}:
+            value = 0
+        if type(value) is not int or not lower <= value <= upper:
+            raise ValueError(f'{location}: outside verified batch-1b domain')
+        return value
+
+    station = {}
+    for city in tables['cities'].values():
+        owner, roster = city['faction'], city['stationed_officers']
+        if owner is not None and not token(owner):
+            raise ValueError('city faction must be a known faction or null for neutral')
+        if not isinstance(roster, list) or len(roster) > 10 or not all(map(token, roster)):
+            raise ValueError('invalid initial city roster')
+        if owner is None and roster:
+            raise ValueError('neutral city has stationed officers')
+        for officer in roster:
+            if officer in station:
+                raise ValueError('duplicate stationed officer')
+            station[officer] = (city['id'], owner)
+        bounded(city['population'], 0, 0x7fff, 'city population scalar')
+        bounded(city['event_cooldown'], 0, 255, 'city event cooldown')
+        require_keys(city['inventory'], {'money', 'food', 'trade-stock'}, 'city inventory')
+        require_keys(city['production_indices'], {'money', 'food'}, 'city production indices')
+        for key, value in city['inventory'].items():
+            bounded(value, 0, 99 if key == 'trade-stock' else 9999, 'city inventory')
+        for value in city['production_indices'].values():
+            bounded(value, 0, 0x03ff, 'city production index')
+
+    schedule_counts = {}
+    for identifier, officer in tables['officers'].items():
+        stationed = identifier in station
+        flag = officer['status']
+        if flag != ('stationed' if stationed else 'inactive') or officer['expedition_unit'] is not None:
+            raise ValueError('officer initial status conflicts with city roster')
+        if (officer['city'], officer['faction']) != station.get(identifier, (None, None)):
+            raise ValueError('officer city or faction disagrees with initial roster')
+        attrs = officer['base_attributes']
+        require_keys(attrs, {'attribute-001', 'attribute-002', 'attribute-003', 'attribute-004', 'attribute-005',
+                             'reserved-006', 'word-001', 'word-002', 'byte-011', 'byte-012'}, 'officer base attributes')
+        for index in range(1, 6):
+            bounded(attrs[f'attribute-{index:03d}'], 8, 100, 'officer attribute')
+        bounded(attrs['reserved-006'], 0, 0, 'officer reserved byte')
+        for field, allowed in OFFICER_WORDS.items():
+            if bounded(attrs[field], 0, max(allowed), field) not in allowed:
+                raise ValueError('officer word outside verified domain')
+        bounded(attrs['byte-011'], 0, 181, 'officer trailing scalar')
+        if bounded(attrs['byte-012'], 1, 70, 'officer state byte') & 3 != (2 if stationed else 1):
+            raise ValueError('officer state bits disagree with initial roster')
+        appearance_city, appearance_year = officer['appearance_city'], officer['appearance_year']
+        if appearance_city is None and appearance_year is None:
+            continue
+        if stationed or not token(appearance_city):
+            raise ValueError('officer appearance schedule conflicts with initial roster or city')
+        bounded(appearance_year, max(year, 189), 210, 'officer appearance year')
+        schedule_counts[appearance_city] = schedule_counts.get(appearance_city, 0) + 1
+    if schedule_counts.keys() != tables['cities'].keys() or max(schedule_counts.values()) > 10:
+        raise ValueError('appearance schedule must contain 1..10 entries per city')
+
+    for faction in factions.values():
+        ruler = faction['ruler']
+        if (faction['scenario'] != scenario['id'] or faction['initial_control'] != 'unselected' or
+                not token(ruler) or station.get(ruler, (None, None))[1] != faction['id']):
+            raise ValueError('faction ruler, control state or scenario link conflicts with initial roster')
+        capital = faction['capital']
+        if not missing(capital) and tables['cities'][capital]['faction'] != faction['id']:
+            raise ValueError('faction capital is not a city it owns')
+
+    nodes = tables['topology_nodes']
+    if (any(row['node_kind'] != 'city' or row['city'] != 'city-' + row['id'][5:] for row in nodes.values()) or
+            len(nodes) != len(tables['cities'])):
+        raise ValueError('topology nodes must cover the city indices exactly')
+    neighbors = {identifier: set() for identifier in nodes}
+    for edge in tables['topology_edges'].values():
+        a, b = edge['from_node'], edge['to_node']
+        if a not in nodes or b not in nodes or a == b or b in neighbors[a] or edge['direction'] != 'bidirectional':
+            raise ValueError('topology requires unique bidirectional edges between distinct nodes')
+        neighbors[a].add(b)
+        neighbors[b].add(a)
+    if any(len(conn) >= 8 for conn in neighbors.values()):
+        raise ValueError('topology degree exceeds the sentinel-terminated record capacity')
+    seen, pending = set(), [next(iter(nodes))]
+    while pending:
+        node = pending.pop()
+        if node not in seen:
+            seen.add(node)
+            pending.extend(neighbors[node] - seen)
+    if seen != nodes.keys():
+        raise ValueError('topology adjacency is disconnected')
+
+    tactics = tables['tactics_statuses']
+    if len(tactics) != 16:
+        raise ValueError('tactics must cover the four-bit dispatch domain')
+    all_profiles = {}
+    for tactic in tactics.values():
+        profiles = tactic['availability_profiles']
+        if (tactic['category'] != 'tactic' or not isinstance(profiles, dict) or not profiles or
+                any(not re.fullmatch(r'profile-[0-9]{3}', p) for p in profiles)):
+            raise ValueError('invalid tactic eligibility profiles')
+        for profile, slot in profiles.items():
+            all_profiles.setdefault(profile, []).append(bounded(slot, 1, len(tactics), 'tactic menu slot'))
+    if all_profiles.keys() != {f'profile-{i:03d}' for i in range(1, len(all_profiles) + 1)}:
+        raise ValueError('eligibility profile IDs must be consecutive')
+    if any(sorted(slots) != list(range(1, len(slots) + 1)) for slots in all_profiles.values()):
+        raise ValueError('eligibility profile slots must be unique and consecutive')
+
+    covered = set()
+    for row in tables['terrain'].values():
+        index = int(row['id'][8:]) - 1
+        codes = row['tile_codes']
+        expected = row['id'] if index < 6 else 'terrain-003'
+        if row['category'] != 'tile-class' or row['battle_category'] != expected or not isinstance(codes, list) or not codes:
+            raise ValueError('invalid terrain lookup class or battle fallback')
+        for code in codes:
+            code = bounded(code, 0, 127, 'terrain tile lookup code')
+            if code in covered:
+                raise ValueError('duplicate terrain tile lookup code')
+            covered.add(code)
+    if covered != set(range(128)) or len(tables['terrain']) < 6:
+        raise ValueError('terrain lookup classes do not cover the tile code domain')
+
+
+OFFICER_WORDS = {'word-001': {0, 1000, 2000, 3500, 5000},
+                 'word-002': {0, 200, 300, 500, 700, 800, 1000}}
+
+
 def validate_contract(manifest):
     require_keys(manifest, {'contract_version', *FIELDS}, 'manifest')
     if manifest['contract_version'] != VERSION:
@@ -132,6 +299,8 @@ def validate_contract(manifest):
     ids = {}
     references = []
     stationed, on_expedition = set(), set()
+    roster_ids = set()
+    batch = False
     counts = {}
     for name, fields in FIELDS.items():
         records = manifest[name]
@@ -143,16 +312,19 @@ def validate_contract(manifest):
             raise ValueError(f'{name}: expected list of records or a missing status')
         for i, row in enumerate(records):
             loc = f'{name}[{i}]'
-            require_keys(row, {'id', *fields}, loc)
+            extensions = BATCH_FIELDS.get(name, {})
+            present = {key: kind for key, kind in extensions.items() if isinstance(row, dict) and key in row}
+            require_keys(row, {'id', *fields, *present}, loc)
+            batch |= bool(present) or (name == 'scenarios' and row['scenario_version'] == BATCH1)
             identifier = row['id']
             valid_id = token(identifier)
             if name == 'field_specs' and isinstance(identifier, str):
                 domain, _, field = identifier.partition('.')
-                valid_id = field in FIELDS.get(domain, {})
+                valid_id = field in FIELDS.get(domain, {}) or field in BATCH_FIELDS.get(domain, {})
             if not valid_id or identifier in ids[name]:
                 raise ValueError(f'{loc}: invalid or duplicate id')
             ids[name].add(identifier)
-            for field, kind in fields.items():
+            for field, kind in {**fields, **present}.items():
                 validate_value(row[field], kind, f'{loc}.{field}', references)
             if name == 'officers':
                 if not missing(row['city']):
@@ -160,7 +332,13 @@ def validate_contract(manifest):
                 if not missing(row['expedition_unit']):
                     on_expedition.add(identifier)
             if name == 'cities' and not missing(row['stationed_officers']):
-                stationed.update(key for key in row['stationed_officers'] if not missing(key))
+                for key in row['stationed_officers']:
+                    if missing(key):
+                        continue
+                    if key in roster_ids:
+                        raise ValueError('duplicate stationed officer')
+                    roster_ids.add(key)
+                    stationed.add(key)
             if name == 'units' and not missing(row['officers']):
                 on_expedition.update(key for key in row['officers'] if not missing(key))
             if name == 'formula_cards':
@@ -176,6 +354,8 @@ def validate_contract(manifest):
         raise ValueError('dangling references: ' + '; '.join(dangling))
     if conflicts := stationed & on_expedition:
         raise ValueError('officers both stationed and on expedition: ' + ', '.join(sorted(conflicts)))
+    if batch:
+        _check_batch1(manifest)
     canonical = json.dumps(normalized, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
     return {'contract_version': VERSION, 'counts': counts, 'dangling_references': 0,
             'sha256': sha256(canonical.encode('ascii')).hexdigest()}

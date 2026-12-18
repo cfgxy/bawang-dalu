@@ -14,7 +14,7 @@ PRG_BANKS = 32
 CHR_BANKS = 256
 WRAM_BYTES = 8192
 RESEARCH = Path('research/rom-analysis')
-DEFAULT_INPUT = RESEARCH / 'baseline.nes'
+DEFAULT_INPUT = (RESEARCH / 'baseline').with_suffix('.nes')
 DEFAULT_OUTPUT = RESEARCH / 'output/banks'
 
 
