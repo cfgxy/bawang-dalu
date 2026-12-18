@@ -15,6 +15,21 @@ python3 tools/rom-extractor/rom_extractor.py validate-contract "$LOCAL_MANIFEST"
 
 `extract-batch1` reads PRG only, requires a locked SHA-256, and validates all tables and cross-references before writing the anonymous manifest. Set `LOCAL_MANIFEST` to a file below the ignored `research/` ROM research root of this worktree, not another checkout. The external-output flag is reserved for generated test fixtures. Failed extraction or validation returns nonzero and writes diagnostics to stderr only.
 
+## Batch-2a headless comparison
+
+```sh
+python3 -m unittest discover -s tools/rom-extractor -v
+python3 tools/rom-extractor/batch2a_oracle.py run-oracle "$ROM_IMAGE" \
+  --expected-sha256 "$BASELINE_SHA256" \
+  --out research/rom-analysis/m1-batch2a-proof/oracle.json
+```
+
+`nes_harness.py` runs all official NMOS 6502 opcodes in mapped memory. Use `CPU6502(bus, decimal=False)` for NES binary arithmetic (the decimal status bit remains readable); the default is NMOS decimal behavior. `Mapper19` initializes the three switchable 8 KiB windows, fixes the last PRG bank, mirrors internal RAM, and enforces the Mapper 19 WRAM unlock and per-quarter protection. `CPU6502.call(entry)` pushes an RTS sentinel; set `traps` to stop before an address, `hooks` to supply deterministic inputs or replace a peripheral call with `cpu.rts()`, and `trace` to observe instruction boundaries. Steps and instruction cycles are bounded; a step that would cross the budget causes the run to fail before accepting its result. This is not an NES emulator: there is no PPU/APU, DMA, automatic IRQ, open-bus fidelity, or cycle-by-cycle peripheral timing. External I/O can be stubbed at explicit addresses. `test_nes_harness.py` exercises this API using only hand-written synthetic fixtures.
+
+`run-oracle` requires the caller's locked SHA-256 and passes Batch-1b initialization checks before doing strategic comparisons. It writes a deterministic redacted summary with aggregated counts, checked formula IDs, unverified topics and per-case verdicts; it emits no raw game state. SHA/path rejection happens before any output file is created and yields a nonzero exit with no stdout. A comparison mismatch returns nonzero and writes only the local redacted summary, not successful stdout. Output must be a non-symlinked path below the ignored Batch-2a directory of this checkout. The external-output flag is accepted only by the injected synthetic test runner in `test_batch2a_oracle.py`, not by the production CLI.
+
+Keep traces, disassembly, raw values, local fingerprints and evidence logs in the ignored local research area; do not embed these into fixtures, committed documentation, or release assets. The [formula cards](../../docs/specs/m1-batch2a-strategic-rules.md) describe the tested paths and what they do **not** prove.
+
 ## Redacted manifest (`m1-redacted-v1`)
 
 This is a wire representation of [section 3 of the M0/M1 scope](../../docs/product/M0-M1-scope-and-acceptance.md), not a gameplay or distribution schema. [`SCHEMA` and `BATCH_FIELDS`](redacted_contract.py) define the collection and field names. Earlier v1 manifests remain readable without the Batch-1b fields. The top-level object has `contract_version` and every named collection. Records must have `id` and every field required for their profile. IDs and symbolic values are lowercase ASCII keys (not prose, source paths, original names, or asset bytes); `field_specs.id` is a qualified `collection.field` key. References are typed to the destination collection and must resolve there. Narrative and formulas are represented by symbolic keys only; definitions and approved abstract evidence can be maintained separately.
