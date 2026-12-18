@@ -56,4 +56,23 @@ This is a wire representation of [section 3 of the M0/M1 scope](../../docs/produ
 
 Batch-1b exports the initial city rosters and resources, officer appearances, faction rulers/control before seat selection, the fixed January 189 scenario, reciprocal city links, tactic eligibility lists, and terrain tile classes. An appearance year is an eligibility date, not evidence of a stationed officer. `validate-contract` checks the separation, ruler ownership, node coverage/connectivity, option positions and terrain coverage. Equipment, troop types and other unsubstantiated collections remain `unverified`. See the [data dictionary](../../docs/specs/m1-batch1-data-dictionary.md) for exact provenance and limitations.
 
+## M1 Batch-3 exit audit and Tier-1 slice
+
+The Batch-3 audit is offline and deterministic:
+
+```sh
+python3 tools/rom-extractor/m1_exit_audit.py validate-tier1
+python3 tools/rom-extractor/m1_exit_audit.py verify-exit "$ROM_IMAGE" \
+  --expected-sha256 "$BASELINE_SHA256" \
+  --out research/rom-analysis/m1-batch3-proof/exit.json
+```
+
+`validate-tier1` builds the anonymous `m2-slice-draft` contract, validates all 17 collections, checks the 36 formula cards, R01–R08 test coverage, disjoint `illegal_command`/`legal_attempt_failed` IDs, and the complete original-decision register. The register is a real set-difference check over **43** unresolved themes (9 Batch-1b plus 34 Batch-2a/2b, including R03=5 and R08=3), and output includes the contract's `contract_digest`. The Tier-1 contract is a synthetic M2 slice contract; it deliberately does not use Batch-1b extension fields or claim that its values are research findings.
+
+`verify-exit` first verifies the caller-supplied image SHA-256, then runs Batch-1b extraction/validation, the Batch-2a and Batch-2b CPU6502 oracles, and the Tier-1 audit. On success it writes and prints one sorted ASCII JSON document containing `exit_gate_ready`, per-batch totals, R01–R08 coverage, the Tier-1 `contract_digest`, original decision count (43), set-difference fields, and `conflicts: 0`. `exit_gate_ready` is the conjunction of the real Batch-1b, both oracle, Tier-1, and registry-count gate checks. A failed comparison writes only the local redacted summary and returns 1 with empty stdout; hash, path, or execution errors also return 1 with empty stdout.
+
+The production `--out` path must be a non-symlinked file below the ignored `research/rom-analysis/m1-batch3-proof/` directory. The complete ancestor chain is checked for symlinks, explicit `..`, resolution escape, and attempts to replace the input image. Output is written through a same-directory temporary file and atomic replacement, so an existing hard link's other inode is not modified. `--allow-external-out-for-test` is accepted only when a synthetic runner is injected by unit tests; production invocations reject it. Keep `REPORT.md`, `verify.log`, ROM-derived summaries and all logs in that ignored proof directory; never commit them.
+
+The functional interaction/event blueprint and the M1→M2 traceability/decision register are [here](../../docs/specs/m1-batch3-interactions-and-events.md) and [here](../../docs/specs/m1-exit-traceability-and-decisions.md).
+
 The validator preserves each missing value in the digest; for whole collections it also preserves the marker in `counts` (an empty collection instead counts as `0`). The digest is SHA-256 of compact JSON with sorted object keys and each collection sorted by `id`; arrays within records retain order. Storage order and formatting therefore do not affect the digest, but ordering within a route or tie-break sequence does. Shape and reference checks do not attest to the contents of symbolic keys, evidence quality, or M1 exit readiness; review still owns those gates.
