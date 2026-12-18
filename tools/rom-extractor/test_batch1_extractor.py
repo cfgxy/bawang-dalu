@@ -6,25 +6,36 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from redacted_contract import validate_contract
-from rom_extractor import SYNTHETIC_MARKER
+from rom_extractor import OFFICER_STRIDE, PRG_BANK_BYTES, SCHEDULE_STRIDE
 
 
 CLI = Path(__file__).with_name("rom_extractor.py")
 
 
-def synthetic_image(*, descriptor=(3, 5, 2, 4), truncate=False):
+def synthetic_image(*, bad=False, unknown=False):
     header = bytearray(b"NES\x1a" + bytes(12))
     header[4:8] = bytes([16, 32, 0x32, 0x10])
-    prg = bytearray(b"\x00" * (32 * 8192))
-    marker = 32
-    prg[marker:marker + len(SYNTHETIC_MARKER)] = SYNTHETIC_MARKER
-    values = bytes(descriptor)
-    if truncate:
-        values = values[:2]
-    prg[marker + len(SYNTHETIC_MARKER):marker + len(SYNTHETIC_MARKER) + len(values)] = values
-    chr_rom = b"\x00" * (256 * 1024)
-    return bytes(header) + bytes(prg) + chr_rom
+    prg = bytearray(b"\xff" * (32 * PRG_BANK_BYTES))
+    bank_start = 17 * PRG_BANK_BYTES
+    records = []
+    for index in range(3):
+        row = bytearray([30 + index, 40 + index, 50 + index, 60 + index, 70 + index, 0,
+                         0, 0, 0, 0, index + 1, index + 2])
+        if bad and index == 1:
+            row[5] = 1
+        records.append(row)
+    for index, row in enumerate(records):
+        start = bank_start + index * OFFICER_STRIDE
+        prg[start:start + OFFICER_STRIDE] = row
+    schedule_start = bank_start + len(records) * OFFICER_STRIDE
+    for city in range(2):
+        row = bytearray([0xFF] * SCHEDULE_STRIDE)
+        row[0:2] = bytes([city, 0xBD + city])
+        row[2:4] = bytes([city + 1, 0xBE + city])
+        prg[schedule_start + city * SCHEDULE_STRIDE:schedule_start + (city + 1) * SCHEDULE_STRIDE] = row
+    if unknown:
+        prg = bytearray(b"\xff" * (32 * PRG_BANK_BYTES))
+    return bytes(header) + bytes(prg) + (b"\x00" * (256 * 1024))
 
 
 class Batch1ExtractorTest(unittest.TestCase):
@@ -40,21 +51,26 @@ class Batch1ExtractorTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(CLI), *map(str, args)], cwd=self.root,
                               capture_output=True, text=True)
 
-    def test_extract_validate_roundtrip_and_repeatability(self):
-        first = self.root / "one.json"
-        second = self.root / "two.json"
-        for output in (first, second):
+    def test_real_layout_extract_validate_and_repeatability(self):
+        outputs = [self.root / "one.json", self.root / "two.json"]
+        summaries = []
+        for output in outputs:
             result = self.cli("extract-batch1", self.image, "--expected-sha256", self.digest,
                               "--out", output, "--allow-external-out-for-test")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(validate_contract(json.loads(output.read_text())), json.loads(result.stdout))
-        self.assertEqual(first.read_bytes(), second.read_bytes())
-        summary = json.loads(self.cli("validate-contract", first).stdout)
-        self.assertEqual(summary["counts"]["cities"], 3)
-        self.assertEqual(summary["counts"]["officers"], 5)
-        self.assertEqual(summary["counts"]["equipment"], 2)
-        self.assertEqual(summary["counts"]["tactics_statuses"], 4)
-        self.assertEqual(summary["dangling_references"], 0)
+            summary = json.loads(result.stdout)
+            summaries.append(summary)
+            self.assertEqual(summary["counts"]["cities"], 2)
+            self.assertEqual(summary["counts"]["officers"], 3)
+            self.assertEqual(summary["counts"]["topology_nodes"], 2)
+            self.assertEqual(summary["dangling_references"], 0)
+            manifest = json.loads(output.read_text())
+            self.assertEqual(manifest["officers"][0]["base_attributes"]["attribute-001"], 30)
+            self.assertEqual(manifest["officers"][0]["base_attributes"]["reserved-006"],
+                             {"status": "verified", "value": 0})
+            self.assertEqual(manifest["topology_nodes"][1]["city"], "city-002")
+        self.assertEqual(outputs[0].read_bytes(), outputs[1].read_bytes())
+        self.assertEqual(summaries[0], summaries[1])
 
     def test_expected_sha_mismatch_rejected_before_write(self):
         output = self.root / "mismatch.json"
@@ -71,22 +87,33 @@ class Batch1ExtractorTest(unittest.TestCase):
         self.assertIn("below the local research root", result.stderr)
         self.assertFalse(output.exists())
 
-    def test_malformed_descriptor_and_unknown_table_rejected(self):
-        malformed = self.root / "malformed.nes"
-        malformed.write_bytes(synthetic_image(truncate=True))
-        digest = hashlib.sha256(malformed.read_bytes()).hexdigest()
-        result = self.cli("extract-batch1", malformed, "--expected-sha256", digest,
-                          "--out", self.root / "malformed.json", "--allow-external-out-for-test")
+        research = self.root / "research" / "rom-analysis"
+        research.mkdir(parents=True)
+        external = self.root / "external"
+        external.mkdir()
+        (research / "link").symlink_to(external, target_is_directory=True)
+        result = self.cli("extract-batch1", self.image, "--expected-sha256", self.digest,
+                          "--out", research / "link" / "escape.json")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("zero table count", result.stderr)
+        self.assertIn("below the local research root", result.stderr)
+        self.assertFalse((external / "escape.json").exists())
 
+    def test_corrupt_record_and_unknown_tables_rejected(self):
         corrupt = self.root / "corrupt.nes"
-        corrupt.write_bytes(synthetic_image(descriptor=(0, 5, 2, 4)))
+        corrupt.write_bytes(synthetic_image(bad=True))
         digest = hashlib.sha256(corrupt.read_bytes()).hexdigest()
         result = self.cli("extract-batch1", corrupt, "--expected-sha256", digest,
                           "--out", self.root / "corrupt.json", "--allow-external-out-for-test")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("zero table count", result.stderr)
+        self.assertIn("officer", result.stderr)
+
+        unknown = self.root / "unknown.nes"
+        unknown.write_bytes(synthetic_image(unknown=True))
+        digest = hashlib.sha256(unknown.read_bytes()).hexdigest()
+        result = self.cli("extract-batch1", unknown, "--expected-sha256", digest,
+                          "--out", self.root / "unknown.json", "--allow-external-out-for-test")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("could not locate", result.stderr)
 
 
 if __name__ == "__main__":
