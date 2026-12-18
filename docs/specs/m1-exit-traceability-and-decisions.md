@@ -8,6 +8,7 @@
 - Batch-2a 提供 19 张战略公式卡、194 条真 `CPU6502` 实跑用例；Batch-2b 提供 14 张战术卡与 3 张 AI 卡、211 条真 `CPU6502` 实跑用例。合计 36 张公式卡、405 条真 `CPU6502` 实跑用例。
 - 每张公式卡均有正常、阈值/边界、反例和适用时的双随机（成功/拒采或失败）覆盖；不适用的随机卡明确标记不取样。`illegal_command` 与 `legal_attempt_failed` 测试 ID 严格互不相交。
 - 冻结分歧账：`conflicts == 0`。这不是“所有问题已解决”；未证实主题继续进入原创决定登记册。
+- 原创决定登记册保留 Batch-1b 的 9 项与 Batch-2a/2b 的 34 项唯一主题，共 **43** 个 `(domain, topic)` 对；其中 R03 为 5 项、R08 为 3 项。
 - 证据等级：`verified` = 公式卡所列入口、前置、输出和副作用全部与实跑对齐；`cross-checked` = 静态关系/跨表不变量由独立路径核对；`unverified` = 不能把局部入口外推到玩家端到端规则。
 
 ## 2. R01–R08 统一证据索引
@@ -99,6 +100,7 @@ Batch-2b 的 R08 极值重跑只增加卡片的边界证据，不创建新公式
 | R02 | `in-transit-loss` | 运输在路径每个结点只生成一次确定性损耗，缺路即失败并原子回滚；现代模式预览上限。 |
 | R02 | `all-development-trade-eligibility-and-settlement` | 开发、贸易、征兵、招募先预检全部条件，批量命令任一项非法则不部分提交。 |
 | R03 | `experience-award-and-level-thresholds` | 经验来源分为参与、击破、结算三类，每类每事件至多发放一次；等级逐级推进并封顶。 |
+| R03 | `experience-source-coverage-and-growth-other-fields` | **原创决定，非原作结论**：M2 将经验来源分为参与、击破、结算三类，逐事件最多发放一次；未列来源不自动发放。 |
 | R03 | `growth-and-ability-caps` | 属性成长使用版本化阈值，基础属性和临时修正分离；任何增长均受字段合法域约束。 |
 | R03 | `wide-field-semantic-identity-equipment-and-modifiers` | 宽字段不默认解释为装备或经验；M2 由显式字段映射装备修正，禁止隐式转换。 |
 | R03 | `officer-specific-tactic-exceptions` | 计谋资格由公开技能条件表达；例外条件在规则数据中列出，未知条件不得隐藏放行。 |
@@ -124,13 +126,14 @@ Batch-2b 的 R08 极值重跑只增加卡片的边界证据，不创建新公式
 | R07 | `prng-distribution-and-replay` | M2 使用显式 PRNG 游标；预览不取样，固定种子重放逐事件一致。 |
 | R08 | `other-tactical-extremes-and-duplicate-settlement-reachability` | 战术写回和战后结算共用范围检查与幂等事务，异常输入拒绝而非回绕。 |
 
-以上 37 项主题全部进入登记册；`original_decisions_count` 以工具生成的主题对计数为准，`remaining_unmapped_unverified == []` 才能进入退出审计。所有条目都必须在门禁会议留下 Owner/架构师决定记录；在确认前只能称“草案”。
+以上 43 项主题全部进入登记册；`original_decisions_count` 以工具生成的主题对计数为准，`remaining_unmapped_unverified == []` 且 `extra_unmatched_decisions == []` 才能进入退出审计。所有条目都必须在门禁会议留下 Owner/架构师决定记录；在确认前只能称“草案”。
 
 ## 4. M2 原创垂直切片边界样例
 
 ### 4.1 数据与连通拓扑
 
 - **实体**：5 座匿名城 `city-001..005`，其中 `city-003` 为中立；2 方 `faction-001/002`；12 名匿名将 `officer-001..012`；3 类地形 `plain`、`water`、`mountain`；2 种兵种 `mobile`、`guard`；2 类计谋 `control`、`support`；1 件唯一装备 `equipment-001`。
+- **人员分配**：`city-001` 驻 `officer-001/002`，`city-002` 驻 `officer-003/004`，`city-003` 无驻将，`city-004` 驻 `officer-009/010`，`city-005` 驻 `officer-011/012`；`officer-005` 与 `unit-001`、`officer-007` 与 `unit-002` 分别处于出征状态；`officer-006/008` 为无归属 inactive。城池驻将、将领城市/状态、单位将领/出征状态三方必须互相引用。
 - **连接**：`city-001—city-002—city-003—city-004—city-005` 构成主链，并增加 `city-001—city-005` 回环。所有边双向；运输必须沿已登记边，跨越中立城不自动改变归属。
 - **初态**：两方各控制两城，中立城无驻将；每方两城各驻两将，其余将处于可招募/不可行动状态；一件装备持有者唯一。具体资源用合成夹具初始化，不引用研究数值。
 - **战区**：主链分别提供三类地形的可达样例；`mobile` 对水域成本较低、`guard` 对山地成本较低，另一地形组合形成合法但更昂贵的边界，越界或无路均为非法。
@@ -157,4 +160,4 @@ Batch-2b 的 R08 极值重跑只增加卡片的边界证据，不创建新公式
 
 ## 5. 门禁签字与证据要求
 
-退出包必须同时给出：36 张卡、405 条实跑用例、Batch-1b 静态摘要、R01–R08 矩阵、原创决定登记数、`conflicts: 0` 和 `remaining_unmapped_unverified: []`。每条 M2 证据包含用例键、规则版本、模式、种子、前置、操作、预期/实际、首个分歧、脱敏证据位置、复核角色与结论。任何原创决定未签字，只能保持 `pending_owner`，不得以 M1 对拍绿色替代确认。
+退出包必须同时给出：36 张卡、405 条实跑用例、Batch-1b 静态摘要、R01–R08 矩阵、原创决定登记数 **43**、`contract_digest`、`conflicts: 0`、`remaining_unmapped_unverified: []` 和 `extra_unmatched_decisions: []`。每条 M2 证据包含用例键、规则版本、模式、种子、前置、操作、预期/实际、首个分歧、脱敏证据位置、复核角色与结论。任何原创决定未签字，只能保持 `pending_owner`，不得以 M1 对拍绿色替代确认。

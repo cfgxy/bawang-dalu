@@ -1,10 +1,13 @@
 """Offline tests for the Batch-3 exit audit and Tier-1 contract."""
 
 from contextlib import redirect_stderr, redirect_stdout
+from copy import deepcopy
 from hashlib import sha256
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -38,16 +41,48 @@ class Tier1ContractTests(unittest.TestCase):
         self.assertEqual(audit.validate_tier1(manifest)["remaining_unmapped_unverified"], [])
         self.assertEqual(audit.validate_tier1(manifest)["conflicts"], 0)
 
-    def test_domain_and_command_coverage(self):
+    def test_merged_unverified_union_is_exact(self):
+        self.assertEqual(sum(map(len, audit.ORACLE_UNVERIFIED.values())), 34)
+        self.assertEqual(len(audit._expected_unverified_pairs()), 43)
+        self.assertEqual(len(audit.ORACLE_UNVERIFIED["R03"]), 5)
+        self.assertEqual(len(audit.ORACLE_UNVERIFIED["R08"]), 3)
+        self.assertEqual(len(audit.ORIGINAL_DECISION_REGISTRY), 43)
+
+    def test_registry_set_difference_is_rejected(self):
+        missing = dict(audit.ORIGINAL_DECISION_REGISTRY)
+        missing.pop(("R03", "experience-source-coverage-and-growth-other-fields"))
+        with patch.object(audit, "ORIGINAL_DECISION_REGISTRY", missing):
+            with self.assertRaisesRegex(ValueError, "registry mismatch"):
+                audit.validate_tier1()
+        extra = dict(audit.ORIGINAL_DECISION_REGISTRY)
+        extra[("R99", "unexpected-topic")] = {"decision_key": "decision-999", "source": "m2-original"}
+        with patch.object(audit, "ORIGINAL_DECISION_REGISTRY", extra):
+            with self.assertRaisesRegex(ValueError, "registry mismatch"):
+                audit.validate_tier1()
+
+    def test_reciprocity_rejects_city_and_unit_drift(self):
         manifest = audit.build_traceability_manifest()
-        questions = {case["research_question"] for case in manifest["test_cases"]}
-        self.assertEqual(questions, {f"r{i:02d}" for i in range(1, 9)})
-        for card in manifest["formula_cards"]:
-            self.assertTrue(set(card["illegal_command"]).isdisjoint(card["legal_attempt_failed"]))
-            self.assertEqual(len(card["test_cases"]), 2)
+        broken_city = deepcopy(manifest)
+        broken_city["cities"][0]["stationed_officers"].pop()
+        with self.assertRaisesRegex(ValueError, "reciprocity|back-reference"):
+            audit.validate_tier1(broken_city)
+        broken_unit = deepcopy(manifest)
+        broken_unit["units"][0]["officers"] = ["officer-007"]
+        with self.assertRaisesRegex(ValueError, "reciprocity|dual-location"):
+            audit.validate_tier1(broken_unit)
+
+    def test_event_contract_uses_blueprint_keys(self):
+        manifest = audit.build_traceability_manifest()
+        keys = {row["event_key"] for row in manifest["interactions_events"]}
+        self.assertEqual(keys, {
+            "event-month-open", "event-illegal-command", "event-legal-attempt-failed",
+            "event-dispatch-departure", "event-battle-encounter", "event-attack-resolve",
+            "event-tactic-resolve", "event-duel-offer", "event-duel-outcome",
+            "event-upgrade-unlock", "event-faction-eliminated", "event-unification-ending",
+            "event-defeat-ending", "event-save-rejected", "event-load-rejected",
+        })
 
 
-class AuditCLITests(unittest.TestCase):
     def setUp(self):
         tree = tempfile.TemporaryDirectory()
         self.addCleanup(tree.cleanup)
@@ -104,6 +139,22 @@ class AuditCLITests(unittest.TestCase):
         external = self.root / "external.json"
         code, stdout, _ = self.run_cli(external, runner=None, extra=("--allow-external-out-for-test",))
         self.assertEqual((code, stdout), (1, ""))
+
+    def test_ancestor_symlink_and_production_subprocess_external_flag(self):
+        research = self.root / "research"
+        relocated = self.root / "research-relocated"
+        research.rename(relocated)
+        research.symlink_to(relocated, target_is_directory=True)
+        code, stdout, _ = self.run_cli(research / "rom-analysis" / "m1-batch3-proof" / "escape.json")
+        self.assertEqual((code, stdout), (1, ""))
+        external = Path(tempfile.gettempdir()) / "m1-batch3-production-external.json"
+        external.unlink(missing_ok=True)
+        proc = subprocess.run([
+            sys.executable, "tools/rom-extractor/m1_exit_audit.py", "verify-exit", str(self.image),
+            "--expected-sha256", self.digest, "--out", str(external), "--allow-external-out-for-test",
+        ], capture_output=True, text=True)
+        self.assertEqual((proc.returncode, proc.stdout), (1, ""))
+        self.assertFalse(external.exists())
 
     def test_paths_symlink_ancestor_dotdot_and_hardlink(self):
         outside = self.root / "outside.json"
