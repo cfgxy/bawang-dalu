@@ -26,7 +26,7 @@ def synthetic_image():
 
 def synthetic_runner(prg):
     def cases():
-        for question, value in zip(oracle.QUESTIONS, (1, 2, 3, 4)):
+        for question, value in zip(oracle.QUESTIONS, (1, 2, 3, 4, 5)):
             cpu = CPU6502(Mapper19(prg), decimal=False)
             cpu.bus[0x10] = value
             yield oracle._case(cpu, 0x8000, f'{question}-test', 'test-gate',
@@ -150,6 +150,15 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(attempt(False, [(0, 200)], [(0, 220)] * 3, 10, ()), ('not_attempted', ()))
         self.assertEqual(attempt(True, [(0, 199)], [(0, 220)] * 3, 10, ()), ('not_attempted', ()))
 
+    def test_case_reports_fixed_last_prg_bank(self):
+        bank = 8192
+        prg = bytearray(32 * bank)
+        # LDA #42; RTS, at the start of the fixed window only.
+        prg[-bank:-bank + 3] = bytes([0xa9, 42, 0x60])
+        cpu = CPU6502(Mapper19(prg, banks=(1, 2, 3)), decimal=False)
+        result = oracle._case(cpu, 0xe000, 'R08-fixed', 'test', 'fixed', lambda _: cpu.a, 42)
+        self.assertEqual((result.bank, result.entry, result.actual, result.steps), (31, 0xe000, 42, 2))
+
     def test_execution_guard_and_rng_hook_errors(self):
         cpu = CPU6502(Mapper19(bytes(8192)), decimal=False)
         with self.assertRaisesRegex(HarnessError, 'empty execution'):
@@ -210,10 +219,15 @@ class OracleCLITests(unittest.TestCase):
         self.assertEqual(one.read_bytes(), two.read_bytes())
         self.assertEqual(result[1].encode('ascii'), one.read_bytes())
         summary = json.loads(result[1])
-        self.assertEqual(summary['total_cases'], 4)
-        self.assertEqual(summary['passed'], 4)
+        domains = ('R03', 'R04', 'R05', 'R07', 'R08')
+        self.assertEqual(oracle.QUESTIONS, domains)
+        self.assertEqual(set(oracle.UNVERIFIED), set(domains))
+        self.assertEqual(summary['total_cases'], 5)
+        self.assertEqual(summary['passed'], 5)
         self.assertEqual(summary['failed'], 0)
         self.assertEqual(summary['checked_formulas'], ['test-gate'])
+        self.assertEqual(set(summary['coverage']), set(domains))
+        self.assertEqual([case['id'] for case in summary['cases']], [f'{r}-test' for r in domains])
         for case in summary['cases']:
             self.assertNotIn('actual', case)
             self.assertEqual(case['execution'], {'bank': 0, 'core': 'CPU6502', 'entry': '8000', 'steps': 5})

@@ -14,16 +14,17 @@ from rom_extractor import ROOT
 from rom_image import PRG_BANKS, RESEARCH, read_baseline
 
 
-QUESTIONS = ('R04', 'R05', 'R07', 'R08')
+QUESTIONS = ('R03', 'R04', 'R05', 'R07', 'R08')
 UNVERIFIED = {
+    'R03': ['experience-source-coverage-and-growth-other-fields'],
     'R04': ['complete-movement-cost-matrix', 'pathfinding-and-live-slot-collision',
             'siege-elimination-retreat-and-city-settlement'],
     'R05': ['end-to-end-validation-and-failure-charging', 'tactic-traversal-and-composite-resolution',
-            'status-tick-and-expiry', 'experience-source-coverage-and-growth-other-fields'],
-    'R07': ['challenge-eligibility-and-player-confirmation', 'response-reachability-and-full-duel-flow',
-            'simultaneous-zero-global-tie-retreat-and-post-duel-settlement'],
-    'R08': ['full-tactical-ai-round-and-action-execution', 'strategic-ai-multi-city-coordination',
+            'status-tick-and-expiry', 'challenge-eligibility-and-player-confirmation',
+            'response-reachability-and-full-duel-flow', 'simultaneous-zero-global-tie-retreat-and-post-duel-settlement'],
+    'R07': ['full-tactical-ai-round-and-action-execution', 'strategic-ai-multi-city-coordination',
             'ai-dispatch-side-effects-beyond-tested-branches', 'prng-distribution-and-replay'],
+    'R08': ['other-tactical-extremes-and-duplicate-settlement-reachability'],
 }
 X_POS, Y_POS, SIDE, STATUS, OFFICER_ID = 0x0600, 0x0614, 0x0628, 0x0650, 0x0664
 TARGET, ACTOR, TURN = 0x0509, 0x050a, 0x0504
@@ -243,7 +244,8 @@ def _new(prg, bank_a=12, bank_c=13):
 
 
 def _case(cpu, entry, case_id, formula, branch, observe, expected, *, hooks=None, traps=()):
-    bank = cpu.bus.banks[(entry - 0x8000) // BANK_BYTES] & cpu.bus.bank_mask
+    window = (entry - 0x8000) // BANK_BYTES
+    bank = cpu.bus.banks[window] & cpu.bus.bank_mask if window < 3 else cpu.bus.bank_mask
     result = cpu.call(entry, hooks=hooks, traps=traps)
     if not result.steps:
         raise HarnessError('empty execution at comparison boundary')
@@ -308,6 +310,26 @@ def _map_value(prg, x, y):
     return terrain_raw(prg, _MAPS[int(x >= 16) + 2 * int(y >= 16)], x, y)
 
 
+def _adjacency_cases(prg, *, extremes=False):
+    domain = 'R08' if extremes else 'R04'
+    for branch, origin, target in [
+        ('west', (5, 7), (4, 7)), ('east', (5, 7), (6, 7)), ('north', (5, 7), (5, 6)),
+        ('south', (5, 7), (5, 8)), ('same', (5, 7), (5, 7)), ('diagonal', (5, 7), (6, 8)),
+        ('far', (5, 7), (7, 7)), ('down-gap', (5, 14), (5, 16)), ('up-gap', (5, 16), (5, 14)),
+        ('gap-not-adjacent', (5, 14), (5, 15)), ('wrap-x', (0, 7), (255, 7)),
+        ('wrap-y', (0, 0), (0, 255)),
+    ]:
+        if extremes and not branch.startswith('wrap-'):
+            continue
+        cpu, bus = _new(prg)
+        cpu.y = 19
+        bus[ACTOR] = 2
+        _coord(bus, 2, origin)
+        _coord(bus, 19, target)
+        yield _case(cpu, 0xa368, f'{domain}-adjacent-{branch}', 'tactical-02', branch,
+                    lambda _: cpu.x, 2 if adjacent(origin, target) else 255)
+
+
 def _r04_cases(prg):
     coords = [('origin', (0, 0)), ('x-below', (15, 4)), ('x-equal', (16, 4)), ('x-above', (17, 4)),
               ('y-below', (4, 15)), ('y-equal', (4, 16)), ('y-above', (4, 17)), ('both-upper', (31, 31))]
@@ -327,20 +349,7 @@ def _r04_cases(prg):
         yield _case(cpu, 0xa354, f'R04-terrain-{branch}', 'tactical-01', branch,
                     lambda _: (cpu.a, bus[0x0544], bus.banks[0] & bus.bank_mask, tuple(bus.banks[1:])),
                     (expected, expected, bank, (12, 13)))
-    for branch, origin, target in [
-        ('west', (5, 7), (4, 7)), ('east', (5, 7), (6, 7)), ('north', (5, 7), (5, 6)),
-        ('south', (5, 7), (5, 8)), ('same', (5, 7), (5, 7)), ('diagonal', (5, 7), (6, 8)),
-        ('far', (5, 7), (7, 7)), ('down-gap', (5, 14), (5, 16)), ('up-gap', (5, 16), (5, 14)),
-        ('gap-not-adjacent', (5, 14), (5, 15)), ('wrap-x', (0, 7), (255, 7)),
-        ('wrap-y', (0, 0), (0, 255)),
-    ]:
-        cpu, bus = _new(prg)
-        cpu.y = 19
-        bus[ACTOR] = 2
-        _coord(bus, 2, origin)
-        _coord(bus, 19, target)
-        yield _case(cpu, 0xa368, f'R04-adjacent-{branch}', 'tactical-02', branch,
-                    lambda _: cpu.x, 2 if adjacent(origin, target) else 255)
+    yield from _adjacency_cases(prg)
     for turn, side in [(0, 0), (0, 128), (128, 0), (128, 128), (127, 127), (127, 128), (255, 127)]:
         cpu, bus = _new(prg)
         slot = cpu.y = 5
@@ -362,12 +371,17 @@ def _r04_cases(prg):
                     (clear_empty_slots(slots), [(3, 4)] * 20))
 
 
-def _r05_cases(prg):
+def _terrain_locations(prg):
     locations = {}
     positions = [(x, y) for y in range(21) if y != 15 for x in range(32)]
     land_by_position = {pos: terrain_class(_map_value(prg, *pos)) for pos in positions}
     for pos, land in land_by_position.items():
         locations.setdefault(land, pos)
+    return locations, land_by_position
+
+
+def _r05_cases(prg):
+    locations, land_by_position = _terrain_locations(prg)
     gates = [(i, land, 0, 9, 100, 255) for i in (0, 1, 2, 3, 4, 8, 15) for land in (0, 2, 3, 4, 5)]
     gates += [(5, 0, 0, slot, 100, 255) for slot in (0, 1, 9, 10, 11)]
     gates += [(11, 2, land, 9, troops, obstacle) for land, troops, obstacle in
@@ -436,6 +450,17 @@ def _r05_cases(prg):
                     'eligible' if eligible else 'illegal_command', lambda _: (bool(cpu.p & C), bytes(bus.wram)),
                     (eligible, bytes(bus.wram)))
 
+    yield from _chance_cases(prg)
+    yield from _water_cases(prg, locations)
+    yield from _obstacle_cases(prg)
+    yield from _damage_cases(prg, locations)
+    yield from _duel_response_cases(prg)
+    yield from _duel_strike_cases(prg)
+    yield from _duel_round_cases(prg)
+
+
+def _chance_cases(prg, *, extremes=False):
+    domain = 'R08' if extremes else 'R05'
     chances = [(5, (70, 4), (50, 2), 0, 0, -1), (5, (70, 4), (50, 2), 0, 0, 0),
                (5, (70, 4), (50, 2), 0, 0, 1), (6, (70, 4), (50, 2), 0, 0, 0),
                (7, (70, 4), (50, 2), 0, 0, 0), (0, (0, 0), (100, 7), 3, 0, 0),
@@ -443,6 +468,8 @@ def _r05_cases(prg):
                (0, (230, 0), (50, 0), 0, 0, 1)]
     rates = tuple(_byte(prg, 12, 0xb85a + i) for i in range(6))
     for i, (distance, act, tgt, mode, selector, margin) in enumerate(chances):
+        if extremes and act[0] - tgt[0] < 128:
+            continue
         cpu, bus = _new(prg)
         bus[TARGET], bus[ACTOR], bus[0x050f], bus[0x6f02] = 1, 16, mode, selector
         _coord(bus, 1, (3, 14))
@@ -456,10 +483,12 @@ def _r05_cases(prg):
         success = bool(draws and draws[-1] < threshold)
         branch = 'no_attempt' if threshold is None else 'success' if success else 'legal_attempt_failed'
         expected = (success, _raw(draws), 0 if threshold is None else threshold, bytes(bus.wram))
-        yield _case(cpu, 0xb7be, f'R05-chance-{i:02d}', 'tactical-06', branch,
+        yield _case(cpu, 0xb7be, f'{domain}-chance-{i:02d}', 'tactical-06', branch,
                     lambda _: (bool(cpu.p & C), rng.observed(), bus[0] if rng.used else 0, bytes(bus.wram)),
                     expected, hooks=rng.hooks)
 
+
+def _water_cases(prg, locations):
     for i, (terrain, turn, roll) in enumerate([(3, 0, 0), (3, 0, 1), (3, 128, 0), (3, 255, 1),
                                                (2, 0, 0), (4, 128, 1), (5, 0, 0)]):
         cpu, bus = _new(prg)
@@ -473,8 +502,13 @@ def _r05_cases(prg):
                     (water_status(terrain, turn, roll, 0xab), 0, ((2, roll),) if terrain == 3 else ()),
                     hooks=rng.hooks)
 
+
+def _obstacle_cases(prg, *, extremes=False):
+    domain = 'R08' if extremes else 'R05'
     for i, (troops, turn, phase) in enumerate([(200, 0, 1), (99, 128, 1), (100, 127, 1),
                                                (101, 255, 1), (0, 0, 255), (512, 128, 2)]):
+        if extremes and troops >= 100:
+            continue
         cpu, bus = _new(prg)
         bus[ACTOR], bus[TURN], bus[0x0501] = 18, turn, phase
         coord = (32, 15) if i == 4 else (5, 16)
@@ -485,17 +519,22 @@ def _r05_cases(prg):
             bus[address] = 0xff
         marker, remaining, next_phase = obstacle_commit(18, coord, troops, phase)
         blocks = ((255,) * 4, marker) if turn & 128 else (marker, (255,) * 4)
-        yield _case(cpu, 0xb42a, f'R05-obstacle-{i:02d}', 'tactical-08',
+        yield _case(cpu, 0xb42a, f'{domain}-obstacle-{i:02d}', 'tactical-08',
                     'bypassed_precheck' if troops < 100 else 'commit',
                     lambda _: ((tuple(bus[j] for j in range(0x04d8, 0x04dc)),
                                 tuple(bus[j] for j in range(0x04dc, 0x04e0))),
                                _word(bus, record + 8), bus[0x0501]), (blocks, remaining, next_phase))
 
+
+def _damage_cases(prg, locations, *, extremes=False):
+    domain = 'R08' if extremes else 'R05'
     thresholds = tuple(_prg_word(prg, 15, RANK_TABLE + 2 * i) for i in range(7))
     for i, (terrain, stat, roll, troops, prior) in enumerate([
         (3, 41, 1, 0x301, 2), (2, 50, 0, 149, 0), (2, 50, 0, 150, 0), (2, 50, 0, 151, 0),
         (4, 50, 5, 0xac05, 65534), (2, 0, 3, 0x8000, 0), (5, 90, 5, 200, 4), (4, 255, 5, 0x03ff, 99),
     ]):
+        if extremes and prior != 65534:
+            continue
         cpu, bus = _new(prg)
         _map_setup(bus)
         cpu.y = 4
@@ -509,12 +548,16 @@ def _r05_cases(prg):
         rng = Draws(0xe862, () if terrain == 5 else (roll,))
         remaining, damage = field_damage(terrain, stat, roll, troops, prior)
         xp, flags, attribute, _ = experience(9, 0x79, 40, damage if terrain != 5 else 0, thresholds)
-        yield _case(cpu, 0xb53a, f'R05-damage-{i:02d}', 'tactical-09', 'skipped' if terrain == 5 else 'settled',
+        yield _case(cpu, 0xb53a, f'{domain}-damage-{i:02d}', 'tactical-09', 'skipped' if terrain == 5 else 'settled',
                     lambda _: (_word(bus, dest + 8), _word(bus, 0x042c), bus[0x042e], bus[TARGET],
                                _word(bus, src + 6), bus[src + 11], bus[src + 1], rng.observed()),
                     (remaining, damage, 0x9d if terrain == 5 else 0, 8, xp, flags, attribute,
                      () if terrain == 5 else ((6, roll),)), hooks=rng.hooks)
 
+
+def _experience_cases(prg, *, extremes=False):
+    domain = 'R08' if extremes else 'R03'
+    thresholds = tuple(_prg_word(prg, 15, RANK_TABLE + 2 * i) for i in range(7))
     limit = thresholds[0]
     for i, (word, flags, attr, damage) in enumerate([
         (limit - 2, 5, 50, 2), (limit - 1, 5, 51, 2), (limit, 5, 71, 2),
@@ -522,23 +565,31 @@ def _r05_cases(prg):
         (49998, 0x7a, 40, 0), (49998, 0x7a, 40, 2), (49998, 0x7a, 40, 4),
         (65535, 0x7a, 40, 3), (10, 0, 50, 1),
     ]):
+        if extremes and word < 49998:
+            continue
         cpu, bus = _new(prg, 14, 15)
         record = _officer(bus, 19, 4, {1: attr, 11: flags})
         _set_word(bus, record + 6, word)
         bus[0x0a] = 4
         _set_word(bus, 0x0b, damage)
         expected = experience(word, flags, attr, damage, thresholds)
-        yield _case(cpu, 0xd7fb, f'R05-experience-{i:02d}', 'tactical-13',
-                    'advance' if expected[-1] else 'no_advance',
-                    lambda _: (_word(bus, record + 6), bus[record + 11], bus[record + 1], bus[0x0f]), expected)
+        def observe(_):
+            state = (_word(bus, record + 6), bus[record + 11], bus[record + 1], bus[0x0f])
+            return (*state, _word(bus, 0x0d)) if extremes else state
+        comparison = (*expected, (word + damage // 2) & 65535) if extremes else expected
+        yield _case(cpu, 0xd7fb, f'{domain}-experience-{i:02d}', 'tactical-13',
+                    'advance' if expected[-1] else 'no_advance', observe, comparison)
 
 
-def _r07_cases(prg):
+def _duel_response_cases(prg, *, extremes=False):
+    domain = 'R08' if extremes else 'R05'
     for i, (stat, bonus, other, draws) in enumerate([
         (60, 20, 50, (5,)), (100, 8, 0, (0,)), (100, 9, 0, (0, 0, 1)),
         (100, 10, 0, (0, 4, 3)), (100, 1, 0, (0xff, 10, 8, 2)),
         (0, 0, 100, (9,)), (250, 10, 0, (9,)), (255, 0, 0, (0,)),
     ]):
+        if extremes and stat + bonus < 256:
+            continue
         cpu, bus = _new(prg, 23, 24)
         current = bus[0x04aa] = i % 2
         bus[0x04ad + current], bus[0x04ad + (current ^ 1)] = 2, 4
@@ -549,14 +600,18 @@ def _r07_cases(prg):
         response, mode, used = duel_response(stat, bonus, other, draws)
         expected = (response, 0x80, 0x42 if mode is None else mode, 0x43 if mode is None else 2,
                     (9, 0, 0x2d, 0), _raw(used), bytes(bus.wram))
-        yield _case(cpu, 0xc08a, f'R07-response-{i:02d}', 'tactical-10',
+        yield _case(cpu, 0xc08a, f'{domain}-duel-response-{i:02d}', 'tactical-10',
                     'response_default' if mode is None else 'response_alternate',
                     lambda _: (bus[0x04be], bus[0x04b5 + current], bus[0x04b5 + (current ^ 1)],
                                bus[0x04c3 + (current ^ 1)], tuple(bus[j] for j in (0x04a8, 0x04a9, 0x04bd, 0x04bf)),
                                rng.observed(), bytes(bus.wram)), expected, hooks=rng.hooks)
 
+def _duel_strike_cases(prg, *, extremes=False):
+    domain = 'R08' if extremes else 'R05'
     for i, (hp, roll, phase) in enumerate([(80, 2, 1), (13, 9, 1), (14, 9, 1), (15, 9, 1),
                                            (0, 0, 255), (137, 5, 1), (138, 5, 1), (139, 5, 1)]):
+        if extremes and abs(hp - (5 + roll) - 128) > 1:
+            continue
         cpu, bus = _new(prg, 24, 23)
         current = bus[0x04aa] = i % 2
         bus[0x04ad + current], bus[0x04ad + (current ^ 1)], bus[0x04a9] = 4, 6, phase
@@ -566,11 +621,13 @@ def _r07_cases(prg):
         bus[0x0430], bus[0x0431] = 0xfe, 0xff
         rng = Draws(0xe862, (roll,))
         remaining, damage, next_phase = duel_strike(hp, roll, phase)
-        yield _case(cpu, 0xdb5b, f'R07-strike-{i:02d}', 'tactical-11', 'zero' if remaining == 0 else 'damaged',
+        yield _case(cpu, 0xdb5b, f'{domain}-duel-strike-{i:02d}', 'tactical-11', 'zero' if remaining == 0 else 'damaged',
                     lambda _: (bus[defender], bus[actor], bus[0x04b1 + (current ^ 1)], bus[0x042f],
                                bus[0x042c], bus[0x0430], bus[0x0431], bus[0x04a9], rng.observed()),
                     (remaining, 70, 40, damage, 6, 0, 0, next_phase, ((10, roll),)), hooks=rng.hooks)
 
+
+def _duel_round_cases(prg):
     for i, (current, hp, busy) in enumerate([(0, (1, 1), False), (1, (20, 40), False),
                                               (0, (0, 1), False), (0, (1, 0), False),
                                               (1, (0, 0), False), (0, (0, 0), False), (1, (0, 0), True)]):
@@ -586,7 +643,7 @@ def _r07_cases(prg):
             expected = (phase, 0, current, 255, 8, 9)
         else:
             expected = (phase, 0, empty, (2, 4)[empty], 0 if empty else 2, 2 if empty else 0)
-        yield _case(cpu, 0xd9c8, f'R07-round-{i:02d}', 'tactical-12',
+        yield _case(cpu, 0xd9c8, f'R05-duel-round-{i:02d}', 'tactical-12',
                     'busy' if busy else 'continue' if empty is None else 'local_defeat',
                     lambda _: tuple(bus[j] for j in (0x04a8, 0x04a9, 0x04aa, 0x042c, 0x0515, 0x0517)), expected)
 
@@ -604,7 +661,7 @@ def _city_record(city):
     return CITY + city * 32
 
 
-def _r08_cases(prg):
+def _r07_cases(prg):
     origin, neighbors = _neighbor_row(prg)
     scenarios = [
         ('strict-better', (7, 2, 2, 7), (0, 8, 4, 0), ()), ('score-tie', (2, 2, 5, 7), (4, 4, 0, 0), ()),
@@ -637,20 +694,12 @@ def _r08_cases(prg):
             bus_expected[base] = (owners[destination] & 0xf8) | 2
             bus_expected[base + 17 + sizes[destination]] = 31
         rng = Draws(0xe89a, draws)
-        yield _case(cpu, 0xaba3, f'R08-neighbor-{name}', 'ai-01', name,
+        yield _case(cpu, 0xaba3, f'R07-neighbor-{name}', 'ai-01', name,
                     lambda _: (bus[0x2b], bus[0x2c], bus[0x2d], bus.banks[0] & bus.bank_mask,
                                rng.observed(), bytes(bus.wram)),
                     (score, best, neutral, 16, _raw(used), bytes(bus_expected)), hooks=rng.hooks)
 
-    for i, (size, draws) in enumerate([(4, (99, 127)), (4, (100, 99, 128)), (4, (101, 99, 129)),
-                                       (10, (0, 255)), (0, (3, 0)), (255, (255, 18, 0x80))]):
-        cpu, bus = _new(prg, 10, 11)
-        bus[0x37] = size
-        rng = Draws(0xe88a, draws)
-        value, used = ai_supply(size, draws)
-        yield _case(cpu, 0xa760, f'R08-supply-{i:02d}', 'ai-02', 'subtract' if used[-1] < 128 else 'add',
-                    lambda _: (_word(bus, 0x3d), rng.observed(), bytes(bus.wram)),
-                    (value & 65535, _raw(used), bytes(bus.wram)), hooks=rng.hooks)
+    yield from _supply_cases(prg)
 
     threshold = _byte(prg, 15, 0xd327)
     for i, (side, holding, own, other, draws) in enumerate([
@@ -673,10 +722,38 @@ def _r08_cases(prg):
         branch, used = ai_tactical_attempt(holding, entries[side], entries[side ^ 1], threshold, draws)
         # On selection the real caller discards two stack frames. Stop just
         # before the unwind; this card is the decision, not action writeback.
-        yield _case(cpu, 0xd2d4, f'R08-tactical-{i:02d}', 'ai-03', branch,
+        yield _case(cpu, 0xd2d4, f'R07-tactical-{i:02d}', 'ai-03', branch,
                     lambda result: (result.reason, bus[0x0545], rng.observed(), bytes(bus.wram)),
                     ('trap' if branch == 'success' else 'rts', y, _raw(used), bytes(bus.wram)),
                     hooks=rng.hooks, traps=(0xd300,))
+
+
+def _supply_cases(prg, *, extremes=False):
+    domain = 'R08' if extremes else 'R07'
+    for i, (size, draws) in enumerate([(4, (99, 127)), (4, (100, 99, 128)), (4, (101, 99, 129)),
+                                       (10, (0, 255)), (0, (3, 0)), (255, (255, 18, 0x80))]):
+        if extremes and size != 0:
+            continue
+        cpu, bus = _new(prg, 10, 11)
+        bus[0x37] = size
+        rng = Draws(0xe88a, draws)
+        value, used = ai_supply(size, draws)
+        yield _case(cpu, 0xa760, f'{domain}-supply-{i:02d}', 'ai-02', 'subtract' if used[-1] < 128 else 'add',
+                    lambda _: (_word(bus, 0x3d), rng.observed(), bytes(bus.wram)),
+                    (value & 65535, _raw(used), bytes(bus.wram)), hooks=rng.hooks)
+
+
+def _r08_cases(prg):
+    # Re-execute focused fixtures on fresh CPUs; do not duplicate verdict rows.
+    yield from _adjacency_cases(prg, extremes=True)
+    yield from _chance_cases(prg, extremes=True)
+    yield from _obstacle_cases(prg, extremes=True)
+    locations, _ = _terrain_locations(prg)
+    yield from _damage_cases(prg, locations, extremes=True)
+    yield from _experience_cases(prg, extremes=True)
+    yield from _duel_response_cases(prg, extremes=True)
+    yield from _duel_strike_cases(prg, extremes=True)
+    yield from _supply_cases(prg, extremes=True)
 
 
 def build_summary(cases, *, unverified):
@@ -705,6 +782,7 @@ def run_oracle(prg):
         raise ValueError('expected 32 PRG banks')
 
     def cases():
+        yield from _experience_cases(prg)
         yield from _r04_cases(prg)
         yield from _r05_cases(prg)
         yield from _r07_cases(prg)
