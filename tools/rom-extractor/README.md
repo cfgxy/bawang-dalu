@@ -30,6 +30,18 @@ python3 tools/rom-extractor/batch2a_oracle.py run-oracle "$ROM_IMAGE" \
 
 Keep traces, disassembly, raw values, local fingerprints and evidence logs in the ignored local research area; do not embed these into fixtures, committed documentation, or release assets. The [formula cards](../../docs/specs/m1-batch2a-strategic-rules.md) describe the tested paths and what they do **not** prove.
 
+## Batch-2b tactical and AI headless comparison
+
+```sh
+python3 tools/rom-extractor/batch2b_oracle.py run-oracle "$ROM_IMAGE" \
+  --expected-sha256 "$BASELINE_SHA256" \
+  --out research/rom-analysis/m1-batch2b-proof/oracle.json
+```
+
+Supply the locally locked fingerprint. Every production case runs the supplied PRG through `CPU6502(Mapper19(...), decimal=False)` and compares observed flags, state or random draw counts/values against an independent reference. The deterministic JSON includes per-domain coverage (R04/R05/R07/R08), formula and case IDs, execution Bank/entry/steps, verdicts, and unverified topics; it never emits raw state, parameter tables or input fingerprints. RNG injection and any intentional early stop are scoped in the [Batch-2b formula cards](../../docs/specs/m1-batch2b-tactical-and-ai-rules.md). This is headless execution, not a full NES simulation or end-to-end command validation.
+
+Output must be a file below the ignored Batch-2b proof directory in this worktree. Symlinks in any part of the path are rejected; a same-directory atomic replacement avoids writing through existing hard links. `--allow-external-out-for-test` is disabled in production. Missing or mismatched SHA-256, unsafe paths and execution errors exit 1 with empty stdout. A comparison mismatch also exits 1 with empty stdout, but leaves the redacted summary at the safe output path. On success stdout matches the written file. Keep baseline-derived outputs and logs in the local ignored proof directory; unit tests use only handmade fixtures.
+
 ## Redacted manifest (`m1-redacted-v1`)
 
 This is a wire representation of [section 3 of the M0/M1 scope](../../docs/product/M0-M1-scope-and-acceptance.md), not a gameplay or distribution schema. [`SCHEMA` and `BATCH_FIELDS`](redacted_contract.py) define the collection and field names. Earlier v1 manifests remain readable without the Batch-1b fields. The top-level object has `contract_version` and every named collection. Records must have `id` and every field required for their profile. IDs and symbolic values are lowercase ASCII keys (not prose, source paths, original names, or asset bytes); `field_specs.id` is a qualified `collection.field` key. References are typed to the destination collection and must resolve there. Narrative and formulas are represented by symbolic keys only; definitions and approved abstract evidence can be maintained separately.
