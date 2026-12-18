@@ -6,10 +6,12 @@ Python 3.10+ standard library only. Run from the repository root:
 python3 tools/rom-extractor/rom_extractor.py inspect
 python3 tools/rom-extractor/rom_extractor.py inspect --expected-sha256 "$BASELINE_SHA256"
 python3 tools/rom-extractor/rom_extractor.py split --expected-sha256 "$BASELINE_SHA256"
+python3 tools/rom-extractor/rom_extractor.py extract-batch1 --expected-sha256 "$BASELINE_SHA256" \
+  --out research/rom-analysis/output/m1-batch1/manifest.json
 python3 tools/rom-extractor/rom_extractor.py validate-contract path/to/redacted.json
 ```
 
-`inspect` defaults to `research/rom-analysis/baseline.nes`; pass an explicit image path to override it. Without an expected hash it reports a candidate fingerprint and header metadata only; neither the structure nor the fingerprint alone establishes provenance. `split` requires a locked fingerprint and writes to a **new** directory under `research/rom-analysis/` (default `output/banks` there; override with `--out`). It skips the trainer if present and writes 32 × 8 KiB PRG and 256 × 1 KiB CHR bank files. `--allow-external-out-for-test` is for generated test data only. If a write is interrupted, discard the partial local directory before retrying. Keep raw banks and research evidence local; this tool does not extract entities or certify legal provenance.
+`extract-batch1` reads PRG only, emits the anonymous `m1-redacted-v1` manifest, and requires the locked SHA-256. It writes a manifest file only below the local `research/rom-analysis/` root; `--allow-external-out-for-test` is reserved for synthetic unit fixtures.
 
 ## Redacted manifest (`m1-redacted-v1`)
 
