@@ -4,7 +4,7 @@ export function advanceCalendar(year: number, month0: number, seat: number, tota
   const nextSeat = seat + 1;
   if (nextSeat < totalSeats) return { year, month0, seat: nextSeat };
   const nextMonth = month0 + 1;
-  return { year: nextMonth >= 12 ? year + 1 : year, month0: nextMonth % 12, seat: 0 };
+  return { year: nextMonth >= 12 ? year + 1 : year, month0: nextMonth >= 12 ? 0 : nextMonth, seat: 0 };
 }
 
 export function seasonalBranch(month0: number, busy: boolean, latched: boolean) {
@@ -15,16 +15,24 @@ export function seasonalBranch(month0: number, busy: boolean, latched: boolean) 
   return { branch: 'routine', latched: true } as const;
 }
 
-export function calculateCityOutput(population: number, index: number, factor: number, current: number, kind: 'gold' | 'food', selector: number, mode: RuleMode) {
+export function creditCityInventory(current: number, gain: number) {
+  return Math.max(0, Math.min(9999, current + gain));
+}
+
+// Callers can supply verified coefficients for an isolated comparison; gameplay uses M2 defaults.
+export function calculateCityOutput(population: number, index: number, factor: number, current: number, kind: 'gold' | 'food', selector: number, mode: RuleMode, coefficients?: { base: number; divisor: number }) {
   const safePopulation = Math.max(0, population);
-  const rate = Math.max(0, 1 + Math.floor(Math.max(0, index) / 10));
+  const base = coefficients?.base ?? 1;
+  const divisor = coefficients?.divisor ?? 10;
+  const rate = Math.max(0, base + Math.floor(Math.max(0, index) / divisor));
   const scale = kind === 'gold' ? 80 : 60;
   const band = factor < 51 ? 0 : factor < 71 ? 1 : factor < 81 ? 2 : factor < 91 ? 3 : factor < 100 ? 4 : 5;
   const v = Math.floor((safePopulation * rate) / scale);
   const bonusPercent = 50 + band * 10;
-  const raw = Math.floor((v * (bonusPercent + Math.max(0, selector) * 2)) / 100);
-  const increment = mode === 'classic' ? Math.floor(raw) : Math.max(0, Math.min(9999, raw));
-  return Math.max(0, Math.min(9999, current + increment));
+  const selectorBonus = coefficients ? 0 : Math.max(0, selector) * 2;
+  const raw = Math.floor((v * (bonusPercent + selectorBonus)) / 100);
+  const increment = mode === 'classic' ? raw : Math.max(0, Math.min(9999, raw));
+  return creditCityInventory(current, increment);
 }
 
 export function paidDevelopmentLots(gold: number, currentField: number) {
@@ -46,9 +54,9 @@ export function isFourWayAdjacent(a: { x: number; y: number }, b: { x: number; y
   return dx + dy === 1;
 }
 
-export function tacticChancePercent(distance: number, actorStat: number, targetStat: number, actorLevel: number, targetLevel: number, modeBonus: number, mode: RuleMode) {
+export function tacticChancePercent(distance: number, actorStat: number, targetStat: number, actorLevel: number, targetLevel: number, modeBonus: number, mode: RuleMode, distanceCoefficient?: number) {
   if (distance >= 6 || distance < 0) return 0;
-  const distanceBonus = Math.max(0, 6 - Math.max(0, distance)) * 5;
+  const distanceBonus = distanceCoefficient ?? (6 - distance) * 5;
   const statBonus = Math.max(0, actorStat - targetStat);
   const levelBonus = 2 * Math.max(0, actorLevel - targetLevel);
   const raw = distanceBonus + statBonus + levelBonus + modeBonus;

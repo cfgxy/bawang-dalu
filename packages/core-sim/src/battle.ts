@@ -2,7 +2,7 @@ import { drawUint32 } from './prng.js';
 import { applyExperienceGain, duelRoundResolution, duelStrikeDamage, isFourWayAdjacent, tacticChancePercent, tacticDamage } from './m1Formulas.js';
 import { cloneState, event, illegal } from './strategic.js';
 import { derivedOfficerAttributes } from './scenario.js';
-import type { Battle, BattleTile, BattleUnit, Command, CommandPreview, Officer, SimEvent, State, Transition } from './types.js';
+import type { Battle, BattleTile, BattleUnit, Command, CommandPreview, Officer, SimEvent, State, Transition, TroopType } from './types.js';
 
 const costs = { mobile: { plain: 1, water: 2, mountain: 3 }, guard: { plain: 1, water: 3, mountain: 2 } } as const;
 type Point = { x: number; y: number };
@@ -13,33 +13,48 @@ function adjacentPoints(x: number, y: number): Point[] { return [{ x: x + 1, y }
 function manhattan(a: Point, b: Point): number { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }
 function transitionApplied(state: State, next: State, events: SimEvent[]): Transition { next.step += 1; next.events.push(...events); return { outcome: 'applied', state: next, eventLog: events }; }
 
-export function computeReachableTiles(state: State, unitId: string): Point[] {
+function tileKey({ x, y }: Point) { return `${x},${y}`; }
+
+function shortestTileCosts(battle: Battle, actor: BattleUnit, troopType: TroopType, starts: Point[], budget: number, reverse = false) {
+  const costsSeen = new Map(starts.map((point) => [tileKey(point), 0]));
+  const queue = starts.map((point) => ({ point, cost: 0 }));
+  while (queue.length > 0) {
+    queue.sort((left, right) => left.cost - right.cost);
+    const current = queue.shift()!;
+    if (current.cost !== costsSeen.get(tileKey(current.point))) continue;
+    for (const point of adjacentPoints(current.point.x, current.point.y)) {
+      const tile = getTile(battle, point.x, point.y); if (!tile) continue;
+      if (battle.units.some((unit) => unit.factionId !== actor.factionId && unit.x === point.x && unit.y === point.y)) continue;
+      // A reverse search pays the cost of entering the tile it just came from.
+      const terrain = reverse ? getTile(battle, current.point.x, current.point.y)!.terrain : tile.terrain;
+      const total = current.cost + costs[troopType][terrain];
+      const key = tileKey(point);
+      if (total > budget || (costsSeen.get(key) ?? Infinity) <= total) continue;
+      costsSeen.set(key, total); queue.push({ point, cost: total });
+    }
+  }
+  return costsSeen;
+}
+
+export function computeReachableTiles(state: State, unitId: string, toward?: Point): Point[] {
   const battle = getBattle(state); const actor = getUnit(state, unitId);
   if (!battle || !actor?.officerId) return [];
   const officer = state.officers.find((item) => item.id === actor.officerId);
   if (!officer) return [];
   const budget = officer.troopType === 'mobile' ? 4 : 3;
-  const occupied = new Map<string, BattleUnit>();
-  for (const item of battle.units) if (item.id !== actor.id) occupied.set(`${item.x},${item.y}`, item);
-  const costsSeen = new Map<string, number>([[`${actor.x},${actor.y}`, 0]]);
-  const queue: Array<{ point: Point; cost: number }> = [{ point: { x: actor.x, y: actor.y }, cost: 0 }];
-  while (queue.length > 0) {
-    queue.sort((left, right) => left.cost - right.cost);
-    const current = queue.shift();
-    if (!current) break;
-    for (const point of adjacentPoints(current.point.x, current.point.y)) {
-      const tile = getTile(battle, point.x, point.y); if (!tile) continue;
-      const blocker = occupied.get(`${point.x},${point.y}`);
-      if (blocker && blocker.factionId !== actor.factionId) continue;
-      const total = current.cost + costs[officer.troopType][tile.terrain];
-      const key = `${point.x},${point.y}`;
-      if (total > budget || (costsSeen.get(key) ?? Infinity) <= total) continue;
-      costsSeen.set(key, total); queue.push({ point, cost: total });
-    }
-  }
-  return [...costsSeen.keys()].filter((key) => key !== `${actor.x},${actor.y}` && !occupied.has(key)).map((key) => {
-    const values = key.split(',').map(Number); return { x: values[0] ?? 0, y: values[1] ?? 0 };
+  const steps = shortestTileCosts(battle, actor, officer.troopType, [actor], budget);
+  const occupied = new Set(battle.units.map(tileKey));
+  const reachable = [...steps.keys()].filter((key) => !occupied.has(key)).map((key) => {
+    const [x, y] = key.split(',').map(Number);
+    return { x: x!, y: y! };
   });
+  if (!toward) return reachable;
+
+  const approach = adjacentPoints(toward.x, toward.y).filter((point) => getTile(battle, point.x, point.y)
+    && (!occupied.has(tileKey(point)) || tileKey(point) === tileKey(actor)));
+  const remaining = shortestTileCosts(battle, actor, officer.troopType, approach, Infinity, true);
+  const costToGoal = (point: Point) => remaining.get(tileKey(point)) ?? Infinity;
+  return reachable.filter((point) => costToGoal(point) < costToGoal(actor)).sort((a, b) => costToGoal(a) - costToGoal(b));
 }
 
 function livingUnits(battle: Battle, factionId: string | null): BattleUnit[] { return battle.units.filter((item) => item.factionId === factionId && item.troops > 0); }

@@ -12,6 +12,9 @@ export * from './invariants.js';
 export * from './strategic.js';
 export * from './battle.js';
 export * from './saveLoad.js';
+export { chooseStrategicAiCommand, chooseBattleAiCommand, stepAiOnce, runAiGame } from './ai.js';
+export type { AiDifficulty, AiGameReport } from './ai.js';
+export * from './soak.js';
 
 export function createState(ruleMode: RuleMode, seed: number): State {
   if (ruleMode !== 'classic' && ruleMode !== 'modernized') throw new TypeError('Invalid rule mode');
