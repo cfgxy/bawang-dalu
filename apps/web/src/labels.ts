@@ -2,15 +2,15 @@ import type { SimEvent, State } from '@bawang-dalu/core-sim';
 
 export const modeLabel = { classic: '经典节奏', modernized: '现代改良' } as const;
 export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
-export const troopLabel = { mobile: '机动', guard: '守备' } as const;
+export const troopLabel = { mobile: '机动', guard: '守备', naval: '水师' } as const;
 export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地' } as const;
-export const statusLabel = { disrupted: '扰乱', rallied: '振奋' } as const;
+export const statusLabel = { disrupted: '扰乱', rallied: '振奋', burning: '灼烧', slowed: '迟缓', fortified: '固守' } as const;
 export const battleLabel = { field: '野战', siege: '攻城' } as const;
 export const restoreLabel = { 'month-start': '月初', 'pre-dispatch': '出征前', 'post-battle': '战后' } as const;
 export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', levyTroops: '征募守军' } as const;
 const commandLabels: Record<string, string> = {
   ...domesticLabel, transportSupply: '运输粮草', recruitOfficer: '招募将领', transferEquipment: '调配装备',
-  changeTroopType: '更换兵种', batchDomestic: '批量内政',
+  changeTroopType: '更换兵种', batchDomestic: '批量内政', buildDefense: '修筑城防', setDelegation: '设定委任', clearDelegation: '解除委任',
 };
 export const saveIssueLabel = {
   'not-started': '尚未开局。', locked: '当前操作已锁定。', 'restore-point': '战斗中不能存档。',
@@ -40,7 +40,13 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'invalid attack': '攻击需要尚未行动的本方部队和相邻敌方目标。',
   'invalid tactic': '请检查计谋目标、距离、体力和行动资格。', 'invalid tactic target': '计谋与所选目标不匹配。',
   'invalid duel': '单挑需要相邻的敌方将领，且发起方尚未行动。',
-  'no attacking unit': '没有可撤退的进攻部队。',
+  'no attacking unit': '没有可撤退的进攻部队。', 'no retreat route': '没有相邻的己方城市可供撤退。',
+  'invalid retreat unit': '只能指挥当前行动方的部队撤退。', 'defense unavailable': '金钱不足或城防已达上限。',
+  'equipment slot occupied': '该类装备栏已被占用。', 'active truce': '双方仍处于停战期。',
+  'invalid diplomatic target': '请选择仍存续的其他势力。', 'invalid truce duration': '停战期限须为一至十二个月。',
+  'insufficient truce gold': '没有金钱足够的己方城市。', 'target not critically weaker and adjacent': '目标须相邻且兵力、城池明显弱于己方。',
+  'invalid prisoner': '该将领不是本方俘虏。', 'invalid prisoner or city': '请选择本方俘虏和有驻将空位的己方城市。',
+  'invalid delegation policy': '请选择有效的城市委任方针。',
   'ai turn': '玄岳军行动中，请使用电脑行动按钮。',
   'choose unit': '请先选择一支当前回合的未行动部队。', 'defender cannot retreat': '只有出征方可以撤退。',
 };
@@ -86,12 +92,22 @@ export function narrate(entry: SimEvent, state: State): string {
       }
     }
     case 'event-battle-end-turn': return '战术行动权已交接。';
-    case 'event-battle-withdrawal': return '进攻方已撤退。';
+    case 'event-battle-withdrawal': return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
+    case 'event-burning-tick': return `灼烧造成 ${metric('damage') ?? 0} 点伤害。`;
+    case 'event-delegation-executed': return `委任执行：${commandLabels[text('command') ?? ''] ?? '内政命令'}。`;
+    case 'event-truce-agreed': return '两方势力已达成停战协议。';
+    case 'event-truce-expired': return '停战协议已到期。';
+    case 'event-prisoner-persuaded': return '俘虏已归顺。';
+    case 'event-prisoner-persuade-failed': return '未能说服俘虏。';
+    case 'event-prisoner-released': return '俘虏已获释。';
+    case 'event-prisoner-dismissed': return '俘虏已遣散。';
+    case 'event-faction-surrendered': return `${factionName(state, text('factionId') ?? null)}已投降。`;
+    case 'event-ruler-succession': return `${officerName(state, text('officerId') ?? null)}继任领袖。`;
     case 'event-battle-settlement': return entry.attackerWon ? '战斗结算：进攻方占领目标。' : '战斗结算：守方保住城市。';
     case 'event-upgrade-unlock': return `${officerName(state, text('officerId') ?? null)}已升级，能力更新。`;
     case 'event-faction-eliminated': return `${factionName(state, text('factionId') ?? null)}失去所有城市。`;
-    case 'event-unification-ending': return '苍岚军获胜，战局结束。';
-    case 'event-defeat-ending': return '苍岚军败亡，战局结束。';
+    case 'event-unification-ending': return `${state.factions.find(({ player }) => player)?.name ?? '玩家'}获胜，战局结束。`;
+    case 'event-defeat-ending': return `${state.factions.find(({ player }) => player)?.name ?? '玩家'}败亡，战局结束。`;
     case 'event-save-accepted': return entry.exported ? '已生成 JSON 存档。' : '存档已写入浏览器。';
     case 'event-save-rejected': return `存档被拒：${typeof entry.issue === 'string' && Object.hasOwn(saveIssueLabel, entry.issue) ? saveIssueLabel[entry.issue as keyof typeof saveIssueLabel] : '无法保存。'}`;
     case 'event-load-rejected': return `读档被拒：${typeof entry.issue === 'string' && Object.hasOwn(loadIssueLabel, entry.issue) ? loadIssueLabel[entry.issue as keyof typeof loadIssueLabel] : '无法读取。'}`;

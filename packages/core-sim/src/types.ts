@@ -2,26 +2,34 @@ import type { PrngSnapshot } from './prng.js';
 
 export type RuleMode = 'classic' | 'modernized';
 export type Terrain = 'plain' | 'water' | 'mountain';
-export type TroopType = 'mobile' | 'guard';
+export type TroopType = 'mobile' | 'guard' | 'naval';
+export type AiDifficulty = 'classic' | 'standard' | 'advanced';
+export type ScenarioId = 'five-city' | 'national-campaign';
+export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; }
+export type DelegationPolicy = 'balanced' | 'farm' | 'commerce' | 'defense';
+export interface DiplomaticRelation { factionIds: [string, string]; status: 'war' | 'truce'; truceRemainingMonths: number; }
+export interface UndoAuditEntry { step: number; undoneCommandType: string; restoredStep: number; }
 export type OfficerStatus = 'stationed' | 'on-expedition' | 'inactive' | 'captured';
 export type Phase = 'strategic' | 'battle' | 'ended';
 export type BattleType = 'field' | 'siege';
-export type StatusEffect = { kind: 'disrupted' | 'rallied'; remainingRounds: number };
+export type StatusEffect = { kind: 'disrupted' | 'rallied' | 'burning' | 'slowed' | 'fortified'; remainingRounds: number };
 
 export interface City {
   id: string; name: string; factionId: string | null; defense: number; fortified: boolean;
   stationedOfficers: string[]; population: number; farm: number; commerce: number;
   food: number; gold: number; garrison: number; edges: string[];
+  x?: number; y?: number; region?: string; delegation?: DelegationPolicy | null;
 }
-export interface Faction { id: string; name: string; rulerOfficerId: string; successorOfficerId: string; player: boolean; endedTurn: boolean; commandsRemaining: number; ended?: boolean; }
+export interface Faction { id: string; name: string; rulerOfficerId: string; successorOfficerId: string | null; player: boolean; endedTurn: boolean; commandsRemaining: number; ended?: boolean; }
 export interface Officer {
-  id: string; name: string; factionId: string | null; cityId: string | null; expeditionUnitId: string | null;
-  status: OfficerStatus; baseAttributes: { martial: number; intellect: number; command: number; defense: number };
+  id: string; name: string; factionId: string | null; cityId: string | null; expeditionUnitId: string | null; captorFactionId: string | null;
+  status: OfficerStatus; baseAttributes: { martial: number; intellect: number; command: number; defense: number; politics?: number; charisma?: number };
+  loyalty: number; appearance?: { silhouette: number; palette: number; accessory: number }; portraitSeed?: number;
   experience: number; level: number; troopLimit: number; troops: number; stamina: number; troopType: TroopType;
   tacticIds: string[]; equipmentIds: string[]; statusEffects: StatusEffect[];
 }
-export interface Equipment { id: string; name: string; defenseModifier: number; holderOfficerId: string | null; }
-export interface Tactic { id: string; name: string; category: 'control' | 'support'; range: number; staminaCost: number; }
+export interface Equipment { id: string; name: string; category: 'weapon' | 'armor' | 'mount'; defenseModifier: number; martialModifier?: number; movementModifier?: number; holderOfficerId: string | null; }
+export interface Tactic { id: string; name: string; category: 'control' | 'support'; range: number; staminaCost: number; effect?: StatusEffect['kind']; }
 export interface Edge { id: string; from: string; to: string; transitLoss: number; }
 export interface BattleTile { x: number; y: number; terrain: Terrain; }
 export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; stamina: number; acted: boolean; statusEffects: StatusEffect[]; }
@@ -34,19 +42,30 @@ export interface State {
   version: 1; ruleMode: RuleMode; year: number; month: number; step: number; phase: Phase; ended: boolean;
   activeFactionId: string; cities: City[]; factions: Faction[]; officers: Officer[]; equipment: Equipment[];
   tactics: Tactic[]; edges: Edge[]; battle: Battle | null; prng: PrngSnapshot; events: SimEvent[];
-  lastRestorePoint: RestorePoint; undoState: State | null; awards: string[];
+  scenarioId: ScenarioId; aiDifficulty: AiDifficulty; diplomacy: DiplomaticRelation[];
+  lastRestorePoint: RestorePoint; undoState: State | null; undoAudit: UndoAuditEntry[]; awards: string[];
 }
+export type DomesticCommand =
+  | { type: 'developFarm' | 'developCommerce'; factionId: string; cityId: string }
+  | { type: 'buildDefense'; factionId: string; cityId: string }
+  | { type: 'levyTroops'; factionId: string; cityId: string; amount: number };
 export type Command =
   | { type: 'sample' } | { type: 'cancel' }
-  | { type: 'developFarm' | 'developCommerce'; factionId: string; cityId: string }
-  | { type: 'levyTroops'; factionId: string; cityId: string; amount: number }
+  | DomesticCommand
+  | { type: 'setDelegation'; factionId: string; cityId: string; policy: DelegationPolicy }
+  | { type: 'clearDelegation'; factionId: string; cityId: string }
+  | { type: 'persuadePrisoner'; factionId: string; cityId: string; officerId: string }
+  | { type: 'releasePrisoner'; factionId: string; officerId: string }
+  | { type: 'dismissPrisoner'; factionId: string; officerId: string }
+  | { type: 'proposeTruce'; factionId: string; targetFactionId: string; durationMonths: number }
+  | { type: 'demandSurrender'; factionId: string; targetFactionId: string }
   | { type: 'transportSupply'; factionId: string; fromCityId: string; toCityId: string; amount: number }
   | { type: 'recruitOfficer'; factionId: string; cityId: string; officerId: string }
   | { type: 'transferEquipment'; factionId: string; equipmentId: string; officerId: string }
   | { type: 'changeTroopType'; factionId: string; officerId: string; troopType: TroopType }
   | { type: 'dispatchExpedition'; factionId: string; sourceCityId: string; targetCityId: string; commanderId: string; troops?: number }
   | { type: 'endFactionTurn'; factionId: string }
-  | { type: 'batchDomestic'; factionId: string; commands: Array<Extract<Command, { type: 'developFarm' | 'developCommerce' | 'levyTroops' }>> }
+  | { type: 'batchDomestic'; factionId: string; commands: DomesticCommand[] }
   | { type: 'undoLastCommand' }
   | { type: 'battleMove'; unitId: string; x: number; y: number }
   | { type: 'battleAttack'; attackerUnitId: string; defenderUnitId: string }

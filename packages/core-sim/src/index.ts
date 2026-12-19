@@ -8,12 +8,13 @@ export * from './prng.js';
 export * from './types.js';
 export * from './m1Formulas.js';
 export * from './scenario.js';
+export * from './nationalScenario.js';
 export * from './invariants.js';
 export * from './strategic.js';
 export * from './battle.js';
 export * from './saveLoad.js';
 export { chooseStrategicAiCommand, chooseBattleAiCommand, stepAiOnce, runAiGame } from './ai.js';
-export type { AiDifficulty, AiGameReport } from './ai.js';
+export type { AiGameReport } from './ai.js';
 export * from './soak.js';
 
 export function createState(ruleMode: RuleMode, seed: number): State {
@@ -21,6 +22,10 @@ export function createState(ruleMode: RuleMode, seed: number): State {
   return {
     version: 1,
     ruleMode,
+    scenarioId: 'five-city',
+    aiDifficulty: 'standard',
+    diplomacy: [],
+    undoAudit: [],
     step: 0,
     prng: seedPrng(seed),
     year: 1,
@@ -55,12 +60,24 @@ export function transition(state: State, command: Command): Transition {
 
 export function dispatchCommand(state: State, command: Command): Transition {
   if (command?.type === 'cancel') return { outcome: 'cancelled', state, eventLog: [] };
-  if (state.phase === 'battle' || command.type.startsWith('battle')) return dispatchBattleCommand(state, command);
-  if (command.type === 'sample') return transition(state, command);
-  return dispatchStrategicCommand(state, command);
+  if (command.type === 'undoLastCommand') return dispatchStrategicCommand(state, command);
+  const result = state.phase === 'battle' || command.type.startsWith('battle') ? dispatchBattleCommand(state, command)
+    : command.type === 'sample' ? transition(state, command) : dispatchStrategicCommand(state, command);
+  if (result.outcome === 'applied' && state.scenarioId === 'five-city') {
+    // M2 callers could construct captured records without a captor. Repair those
+    // detached records in the new snapshot only; validation/load stay strict.
+    for (const officer of result.state.officers) {
+      if (officer.status !== 'captured' || officer.captorFactionId || officer.cityId !== null || officer.expeditionUnitId !== null) continue;
+      const rival = officer.factionId && result.state.factions.find((faction) => faction.id !== officer.factionId && !faction.ended);
+      if (rival) officer.captorFactionId = rival.id;
+      else { officer.status = 'inactive'; officer.factionId = null; }
+    }
+  }
+  return result;
 }
 
 export function previewCommand(state: State, command: Command): CommandPreview {
+  if (command.type === 'undoLastCommand') return previewStrategicCommand(state, command);
   if (state.phase === 'battle' || command.type.startsWith('battle')) return previewBattleCommand(state, command);
   return previewStrategicCommand(state, command);
 }
