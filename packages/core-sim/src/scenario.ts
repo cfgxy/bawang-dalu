@@ -1,6 +1,7 @@
 import { seedPrng } from './prng.js';
 import { tacticTierForIntellect } from './m1Formulas.js';
-import type { City, Edge, Equipment, Faction, Officer, State, Tactic, BattleUnit, DerivedAttributes, RuleMode } from './types.js';
+import { createNationalGame } from './nationalScenario.js';
+import type { City, Edge, Equipment, Faction, GameOptions, Officer, State, Tactic, RuleMode, DerivedAttributes } from './types.js';
 
 const names = ['林岳', '沈舟', '周珩', '陆明', '韩策', '许远', '顾宁', '唐恪', '苏峻', '严韬', '叶昭', '程远'];
 
@@ -35,7 +36,7 @@ export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): S
     const experience = id === 'officer-001' ? 95 : 0;
     const intellect = 45 + (index % 5) * 10;
     return {
-      id, name, factionId, cityId: stationedCity?.id ?? null, expeditionUnitId: null,
+      id, name, factionId, cityId: stationedCity?.id ?? null, expeditionUnitId: null, captorFactionId: null, loyalty: 75,
       status: stationedCity ? 'stationed' : 'inactive',
       baseAttributes: { martial: 55 + (index % 5) * 5, intellect, command: 50 + (index % 4) * 5, defense: 30 + (index % 5) * 4 },
       experience, level: 0, troopLimit: 220, troops: stationedCity ? 130 : 0, stamina: 100,
@@ -43,38 +44,50 @@ export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): S
       equipmentIds: id === 'officer-001' ? ['equipment-001'] : [], statusEffects: [],
     } as Officer;
   });
-  const equipment: Equipment[] = [{ id: 'equipment-001', name: '玄铁甲', defenseModifier: 12, holderOfficerId: 'officer-001' }];
+  const equipment: Equipment[] = [{ id: 'equipment-001', name: '玄铁甲', category: 'armor', defenseModifier: 12, holderOfficerId: 'officer-001' }];
   const tactics: Tactic[] = [
     { id: 'tactic-disrupt', name: '扰阵', category: 'control', range: 2, staminaCost: 12 },
     { id: 'tactic-rally', name: '振军', category: 'support', range: 2, staminaCost: 10 },
   ];
-  const tiles = [];
-  for (let y = 0; y < 5; y += 1) for (let x = 0; x < 7; x += 1) {
-    const terrain = (x + y) % 5 === 0 ? 'water' : (x * 2 + y) % 6 === 0 ? 'mountain' : 'plain';
-    tiles.push({ x, y, terrain });
-  }
   return {
     version: 1, ruleMode, year: 1, month: 0, step: 0, phase: 'strategic', ended: false,
+    scenarioId: 'five-city', aiDifficulty: 'standard', diplomacy: [{ factionIds: ['faction-001', 'faction-002'], status: 'war', truceRemainingMonths: 0 }],
     activeFactionId: 'faction-001', cities, factions, officers, equipment, tactics, edges,
     battle: null, prng: seedPrng(seed), events: [], lastRestorePoint: { kind: 'month-start', month: 0, step: 0 },
-    undoState: null, awards: [],
+    undoState: null, undoAudit: [], awards: [],
   };
 }
 
-export const createGame = createSliceScenario;
+export function listScenarios() {
+  return [{ id: 'five-city', cityCount: 5, factionCount: 2 }, { id: 'national-campaign', cityCount: 24, factionCount: 6 }] as const;
+}
+
+export function createGame(ruleMode: RuleMode = 'classic', seed = 1, options: GameOptions = {}): State {
+  if (options.scenarioId === 'national-campaign') return createNationalGame(ruleMode, seed, options);
+  const state = createSliceScenario(ruleMode, seed);
+  if (options.aiDifficulty) state.aiDifficulty = options.aiDifficulty;
+  if (options.playerFactionId !== undefined) {
+    if (!state.factions.some(({ id }) => id === options.playerFactionId)) throw new RangeError('Unknown player faction');
+    for (const faction of state.factions) faction.player = faction.id === options.playerFactionId;
+    state.activeFactionId = options.playerFactionId;
+  }
+  return state;
+}
 
 export function derivedOfficerAttributes(state: State, officerId: string): DerivedAttributes {
   const officer = state.officers.find((item) => item.id === officerId);
   if (!officer) throw new Error(`Unknown officer ${officerId}`);
   const battleUnit = state.battle?.units.find((unit) => unit.officerId === officerId);
   const effects = battleUnit?.statusEffects ?? officer.statusEffects;
-  const equipmentBonus = officer.equipmentIds.reduce((sum, id) => sum + (state.equipment.find((item) => item.id === id)?.defenseModifier ?? 0), 0);
+  const equipment = state.equipment.filter((item) => officer.equipmentIds.includes(item.id));
+  const armor = equipment.find((item) => item.category === 'armor')?.defenseModifier ?? 0;
+  const weapon = equipment.find((item) => item.category === 'weapon')?.martialModifier ?? 0;
   const rallied = effects.some((effect) => effect.kind === 'rallied');
   const disrupted = effects.some((effect) => effect.kind === 'disrupted');
   return {
-    martial: Math.max(0, officer.baseAttributes.martial + (rallied ? 8 : 0) - (disrupted ? 8 : 0)),
+    martial: Math.max(0, officer.baseAttributes.martial + weapon + (rallied ? 8 : 0) - (disrupted ? 8 : 0)),
     intellect: officer.baseAttributes.intellect, command: officer.baseAttributes.command,
-    defense: Math.max(0, officer.baseAttributes.defense + equipmentBonus),
+    defense: Math.max(0, officer.baseAttributes.defense + armor),
     troopLimit: officer.troopLimit, stamina: Math.max(0, officer.stamina + (rallied ? 20 : 0) - (disrupted ? 20 : 0)),
   };
 }

@@ -1,11 +1,11 @@
 import { dispatchCommand, previewCommand } from './index.js';
-import { computeReachableTiles } from './battle.js';
+import { computeReachableTiles, troopProfiles } from './battle.js';
 import { aiShouldTriggerTacticalRetreat, tacticChancePercent, tacticDamage } from './m1Formulas.js';
 import { derivedOfficerAttributes } from './scenario.js';
 import { runGame, type AiGameReport } from './gameRunner.js';
-import type { Command, RuleMode, SimEvent, State, Transition } from './types.js';
+import type { AiDifficulty, Command, RuleMode, SimEvent, State, Transition } from './types.js';
 
-export type AiDifficulty = 'classic' | 'standard' | 'advanced';
+export type { AiDifficulty } from './types.js';
 export type { AiGameReport } from './gameRunner.js';
 
 interface Candidate { command: Command; score: number }
@@ -43,7 +43,7 @@ export function chooseControlledCommand(state: State): Command {
     .find(({ command }) => previewCommand(state, command).valid)?.command ?? { type: 'endFactionTurn', factionId };
 }
 
-export function chooseStrategicAiCommand(state: State, factionId: string, difficulty: AiDifficulty = 'standard'): Command {
+export function chooseStrategicAiCommand(state: State, factionId: string, difficulty: AiDifficulty = state.aiDifficulty): Command {
   const fallback: Command = { type: 'endFactionTurn', factionId };
   const faction = state.factions.find((item) => item.id === factionId);
   if (state.phase !== 'strategic' || state.activeFactionId !== factionId || !faction || faction.commandsRemaining <= 0) return fallback;
@@ -85,7 +85,7 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }): num
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
 
-export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = 'standard'): Command {
+export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = state.aiDifficulty): Command {
   const fallback: Command = { type: 'battleEndTurn' };
   const battle = state.battle;
   if (!battle) return fallback;
@@ -123,7 +123,7 @@ export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = '
     for (const target of targets) {
       const gap = distance(actor, target);
       const opposing = state.officers.find((item) => item.id === target.officerId);
-      if (gap === 1) {
+      if (gap >= 1 && gap <= troopProfiles[officer?.troopType ?? 'guard'].attackRange) {
         const defense = opposing ? derivedOfficerAttributes(state, opposing.id).defense : 10;
         const damage = Math.max(1, Math.floor(martial / 4) + 10 - Math.floor(defense / 10));
         candidates.push({ command: { type: 'battleAttack', attackerUnitId: actor.id, defenderUnitId: target.id },
