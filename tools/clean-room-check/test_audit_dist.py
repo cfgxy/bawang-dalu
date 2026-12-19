@@ -116,6 +116,15 @@ class DistAuditTest(unittest.TestCase):
         os.mkfifo(self.dist / 'assets/pipe')
         self.assertIn("'assets/pipe': not a regular file or directory", scan(self.dist))
 
+    def test_placeholder_residue_rejected(self):
+        self.assertEqual(scan(self.dist), [])
+        self.artifact('assets/entry.js', 'const label = "占位";')
+        self.assertIn("'assets/entry.js':1: placeholder residue", scan(self.dist))
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name('audit_dist.py')),
+                                 '--dist-dir', str(self.dist)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('placeholder residue', result.stderr)
+
     def test_cli_failure(self):
         self.artifact('assets/illegal.nes', 'not a real ROM')
         result = subprocess.run([sys.executable, str(Path(__file__).with_name('audit_dist.py')),

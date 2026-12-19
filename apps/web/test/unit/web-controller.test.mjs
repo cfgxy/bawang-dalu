@@ -6,7 +6,7 @@ import {
 import {
   SAVE_SLOT, canRunAi, importSession, loadSession, previewSessionCommand, replayCommandLog,
   runAi, runCommand, saveSession, startSession,
-} from '../build/test/controller.js';
+} from '../../build/test/controller.js';
 
 const player = 'faction-001';
 const ai = 'faction-002';

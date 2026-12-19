@@ -1,57 +1,77 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import type { Command, RuleMode, SimEvent } from '@bawang-dalu/core-sim';
+import type { CSSProperties, ReactNode } from 'react';
+import type { Command, GameOptions, RuleMode, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
 import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
-import {
-  activeFactionId, importSession, loadSession, runAi, runCommand, saveSession, startSession,
-} from './controller.js';
+import { activeFactionId, importSession, listAutoSaves, loadAutoSave, loadSession, runAi, runAiAll, runCommand, saveSession, startSession } from './controller.js';
 import type { LoadResult, SaveResult, Session, StorageAdapter } from './controller.js';
 import { BattlePanel, BattleStage, useBattleView } from './BattleView.js';
 import { cityPosition, GameCanvas, unitName } from './GameCanvas.js';
-import { factionName, loadIssueLabel, modeLabel, narrate, phaseLabel, restoreLabel, saveIssueLabel } from './labels.js';
+import { factionName, loadIssueLabel, modeLabel, narrate, phaseLabel, restoreLabel, saveIssueLabel, scenarioTitle } from './labels.js';
 import { StrategicPanel } from './StrategicPanel.js';
+import { FactionEmblem, factionColors } from './assets/FactionEmblem.js';
+import { createSoundEngine, type SoundCue } from './audio.js';
+import { SpeedControls, type AiScope, type Speed } from './controls.js';
+import { Dashboard } from './Dashboard.js';
+import { Help, NewGame, Tutorial } from './GameGuide.js';
 
 const browserStorage: StorageAdapter = {
   getItem: (key) => window.localStorage.getItem(key),
   setItem: (key, value) => window.localStorage.setItem(key, value),
 };
+const speedMs: Record<Speed, number> = { '1x': 320, '2x': 120, skip: 0 };
+const eventCues: Record<string, SoundCue> = {
+  'event-command-commit': 'commandCommit', 'event-illegal-command': 'illegalBuzz', 'event-battle-encounter': 'battleEncounter',
+  'event-attack-resolve': 'attackStrike', 'event-tactic-resolve': 'tacticCast', 'event-duel-offer': 'duelHorn',
+  'event-month-open': 'monthOpen', 'event-unification-ending': 'victoryFanfare', 'event-defeat-ending': 'defeatChord',
+};
+type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: AiScope) => void };
+type Drawer = 'load' | 'dashboard' | 'tutorial' | 'help';
 
-type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: 'step' | 'turn') => void };
 function Layout({ stage, panel }: { stage: ReactNode; panel: ReactNode }) {
   return <div className="layout"><section className="stage" aria-label="地图">{stage}</section>
     <aside className="inspector" data-testid="inspector-panel" aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
 }
 
-function StrategicScreen(props: CommandsProps) {
+function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, ...props }: CommandsProps & {
+  cityId: string; onCity: (id: string) => void; speed: ReactNode; settlement?: SimEvent; onDismissSettlement: () => void;
+}) {
   const { state, ending } = props.session;
-  const [cityId, setCityId] = useState(state.cities[0]?.id);
-  const city = state.cities.find((item) => item.id === cityId) ?? state.cities[0];
+  const player = state.factions.find(({ player }) => player);
+  const city = state.cities.find((item) => item.id === cityId) ?? state.cities.find(({ factionId }) => factionId === player?.id) ?? state.cities[0];
   if (!city) return null;
+  const national = state.scenarioId === 'national-campaign';
   return <Layout stage={<>
-    <div className="stage-heading"><div><span className="eyebrow">战略地图</span><h2>五城战记</h2></div><span className="tag">{state.cities.length} 座城池</span></div>
+    <div className="stage-heading"><div><span className="eyebrow">战略地图</span><h2>{scenarioTitle[state.scenarioId]}</h2></div><div className="stage-tools"><span className="tag">{state.cities.length} 座城池</span>{speed}</div></div>
+    {settlement && <div className="settlement-banner" data-testid="battle-settlement-banner" role="status">
+      <span>{narrate(settlement, state)}</span><button data-testid="btn-dismiss-settlement" disabled={Boolean(ending)} onClick={onDismissSettlement}>收起</button>
+    </div>}
     <div className="map-art">
-      <GameCanvas state={state} />
+      <GameCanvas state={state} selectedCity={city.id} />
       <div className="city-overlay" role="group" aria-label="选择城市">
         {state.cities.map((item, index) => {
-          const [x, y] = cityPosition(index);
+          const [x, y] = cityPosition(state, item, index);
+          const owner = factionName(state, item.factionId);
           return <button type="button" key={item.id} data-testid={`city-btn-${item.id}`} data-faction={item.factionId ?? 'neutral'}
-            className="city-button" style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
-            aria-pressed={city.id === item.id} aria-label={`${item.name} · ${factionName(state, item.factionId)}`}
-            disabled={Boolean(ending)} onClick={() => setCityId(item.id)}>{item.name}</button>;
+            className={`city-button${national ? ' national' : ''}`} style={{ left: `${x * 100}%`, top: `${y * 100}%`, '--faction-ink': factionColors[owner] } as CSSProperties}
+            aria-pressed={city.id === item.id} aria-label={`${item.name} · ${owner}`}
+            disabled={Boolean(ending)} onClick={() => onCity(item.id)}>{item.name}</button>;
         })}
       </div>
     </div>
-    <div className="stage-key" aria-label="势力图例"><span><i className="mark first" aria-hidden="true" />苍岚军</span><span><i className="mark second" aria-hidden="true" />玄岳军</span><span><i className="mark neutral" aria-hidden="true" />中立</span></div>
+    <div className="stage-key" aria-label="势力图例">
+      {state.factions.filter(({ ended }) => !ended).map(({ id, name }) => <span key={id}><FactionEmblem factionId={id} name={name} size={19} />{name}</span>)}
+      <span><FactionEmblem factionId={null} name="中立" size={19} />中立</span>
+    </div>
   </>} panel={<StrategicPanel {...props} city={city} />} />;
 }
 
-function BattleScreen(props: CommandsProps) {
+function BattleScreen({ speed, ...props }: CommandsProps & { speed: ReactNode }) {
   const view = useBattleView(props.session);
-  return <Layout stage={<BattleStage {...props} view={view} />} panel={<BattlePanel {...props} view={view} />} />;
+  return <Layout stage={<BattleStage {...props} view={view} speed={speed} />} panel={<BattlePanel {...props} view={view} />} />;
 }
 
-function Dialog({ testId, label, children, onDismiss, ending }: {
-  testId: string; label: string; children: ReactNode; onDismiss?: () => void; ending?: Session['ending'];
+function Dialog({ testId, label, children, onDismiss, ending, placement = '' }: {
+  testId: string; label: string; children: ReactNode; onDismiss?: () => void; ending?: Session['ending']; placement?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -61,7 +81,7 @@ function Dialog({ testId, label, children, onDismiss, ending }: {
     return () => dialog.close();
   }, []);
   return <dialog ref={ref} data-testid={testId} data-ending={ending ?? undefined} aria-label={label}
-    className={onDismiss ? 'dialog save-drawer' : 'dialog'} onCancel={(event) => { event.preventDefault(); onDismiss?.(); }}>
+    className={`dialog ${placement}`} onCancel={(event) => { event.preventDefault(); onDismiss?.(); }}>
     {children}
   </dialog>;
 }
@@ -73,16 +93,16 @@ function EventLog({ session }: { session: Session }) {
     <div className="log-heading"><h2>事件记录</h2><span>{session.eventLog.length} 条</span></div>
     <div ref={ref} id="event-log" className="event-log" data-testid="event-log" tabIndex={0} role="log" aria-label="按顺序记录的战报">
       {session.eventLog.length === 0 && <p className="empty">战局已就绪，尚无事件。</p>}
-      <ol>{session.eventLog.map((entry: SimEvent, index) => <li key={index} data-event-type={entry.type}><span className="log-step">步 {entry.step}</span><span>{narrate(entry, session.state)}</span></li>)}</ol>
+      <ol>{session.eventLog.map((entry, index) => <li key={index} data-event-type={entry.type}><span className="log-step">步 {entry.step}</span><span>{narrate(entry, session.state)}</span></li>)}</ol>
     </div>
   </section>;
 }
 
-function downloadJson(payload: string) {
+function downloadJson(payload: string, scenarioId: ScenarioId) {
   const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'five-city-save.json';
+  link.download = `${scenarioId}-save.json`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -90,9 +110,15 @@ function downloadJson(payload: string) {
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [draftMode, setDraftMode] = useState<RuleMode>('classic');
+  const [draftScenario, setDraftScenario] = useState<ScenarioId>('national-campaign');
   const [seed, setSeed] = useState('1');
   const [generation, setGeneration] = useState(0);
-  const [open, setOpen] = useState(false);
+  const [drawer, setDrawer] = useState<Drawer | null>(null);
+  const [cityId, setCityId] = useState('');
+  const [dismissedSettlement, dismissSettlement] = useState(-1);
+  const [speed, setSpeed] = useState<Speed>('1x');
+  const [sound] = useState(() => createSoundEngine(browserStorage));
+  const [muted, setMuted] = useState(sound.muted);
   const [saveResult, setSaveResult] = useState<Extract<SaveResult, { ok: false }> | null>(null);
   const [loadResult, setLoadResult] = useState<Extract<LoadResult, { ok: false }> | null>(null);
   const [notice, setNotice] = useState('');
@@ -101,51 +127,53 @@ export function App() {
   const pending = state?.battle?.pendingDuel;
   const ending = session?.ending;
   const locked = Boolean(pending || ending);
+  const player = state?.factions.find(({ player }) => player);
   let seedValid = false;
   if (seed.trim()) {
     try { seedPrng(Number(seed)); seedValid = true; } catch { /* The engine defines the seed domain. */ }
   }
 
   function initialize(next: Session | null) {
-    setSession(next); setGeneration((id) => id + 1); setOpen(false);
-    if (next) setDraftMode(next.state.ruleMode);
+    setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCityId(''); dismissSettlement(-1);
+    if (next) { setDraftMode(next.state.ruleMode); setDraftScenario(next.state.scenarioId); }
   }
-  function openDrawer() { setJson(''); setSaveResult(null); setLoadResult(null); setNotice(''); setOpen(true); }
+  function start(options: GameOptions) { initialize(startSession(draftMode, Number(seed), options, browserStorage)); }
+  function closeDrawer() { setDrawer(null); }
+  function openDrawer(kind: Drawer) { setJson(''); setSaveResult(null); setLoadResult(null); setNotice(''); setDrawer(kind); }
   function save(local: boolean) {
     const result = saveSession(session, local ? browserStorage : undefined);
     setSession(result.session); setSaveResult(result.ok ? null : result); setLoadResult(null);
     setNotice(result.ok ? (local ? '存档已写入此浏览器。' : 'JSON 下载已创建。') : '');
-    if (result.ok && !local) downloadJson(result.payload);
+    if (result.ok && !local) downloadJson(result.payload, result.session.state.scenarioId);
+    if (!result.ok) sound.play('illegalBuzz');
   }
-  function load(local: boolean) {
-    const result = local ? loadSession(session, browserStorage) : importSession(session, json);
+  function load(source: 'local' | 'json' | number) {
+    const result = source === 'local' ? loadSession(session, browserStorage) : source === 'json' ? importSession(session, json) : loadAutoSave(session, source, browserStorage);
     setSaveResult(null); setNotice('');
     if (result.ok) { setLoadResult(null); initialize(result.session); }
-    else { setSession(result.session); setLoadResult(result); }
+    else { setSession(result.session); setLoadResult(result); sound.play('illegalBuzz'); }
   }
-  function onCommand(command: Command) { setSession((current) => current ? runCommand(current, command) : null); }
-  function onAi(scope: 'step' | 'turn') { setSession((current) => current ? runAi(current, scope) : null); }
+  function commit(next: Session) {
+    // Use the last meaningful cue in a burst, rather than overlapping all skipped actions.
+    const cue = next.eventLog.slice(session?.eventLog.length ?? 0).reverse().find(({ type }) => Object.hasOwn(eventCues, type));
+    if (cue) sound.play(eventCues[cue.type]!);
+    if (next.ending || next.state.battle?.pendingDuel) closeDrawer();
+    setSession(next);
+  }
+  function onCommand(command: Command) { if (session) commit(runCommand(session, command, browserStorage)); }
+  function onAi(scope: AiScope) { if (session) commit(scope === 'all' ? runAiAll(session, browserStorage) : runAi(session, scope, browserStorage)); }
   const active = state?.factions.find((item) => item.id === activeFactionId(state));
+  let settlementIndex = (session?.eventLog.length ?? 0) - 1;
+  while (settlementIndex >= 0 && session?.eventLog[settlementIndex]?.type !== 'event-battle-settlement') settlementIndex--;
+  const settlement = settlementIndex > dismissedSettlement ? session?.eventLog[settlementIndex] : undefined;
+  const speedUI = <SpeedControls speed={speed} onSpeed={setSpeed} locked={locked} />;
 
-  return <>
-    {!session || !state ? <main className="intro" data-testid="screen-new-game">
-      <section className="intro-card" aria-labelledby="new-title">
-        <span className="eyebrow">原创策略切片 · 桌面试玩</span><h1 id="new-title">五城战记</h1>
-        <p>经营城池、派兵交战。相同规则、种子与指令序列会得到相同战局。</p>
-        <form onSubmit={(event) => { event.preventDefault(); if (seedValid) initialize(startSession(draftMode, Number(seed))); }}>
-          <fieldset><legend>选择节奏</legend><div className="actions two">
-            {(['classic', 'modernized'] as const).map((mode) => <button className="mode-choice" type="button" key={mode} data-testid={`mode-${mode}`} aria-pressed={draftMode === mode} onClick={() => setDraftMode(mode)}>
-              <strong>{modeLabel[mode]}</strong><span>{mode === 'classic' ? '精简指挥，不显示战术概率' : '支持批量内政、撤销及战术预览'}</span>
-            </button>)}
-          </div></fieldset>
-          <label className="field">对局种子（0–4294967295）<input data-testid="seed-input" type="number" required min={0} max={4294967295} step={1} value={seed} onChange={(event) => setSeed(event.currentTarget.value)} /></label>
-          <div className="actions two"><button className="primary" data-testid="btn-start-game" disabled={!seedValid} type="submit">开始新局</button>
-            <button data-testid="btn-open-load" type="button" onClick={openDrawer}>读取已有存档</button></div>
-        </form>
-      </section>
-    </main> : <main className="shell">
+  return <div className="application" style={{ '--motion-ms': `${speedMs[speed]}ms` } as CSSProperties} onClickCapture={(event) => {
+    if (event.target instanceof Element && event.target.closest('button:not(:disabled):not([data-testid="btn-audio-mute"])')) sound.play('uiClick');
+  }}>
+    {!session || !state ? <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onOpen={openDrawer} onStart={start} /> : <main className="shell">
       <header className="hud" data-testid="hud-bar">
-        <div className="brand"><span className="eyebrow">原创策略切片</span><strong>五城战记</strong></div>
+        <div className="brand"><span className="eyebrow">九州图志</span><strong>{scenarioTitle[state.scenarioId]}</strong></div>
         <dl>
           <div><dt>规则</dt><dd data-testid="hud-mode" data-mode={state.ruleMode}>{modeLabel[state.ruleMode]}</dd></div>
           <div><dt>日期</dt><dd data-testid="hud-date">{state.year} 年 {state.month + 1} 月</dd></div>
@@ -154,27 +182,51 @@ export function App() {
           <div><dt>阶段</dt><dd data-testid="hud-phase" data-phase={state.phase}>{phaseLabel[state.phase]}</dd></div>
           <div><dt>状态摘要</dt><dd className="digest" data-testid="hud-digest">{stateDigest(state)}</dd></div>
         </dl>
-        <div className="hud-actions"><button data-testid="btn-save-load" disabled={locked} onClick={openDrawer}>存档／读档</button><button data-testid="btn-new-game" disabled={locked} onClick={() => initialize(null)}>新游戏</button></div>
+        <div className="hud-actions">
+          <button data-testid="btn-dashboard" disabled={locked} onClick={() => openDrawer('dashboard')}>总览</button>
+          <button data-testid="btn-audio-mute" disabled={locked} aria-pressed={muted} data-muted={String(muted)} onClick={() => {
+            sound.setMuted(!muted); setMuted(!muted); if (muted) sound.play('uiClick');
+          }}>{muted ? '已静音' : '音效'}</button>
+          <button data-testid="btn-tutorial" disabled={locked} onClick={() => openDrawer('tutorial')}>教学</button>
+          <button data-testid="btn-help" disabled={locked} onClick={() => openDrawer('help')}>帮助</button>
+          <button data-testid="btn-save-load" disabled={locked} onClick={() => openDrawer('load')}>存档／读档</button>
+          <button data-testid="btn-new-game" disabled={locked} onClick={() => initialize(null)}>新游戏</button>
+        </div>
       </header>
-      {state.battle ? <BattleScreen key={`${generation}-${state.battle.id}`} session={session} onCommand={onCommand} onAi={onAi} />
-        : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} />}
+      {state.battle ? <BattleScreen key={`${generation}-${state.battle.id}`} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} />
+        : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={setCityId} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
       <EventLog session={session} />
     </main>}
-    {open && !locked && <Dialog testId="modal-save-load" label="存档与读档" onDismiss={() => setOpen(false)}>
-      <div className="panel-heading"><div><span className="eyebrow">本地存档</span><h2>存档与读档</h2></div><button data-testid="btn-close-save-load" onClick={() => setOpen(false)}>关闭</button></div>
-      <p>浏览器保留一个手动存档。导出或导入 JSON 不会覆盖本地存档。</p>
-      <div className="actions two">
+    {drawer === 'dashboard' && session && !locked && <Dialog testId="modal-dashboard" label="行军总览" onDismiss={closeDrawer} placement="dashboard-dialog">
+      <Dashboard session={session} onCommand={onCommand} onClose={closeDrawer} onReject={() => sound.play('illegalBuzz')} onJump={(id) => { setCityId(id); closeDrawer(); }} />
+    </Dialog>}
+    {drawer === 'tutorial' && !locked && <Dialog testId="modal-tutorial" label="入门教学" onDismiss={closeDrawer}><Tutorial onClose={closeDrawer} /></Dialog>}
+    {drawer === 'help' && !locked && <Dialog testId="modal-help" label="规则速查" onDismiss={closeDrawer}><Help onClose={closeDrawer} /></Dialog>}
+    {drawer === 'load' && !locked && <Dialog testId="modal-save-load" label="存档与读档" onDismiss={closeDrawer} placement="save-drawer">
+      <div className="panel-heading"><div><span className="eyebrow">战地档案</span><h2>存档与读档</h2></div><button data-testid="btn-close-save-load" onClick={closeDrawer}>关闭</button></div>
+      <p>手动存档独立于月初轮存。导入或导出 JSON 不会覆盖浏览器存档。</p>
+      <div className="actions three">
         <button data-testid="btn-save-local" disabled={!session} onClick={() => save(true)}>保存到浏览器</button>
-        <button data-testid="btn-load-local" onClick={() => load(true)}>读取浏览器存档</button>
+        <button data-testid="btn-load-local" onClick={() => load('local')}>读取手动档</button>
         <button data-testid="btn-export-json" disabled={!session} onClick={() => save(false)}>导出 JSON</button>
       </div>
-      <label className="field">粘贴存档 JSON<textarea data-testid="input-import-json" rows={8} spellCheck={false} value={json} onChange={(event) => setJson(event.currentTarget.value)} /></label>
-      <button className="primary" data-testid="btn-import-json" onClick={() => load(false)}>导入 JSON</button>
+      <label className="field">粘贴存档 JSON<textarea data-testid="input-import-json" rows={4} spellCheck={false} value={json} onChange={(event) => setJson(event.currentTarget.value)} /></label>
+      <button className="primary" data-testid="btn-import-json" onClick={() => load('json')}>导入 JSON</button>
       {notice && <p role="status" data-testid="save-notice">{notice}</p>}
       {saveResult && <p role="alert" className="error" data-testid="save-error-banner" data-event-type="event-save-rejected" data-restore-point={saveResult.lastRestorePoint?.kind}>
-        {saveIssueLabel[saveResult.issue]}{saveResult.lastRestorePoint && <> 最近恢复点：{restoreLabel[saveResult.lastRestorePoint.kind]}（{saveResult.lastRestorePoint.kind}），{saveResult.lastRestorePoint.month + 1} 月 · 步 {saveResult.lastRestorePoint.step}。已有存档未覆盖。</>}
+        {saveIssueLabel[saveResult.issue]}{saveResult.lastRestorePoint && <> 最近恢复点：{restoreLabel[saveResult.lastRestorePoint.kind]}，{saveResult.lastRestorePoint.month + 1} 月 · 步 {saveResult.lastRestorePoint.step}。已有存档未覆盖。</>}
       </p>}
       {loadResult && <p role="alert" className="error" data-testid="load-error-banner" data-event-type="event-load-rejected">{loadIssueLabel[loadResult.issue]} 当前战局与原存档不变。</p>}
+      <section className="autosave-list" data-testid="autosave-list" aria-label="月初自动存档">
+        <h3>月初轮存 · 三个档位</h3>
+        {session?.autosaveWarning && <p className="error" role="status" data-testid="autosave-warning">最近一次自动保存未完成。请检查浏览器存储；手动档未受影响。</p>}
+        {listAutoSaves(browserStorage).map((slot) => <article className="autosave-slot" key={slot.index} data-testid={`autosave-slot-${slot.index}`}>
+          <div><strong>档位 {slot.index + 1}{slot.available && ` · ${scenarioTitle[slot.scenarioId]}`}</strong>
+            {slot.available ? <p>{modeLabel[slot.mode]} · {slot.factionName}<br />{slot.year} 年 {slot.month + 1} 月 · 步 {slot.step} · 摘要 {slot.digest.slice(0, 8)}</p>
+              : <p>{slot.issue === 'empty' ? '尚无月初档' : loadIssueLabel[slot.issue]}</p>}</div>
+          <button data-testid={`btn-load-autosave-${slot.index}`} disabled={!slot.available} onClick={() => load(slot.index)}>读取月初档</button>
+        </article>)}
+      </section>
     </Dialog>}
     {pending && state?.battle && <Dialog testId="modal-pending-duel" label="单挑等待回应">
       <span className="eyebrow">战场抉择</span><h2>单挑等待回应</h2>
@@ -183,10 +235,13 @@ export function App() {
       <div className="actions two"><button className="primary" data-testid="duel-accept" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'accept' })}>接受单挑</button>
         <button data-testid="duel-decline" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'decline' })}>拒绝单挑</button></div>
     </Dialog>}
-    {ending && <Dialog testId="modal-ending" label="战局结束" ending={ending}>
-      <span className="eyebrow">战局封口</span><h2>{ending === 'unification' ? '统一' : '败亡'}</h2>
-      <p>{ending === 'unification' ? '苍岚军赢得最终胜利。' : '苍岚军失去最后的城池。'} 此战局已结束。</p>
+    {ending && state && player && <Dialog testId="modal-ending" label="战局结束" ending={ending}>
+      <div className="emblem-label"><FactionEmblem factionId={player.id} name={player.name} size={48} />
+        <div><span className="eyebrow">战役终章 · {player.name}</span><h2>{ending === 'unification' ? '统一 · 战役胜利' : '败亡 · 战役结束'}</h2></div></div>
+      <p>{player.name}{ending === 'unification' ? '赢得最终胜利。' : '失去最后的城池。'}</p>
+      <dl className="ending-stats"><div><dt>耗月</dt><dd>{(state.year - 1) * 12 + state.month + 1}</dd></div><div><dt>执行命令数</dt><dd>{state.step}</dd></div>
+        <div><dt>控制城池</dt><dd>{state.cities.filter(({ factionId }) => factionId === player.id).length}</dd></div><div><dt>撤销审计</dt><dd>{state.undoAudit.length} 次</dd></div></dl>
       <button className="primary" data-testid="ending-new-game" onClick={() => initialize(null)}>返回新游戏</button>
     </Dialog>}
-  </>;
+  </div>;
 }

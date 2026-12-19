@@ -8,8 +8,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "test": "pnpm --filter @bawang-dalu/core-sim build && tsc --project tsconfig.test.json && node --test test/*.test.mjs",
-    "test:e2e": "pnpm --filter @bawang-dalu/core-sim build && pnpm build && node --test test/web-e2e.test.mjs"
+    "test": "pnpm --filter @bawang-dalu/core-sim build && tsc --project tsconfig.test.json && node --test test/unit/*.test.mjs",
+    "test:e2e": "pnpm --filter @bawang-dalu/core-sim build && pnpm build && node --test test/e2e/*.test.mjs"
   },
   "dependencies": {
     "@bawang-dalu/core-sim": "workspace:*",
