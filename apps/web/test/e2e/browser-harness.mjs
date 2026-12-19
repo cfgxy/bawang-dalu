@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, firefox } from 'playwright-core';
 import { createGame, dispatchCommand, stateDigest, stepAiOnce } from '@bawang-dalu/core-sim';
 
 export const HUMAN = 'faction-001';
@@ -15,7 +15,8 @@ const SAVE_SLOT = 'bawang-dalu:five-city:save';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 
-export async function startHarness() {
+export async function startHarness(browserName = process.env.PLAYWRIGHT_BROWSER ?? 'chromium') {
+  assert.ok(browserName === 'chromium' || browserName === 'firefox', `unsupported browser: ${browserName}`);
   const server = createServer(async (req, res) => {
     try {
       const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
@@ -33,11 +34,17 @@ export async function startHarness() {
   await once(server, 'listening');
   const url = `http://127.0.0.1:${server.address().port}/`;
   try {
-    const browser = await chromium.launch({
+    const browserType = browserName === 'firefox' ? firefox : chromium;
+    const executablePath = browserName === 'firefox'
+      ? process.env.PLAYWRIGHT_FIREFOX_EXECUTABLE_PATH
+      : process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+    const browser = await browserType.launch({
       headless: true,
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+      executablePath: executablePath || undefined,
     });
+    assert.ok(browser.version(), `${browserName} did not report a version`);
     return {
+      browserName,
       version: browser.version(),
       async close() { try { await browser.close(); } finally { await closeServer(); } },
       async run(t, viewport, scenario) {
@@ -118,14 +125,14 @@ class Game {
   }
 
   async ai(scope = 'turn') {
-    assert.equal(this.activeFaction, AI);
+    assert.notEqual(this.activeFaction, HUMAN);
     await this.click(`action-ai-${scope}`);
     this.commandClicks++;
     const phase = this.state.phase;
     for (let limit = 0; limit < 20; limit++) {
       const result = stepAiOnce(this.state);
       this.record(result.command, result);
-      if (scope === 'step' || this.state.phase !== phase || this.activeFaction !== AI ||
+      if (scope === 'step' || this.state.phase !== phase || this.activeFaction === HUMAN ||
           this.state.battle?.pendingDuel || ['endFactionTurn', 'battleEndTurn'].includes(result.command.type)) {
         await this.checkpoint();
         return;
@@ -135,8 +142,8 @@ class Game {
   }
 
   async aiUntilHuman(scope = 'turn') {
-    for (let i = 0; i < 10 && this.activeFaction === AI && !this.state.ended; i++) await this.ai(scope);
-    assert.ok(this.activeFaction !== AI || this.state.ended, 'AI did not hand back control');
+    for (let i = 0; i < 10 && this.activeFaction !== HUMAN && !this.state.ended; i++) await this.ai(scope);
+    assert.ok(this.activeFaction === HUMAN || this.state.ended, 'AI did not hand back control');
   }
 
   async checkpoint() {
