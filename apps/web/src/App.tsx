@@ -130,7 +130,7 @@ export function App() {
   return <>
     {!session || !state ? <main className="intro" data-testid="screen-new-game">
       <section className="intro-card" aria-labelledby="new-title">
-        <span className="eyebrow">霸王大陆 · 桌面试玩</span><h1 id="new-title">五城战记</h1>
+        <span className="eyebrow">原创策略切片 · 桌面试玩</span><h1 id="new-title">五城战记</h1>
         <p>经营城池、派兵交战。相同规则、种子与指令序列会得到相同战局。</p>
         <form onSubmit={(event) => { event.preventDefault(); if (seedValid) initialize(startSession(draftMode, Number(seed))); }}>
           <fieldset><legend>选择节奏</legend><div className="actions two">
@@ -145,7 +145,7 @@ export function App() {
       </section>
     </main> : <main className="shell">
       <header className="hud" data-testid="hud-bar">
-        <div className="brand"><span className="eyebrow">霸王大陆</span><strong>五城战记</strong></div>
+        <div className="brand"><span className="eyebrow">原创策略切片</span><strong>五城战记</strong></div>
         <dl>
           <div><dt>规则</dt><dd data-testid="hud-mode" data-mode={state.ruleMode}>{modeLabel[state.ruleMode]}</dd></div>
           <div><dt>日期</dt><dd data-testid="hud-date">{state.year} 年 {state.month + 1} 月</dd></div>

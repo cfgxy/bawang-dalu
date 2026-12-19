@@ -75,4 +75,4 @@ M2 仅使用程序绘制的几何形状、地形纹样和文字占位；不加�
 | 事件记录 | `event-log` | 每条事件依序显示中文，行保留 `[data-event-type="<SimEvent.type>"]`；查条目时限制在日志内，避免匹配到错误横幅 |
 | 终局 | `modal-ending`, `ending-new-game` | `data-ending=unification` 或 `defeat`；单局只触发一次，锁定其他命令 |
 
-本地启动：安装后运行 `pnpm --filter @bawang-dalu/web dev`；生产构建用 `pnpm build`，预览用 `pnpm --filter @bawang-dalu/web preview`。pnpm 12 如要求确认构建依赖，可为当前命令设置 `PNPM_CONFIG_ALLOW_BUILDS='{"esbuild":true}'`，无需改动工作区配置。
+本地安装并构建：直接运行 `pnpm install --frozen-lockfile && pnpm build`；工作区已批准 pnpm 12 执行 esbuild 构建脚本，无需额外环境变量。开发用 `pnpm --filter @bawang-dalu/web dev`，生产构建后预览用 `pnpm --filter @bawang-dalu/web preview`。
