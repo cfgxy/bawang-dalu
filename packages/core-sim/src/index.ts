@@ -1,7 +1,7 @@
 import { drawUint32, seedPrng } from './prng.js';
 import type { Command, RuleMode, State, Transition, CommandPreview, SimEvent } from './types.js';
 import { createSliceScenario } from './scenario.js';
-import { dispatchStrategicCommand, previewStrategicCommand } from './strategic.js';
+import { cloneState, dispatchStrategicCommand, previewStrategicCommand } from './strategic.js';
 import { dispatchBattleCommand, previewBattleCommand, computeReachableTiles, settleBattle } from './battle.js';
 
 export * from './prng.js';
@@ -15,6 +15,7 @@ export * from './battle.js';
 export * from './saveLoad.js';
 export { chooseStrategicAiCommand, chooseBattleAiCommand, stepAiOnce, runAiGame } from './ai.js';
 export type { AiGameReport } from './ai.js';
+export { runGame } from './gameRunner.js';
 export * from './soak.js';
 
 export function createState(ruleMode: RuleMode, seed: number): State {
@@ -50,7 +51,7 @@ export function createState(ruleMode: RuleMode, seed: number): State {
 export function transition(state: State, command: Command): Transition {
   if (command?.type === 'cancel') return { outcome: 'cancelled', state, eventLog: [] };
   if (command?.type === 'sample') {
-    const draw = drawUint32(state.prng); const next = JSON.parse(JSON.stringify(state)) as State;
+    const draw = drawUint32(state.prng); const next = cloneState({ ...state, undoState: null });
     next.prng = draw.next; next.step += 1; next.undoState = null;
     const sampled: SimEvent = { type: 'sampled', step: next.step, value: draw.value };
     next.events.push(sampled); return { outcome: 'applied', state: next, eventLog: [sampled] };
@@ -83,10 +84,8 @@ export function previewCommand(state: State, command: Command): CommandPreview {
 }
 
 function stableStateProjection(state: State) {
-  const copy = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
-  delete copy.undoState;
-  delete copy.events;
-  return copy;
+  const { undoState: _undoState, events: _events, ...projection } = state;
+  return projection;
 }
 export function stateDigest(state: State): string {
   const core = [state.version, state.ruleMode, state.step, state.prng.algorithm, state.prng.seed, state.prng.state, state.prng.cursor];

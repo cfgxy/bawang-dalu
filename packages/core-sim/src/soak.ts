@@ -2,7 +2,7 @@ import { previewCommand, dispatchCommand, stateDigest } from './index.js';
 import { chooseAiCommand, chooseControlledCommand, runAiGame, type AiGameReport } from './ai.js';
 import { runGame } from './gameRunner.js';
 import { createGame } from './scenario.js';
-import type { Command, RuleMode, Transition } from './types.js';
+import type { AiDifficulty, Command, RuleMode, Transition } from './types.js';
 
 const modes = ['classic', 'modernized'] as const;
 const seeds = Array.from({ length: 10 }, (_, index) => index + 1);
@@ -94,4 +94,50 @@ export function runM2SoakSuite() {
     };
   });
   return { allPassed: true, determinism, controlledLongGames, naturalAiGames };
+}
+
+const m3Configurations = [
+  { name: 'classic', ruleMode: 'classic', difficulty: 'classic' },
+  { name: 'modernized-standard', ruleMode: 'modernized', difficulty: 'standard' },
+  { name: 'modernized-advanced', ruleMode: 'modernized', difficulty: 'advanced' },
+] as const satisfies ReadonlyArray<{ name: string; ruleMode: RuleMode; difficulty: AiDifficulty }>;
+
+export function runM3SoakSuite({ seedCount = 30, maxMonths = 300 }: { seedCount?: number; maxMonths?: number } = {}) {
+  if (!Number.isSafeInteger(seedCount) || seedCount < 1 || seedCount > 30) throw new RangeError('Invalid M3 seed count');
+  const seeds = Array.from({ length: seedCount }, (_, index) => index + 1);
+  const configurations = m3Configurations.map((config) => {
+    const options = { scenarioId: 'national-campaign', aiDifficulty: config.difficulty } as const;
+    const games = seeds.map((seed) => runAiGame(config.ruleMode, seed, { ...options, maxMonths }));
+    const controlled = runGame(config.ruleMode, 1, maxMonths, defaultCommandLimit, chooseControlledCommand, options);
+    if (controlled.ended || controlled.months !== maxMonths || controlled.longestNoCaptureMonths !== maxMonths) {
+      throw new Error(`M3 ${config.name}: controlled game did not reach its continuous settlement target`);
+    }
+    const endings = { unification: 0, defeat: 0 };
+    const monthDistribution: Record<number, number> = {};
+    // Ending rate and month distribution concern only natural games. Bounds and
+    // maxima include the controlled game as well as every natural game.
+    for (const game of games) {
+      if (game.ending) endings[game.ending] += 1;
+      else if (game.months !== maxMonths) throw new Error(`M3 ${config.name}: natural game stopped without an ending`);
+      monthDistribution[game.months] = (monthDistribution[game.months] ?? 0) + 1;
+    }
+    const all = [...games, controlled];
+    const bounds = (pick: (game: AiGameReport) => { min: number; max: number }) => ({
+      min: Math.min(...all.map((game) => pick(game).min)), max: Math.max(...all.map((game) => pick(game).max)),
+    });
+    return {
+      ...config, games, controlled, endings, endingRate: (endings.unification + endings.defeat) / games.length, monthDistribution,
+      cityCountBounds: {
+        byFaction: Object.fromEntries(Object.keys(controlled.cityCountBounds.byFaction).map((id) => [id, bounds((game) => game.cityCountBounds.byFaction[id]!)])),
+        activeFactions: bounds((game) => game.cityCountBounds.activeFactions),
+      },
+      resourceBounds: { food: bounds((game) => game.resourceBounds.food), gold: bounds((game) => game.resourceBounds.gold), garrison: bounds((game) => game.resourceBounds.garrison) },
+      longestNoCaptureMonths: Math.max(...all.map((game) => game.longestNoCaptureMonths)),
+      naturalLongestNoCaptureMonths: Math.max(...games.map((game) => game.longestNoCaptureMonths)),
+      maxCommandsPerMonth: Math.max(...all.map((game) => game.maxCommandsPerMonth)),
+      invariantErrors: all.reduce((sum, game) => sum + game.invariantErrors, 0),
+      illegalResourceGains: all.reduce((sum, game) => sum + game.illegalResourceGains, 0),
+    };
+  });
+  return { allPassed: true, scenarioId: 'national-campaign', maxMonths, seeds, totalGames: configurations.length * (seedCount + 1), configurations };
 }

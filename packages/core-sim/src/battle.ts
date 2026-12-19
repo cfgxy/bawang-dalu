@@ -16,7 +16,8 @@ function getUnit(state: State, id: string): BattleUnit | undefined { return stat
 function getTile(battle: Battle, x: number, y: number): BattleTile | undefined { return battle.tiles.find((tile) => tile.x === x && tile.y === y); }
 function adjacentPoints(x: number, y: number): Point[] { return [{ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 }]; }
 function manhattan(a: Point, b: Point): number { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }
-function transitionApplied(state: State, next: State, events: SimEvent[]): Transition { next.step += 1; next.events.push(...events); return { outcome: 'applied', state: next, eventLog: events }; }
+function battleDraft(state: State) { return cloneState({ ...state, events: [] }); }
+function transitionApplied(state: State, next: State, events: SimEvent[]): Transition { next.step += 1; next.events = state.events.concat(events); return { outcome: 'applied', state: next, eventLog: events }; }
 
 function tileKey({ x, y }: Point) { return `${x},${y}`; }
 
@@ -156,7 +157,7 @@ function settle(state: State, attackerWon: boolean, defenderRetreatId?: string):
 }
 export function settleBattle(state: State, attackerWon: boolean): State {
   if (!state.battle) return state;
-  const result = settle(cloneState(state), attackerWon);
+  const result = settle(battleDraft(state), attackerWon);
   return transitionApplied(state, result.state, result.events).state;
 }
 
@@ -198,7 +199,7 @@ function attackRange(state: State, unit: BattleUnit) {
 
 function attack(state: State, command: Extract<Command, { type: 'battleAttack' }>): Transition {
   const plan = attackPlan(state, command); if (!plan) return illegal(state, 'invalid attack');
-  const next = cloneState(state);
+  const next = battleDraft(state);
   const attacker = getUnit(next, command.attackerUnitId)!; const defender = getUnit(next, command.defenderUnitId)!;
   defender.troops = Math.max(0, defender.troops - plan.damage); attacker.acted = true;
   // The five-city slice retains M2's gate attrition on either side's strike.
@@ -240,7 +241,7 @@ function tacticPlan(state: State, command: Extract<Command, { type: 'battleUseTa
 
 function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic' }>): Transition {
   const plan = tacticPlan(state, command); if ('reason' in plan) return illegal(state, plan.reason);
-  const next = cloneState(state); const actor = getUnit(next, command.unitId)!; const target = getUnit(next, command.targetUnitId)!;
+  const next = battleDraft(state); const actor = getUnit(next, command.unitId)!; const target = getUnit(next, command.targetUnitId)!;
   const draw = drawUint32(next.prng); next.prng = draw.next; const success = draw.value % 100 < plan.chance;
   actor.stamina -= plan.data.staminaCost; actor.acted = true;
   next.officers.find(({ id }) => id === actor.officerId)!.stamina = actor.stamina;
@@ -271,11 +272,11 @@ function duelChallengeValid(battle: Battle, challenger?: BattleUnit, challenged?
 function duelOffer(state: State, command: Extract<Command, { type: 'battleChallengeDuel' }>): Transition {
   const battle = getBattle(state); const challenger = getUnit(state, command.challengerUnitId); const challenged = getUnit(state, command.challengedUnitId);
   if (!battle || !duelChallengeValid(battle, challenger, challenged)) return illegal(state, 'invalid duel');
-  const next = cloneState(state); next.battle!.pendingDuel = { challengerUnitId: command.challengerUnitId, challengedUnitId: command.challengedUnitId }; return transitionApplied(state, next, [event(state, 'event-duel-offer')]);
+  const next = battleDraft(state); next.battle!.pendingDuel = { challengerUnitId: command.challengerUnitId, challengedUnitId: command.challengedUnitId }; return transitionApplied(state, next, [event(state, 'event-duel-offer')]);
 }
 function duelResponse(state: State, command: Extract<Command, { type: 'battleRespondDuel' }>): Transition {
   const battle = getBattle(state); if (!battle?.pendingDuel) return illegal(state, 'no pending duel');
-  const pending = battle.pendingDuel; const next = cloneState(state); const challenger = getUnit(next, pending.challengerUnitId); const challenged = getUnit(next, pending.challengedUnitId);
+  const pending = battle.pendingDuel; const next = battleDraft(state); const challenger = getUnit(next, pending.challengerUnitId); const challenged = getUnit(next, pending.challengedUnitId);
   if (!next.battle || !challenger || !challenged) return illegal(state, 'invalid duel state'); challenger.acted = true;
   if (command.response === 'decline') { challenged.troops = Math.max(0, challenged.troops - 10); next.battle.pendingDuel = null; return transitionApplied(state, next, [event(state, 'event-duel-outcome', { result: 'declined' }), ...maybeSettle(next).events]); }
   const challengerOfficer = challenger.officerId ? next.officers.find((item) => item.id === challenger.officerId) : undefined;
@@ -353,11 +354,11 @@ export function dispatchBattleCommand(state: State, command: Command): Transitio
   if (command.type === 'battleMove') {
     const actor = getUnit(state, command.unitId);
     if (!actor || actor.factionId !== battle.activeFactionId || actor.acted || !computeReachableTiles(state, command.unitId).some((point) => point.x === command.x && point.y === command.y)) return illegal(state, 'unreachable tile');
-    const next = cloneState(state); const moved = getUnit(next, command.unitId); if (!moved) return illegal(state, 'missing unit'); moved.x = command.x; moved.y = command.y; moved.acted = true; return transitionApplied(state, next, [event(state, 'event-move-commit')]);
+    const next = battleDraft(state); const moved = getUnit(next, command.unitId); if (!moved) return illegal(state, 'missing unit'); moved.x = command.x; moved.y = command.y; moved.acted = true; return transitionApplied(state, next, [event(state, 'event-move-commit')]);
   }
   if (command.type === 'battleRetreat') {
     const plan = retreatPlan(state, command); if ('reason' in plan) return illegal(state, plan.reason);
-    const next = cloneState(state);
+    const next = battleDraft(state);
     for (const unit of next.battle!.units) if (unit.factionId === battle.activeFactionId) unit.troops = Math.max(0, unit.troops - 15);
     if (plan.defenderRetreatId) {
       const target = next.cities.find(({ id }) => id === battle.targetCityId)!;
@@ -369,7 +370,7 @@ export function dispatchBattleCommand(state: State, command: Command): Transitio
     return transitionApplied(state, next, [event(state, 'event-battle-withdrawal', { factionId: battle.activeFactionId, defender: !!plan.defenderRetreatId }), ...result.events]);
   }
   if (command.type === 'battleEndTurn') {
-    const next = cloneState(state); if (!next.battle) return illegal(state, 'no battle'); next.battle.activeFactionId = next.battle.activeFactionId === next.battle.attackerFactionId ? (next.battle.defenderFactionId ?? next.battle.attackerFactionId) : next.battle.attackerFactionId;
+    const next = battleDraft(state); if (!next.battle) return illegal(state, 'no battle'); next.battle.activeFactionId = next.battle.activeFactionId === next.battle.attackerFactionId ? (next.battle.defenderFactionId ?? next.battle.attackerFactionId) : next.battle.attackerFactionId;
     const events: SimEvent[] = [event(state, 'event-battle-end-turn')];
     if (next.battle.activeFactionId === next.battle.attackerFactionId) {
       next.battle.round += 1;

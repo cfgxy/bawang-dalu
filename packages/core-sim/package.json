@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "test": "pnpm build && node --test test/*.test.mjs",
-    "soak": "pnpm build && node scripts/run-soak.mjs"
+    "soak": "pnpm build && node scripts/run-soak.mjs",
+    "soak:m3": "node scripts/run-m3-soak.mjs"
   }
 }
