@@ -1,0 +1,87 @@
+import { useState } from 'react';
+import { createGame } from '@bawang-dalu/core-sim';
+import type { AiDifficulty, GameOptions, RuleMode, ScenarioId } from '@bawang-dalu/core-sim';
+import { FactionEmblem } from './assets/FactionEmblem.js';
+import { aiDifficultyLabel, modeLabel, scenarioLabel, scenarioTitle, tacticEffect, troopLabel } from './labels.js';
+
+const lineup = createGame('classic', 1, { scenarioId: 'national-campaign' });
+const scenarioOrder: ScenarioId[] = ['national-campaign', 'five-city'];
+const modes = ['classic', 'modernized'] as const;
+const difficulties = ['standard', 'advanced'] as const;
+type Info = 'load' | 'tutorial' | 'help';
+
+export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onScenario, onOpen, onStart }: {
+  seed: string; seedValid: boolean; mode: RuleMode; scenario: ScenarioId;
+  onSeed: (seed: string) => void; onMode: (mode: RuleMode) => void; onScenario: (scenario: ScenarioId) => void;
+  onOpen: (kind: Info) => void; onStart: (options: GameOptions) => void;
+}) {
+  const [playerFactionId, setFaction] = useState('faction-001');
+  const [difficulty, setDifficulty] = useState<AiDifficulty>('standard');
+  return <main className="intro" data-testid="screen-new-game">
+    <section className="intro-card" aria-labelledby="new-title">
+      <div className="intro-heading"><div><span className="eyebrow">九州图志 · 原创策略</span><h1 id="new-title">{scenarioTitle[scenario]}</h1></div><span className="tag">离线战役</span></div>
+      <p>经营城池、整编将领、筹划进军。相同规则、种子与指令序列将复现同一战局。</p>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        if (seedValid) onStart({ scenarioId: scenario, ...(scenario === 'national-campaign' ? { playerFactionId } : {}), ...(mode === 'modernized' ? { aiDifficulty: difficulty } : {}) });
+      }}>
+        <fieldset><legend>战役剧本</legend><div className="actions two">
+          {scenarioOrder.map((id) => <button type="button" key={id} data-testid={`scenario-${id}`} aria-pressed={scenario === id} onClick={() => onScenario(id)}>{scenarioLabel[id]}</button>)}
+        </div></fieldset>
+        {scenario === 'national-campaign' && <fieldset><legend>执掌势力</legend><div className="faction-choices">
+          {lineup.factions.map(({ id, name }) => {
+            const cities = lineup.cities.filter(({ factionId }) => factionId === id);
+            const officers = lineup.officers.filter(({ factionId }) => factionId === id).length;
+            const force = cities.reduce((sum, city) => sum + city.garrison, 0);
+            const tier = force >= 600 ? '强' : force >= 480 ? '中' : '弱';
+            return <button type="button" key={id} className="faction-choice" data-testid={`faction-choice-${id}`} aria-pressed={id === playerFactionId} onClick={() => setFaction(id)}>
+              <FactionEmblem factionId={id} name={name} size={35} />
+              <span><strong>{name}</strong><small>{cities.length} 城 · {officers} 将 · {tier}势</small></span>
+            </button>;
+          })}
+        </div></fieldset>}
+        <fieldset><legend>选择节奏</legend><div className="actions two">
+          {modes.map((item) => <button className="mode-choice" type="button" key={item} data-testid={`mode-${item}`} aria-pressed={mode === item} onClick={() => onMode(item)}>
+            <strong>{modeLabel[item]}</strong><span>{item === 'classic' ? '精简指挥，不显示战术概率' : '批量内政、撤销及战术预览'}</span>
+          </button>)}
+        </div></fieldset>
+        <div className="intro-settings">
+          <label className="field">对局种子（0–4294967295）<input data-testid="seed-input" type="number" required min={0} max={4294967295} step={1} value={seed} onChange={(event) => onSeed(event.currentTarget.value)} /></label>
+          {mode === 'modernized' && <fieldset><legend>电脑难度</legend><div className="actions two">
+            {difficulties.map((item) => <button type="button" key={item} data-testid={`ai-diff-${item}`} aria-pressed={difficulty === item} onClick={() => setDifficulty(item)}>{aiDifficultyLabel[item]}</button>)}
+          </div></fieldset>}
+        </div>
+        <div className="intro-actions"><button className="primary" data-testid="btn-start-game" disabled={!seedValid} type="submit">开始新局</button>
+          <button data-testid="btn-open-load" type="button" onClick={() => onOpen('load')}>读取存档</button>
+          <button data-testid="btn-open-tutorial" type="button" onClick={() => onOpen('tutorial')}>入门教学</button>
+          <button data-testid="btn-open-help" type="button" onClick={() => onOpen('help')}>规则帮助</button></div>
+      </form>
+    </section>
+  </main>;
+}
+
+const lesson = [
+  ['选择战役', '初次游玩可从五城战记开始。全国剧本可选择六支势力；对局种子可用于重现战局。'],
+  ['经营城池', '点选己方城池，用命令发展农田、商贸、城防或征募守军。每月每方四令；结束回合后让电脑行动。'],
+  ['派兵交锋', '选驻将与相邻城池发起远征。战术地图上先选部队，再移动、攻击或施计，单挑时须回应。'],
+  ['谋划长局', '总览可定位城池和将领、查看停战及俘虏。月初自动轮存三份；手动存档请在战斗外进行。'],
+] as const;
+export function Tutorial({ onClose }: { onClose: () => void }) {
+  const [page, setPage] = useState(0);
+  const [title, text] = lesson[page]!;
+  return <>
+    <div className="panel-heading"><h2>入门教学</h2><button data-testid="btn-close-tutorial" onClick={onClose}>关闭</button></div>
+    <article className="guide-step" aria-live="polite"><span className="eyebrow">第 {page + 1}／{lesson.length} 步</span><h3>{title}</h3><p>{text}</p></article>
+    <div className="actions two"><button data-testid="tutorial-prev" disabled={page === 0} onClick={() => setPage(page - 1)}>上一步</button><button data-testid="tutorial-next" disabled={page === lesson.length - 1} onClick={() => setPage(page + 1)}>下一步</button></div>
+  </>;
+}
+
+export function Help({ onClose }: { onClose: () => void }) {
+  return <>
+    <div className="panel-heading"><h2>规则速查</h2><button data-testid="btn-close-help" onClick={onClose}>关闭</button></div>
+    <div className="guide-step"><h3>兵种与计谋</h3><p>{troopLabel.mobile}善于行军；{troopLabel.guard}擅长守备；{troopLabel.naval}适合水域。</p>
+      <ul>{lineup.tactics.map((tactic) => <li key={tactic.id}><strong>{tactic.name}</strong> · {tacticEffect[tactic.id as keyof typeof tacticEffect]}</li>)}</ul><p>施计须满足将领习得、目标、距离和体力条件。</p></div>
+    <div className="guide-step"><h3>经典与现代</h3><p>经典节奏隐去战术概率；现代改良提供预览、批量内政、预警和撤销。撤销不能越过随机判定、交权、出征或读档。</p></div>
+    <div className="guide-step"><h3>外交、委任与存档</h3><p>向存续势力提议停战，或劝降明显弱小的邻敌。俘虏可安置说服、释放或遣散。委任只执行内政和城防。月初轮存三份，不覆盖手动档。</p></div>
+  </>;
+}

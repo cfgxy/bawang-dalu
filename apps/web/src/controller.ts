@@ -2,9 +2,11 @@ import {
   createGame, dispatchCommand, loadSave, previewCommand, SaveRejectedError,
   stateDigest, stepAiOnce, trySerializeSave,
 } from '@bawang-dalu/core-sim';
-import type { Command, CommandPreview, RestorePoint, RuleMode, SimEvent, State, Transition } from '@bawang-dalu/core-sim';
+import type { Command, CommandPreview, GameOptions, RestorePoint, RuleMode, SimEvent, State, Transition } from '@bawang-dalu/core-sim';
 
 export const SAVE_SLOT = 'bawang-dalu:five-city:save';
+export const AUTO_SAVE_SLOTS = ['bawang-dalu:autosave:slot-1', 'bawang-dalu:autosave:slot-2', 'bawang-dalu:autosave:slot-3'] as const;
+export const AUTO_SAVE_CURSOR_KEY = 'bawang-dalu:autosave:cursor';
 export interface StorageAdapter {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -16,6 +18,7 @@ export interface Session {
   readonly commands: readonly Command[];
   readonly eventLog: readonly SimEvent[];
   readonly ending: Ending | null;
+  readonly autosaveWarning?: boolean;
 }
 
 type SaveIssue = 'not-started' | 'locked' | 'restore-point' | 'storage-write';
@@ -43,8 +46,9 @@ function fromState(state: State): Session {
   return { state, commands: [], eventLog: state.events.slice(), ending: endingFrom(state) };
 }
 
-export function startSession(ruleMode: RuleMode, seed: number): Session {
-  return fromState(createGame(ruleMode, seed));
+export function startSession(ruleMode: RuleMode, seed: number, options?: GameOptions, storage?: StorageAdapter): Session {
+  const session = fromState(createGame(ruleMode, seed, options));
+  return storage ? withAutoSave(session, storage) : session;
 }
 
 function commandLock(session: Session, command: Command): string | undefined {
@@ -58,22 +62,24 @@ export function previewSessionCommand(session: Session, command: Command): Comma
   return reason ? { valid: false, reason } : previewCommand(session.state, command);
 }
 
-function appendTransition(session: Session, command: Command, result: Pick<Transition, 'state' | 'eventLog'>): Session {
-  return {
+function appendTransition(session: Session, command: Command, result: Pick<Transition, 'state' | 'eventLog'>, storage?: StorageAdapter): Session {
+  const next: Session = {
+    ...session,
     state: result.state,
     commands: [...session.commands, command],
     eventLog: [...session.eventLog, ...result.eventLog],
     ending: session.ending ?? endingFrom(result.state),
   };
+  return storage && result.eventLog.some(({ type }) => type === 'event-month-open') ? withAutoSave(next, storage) : next;
 }
 
-export function runCommand(session: Session, command: Command): Session {
+export function runCommand(session: Session, command: Command, storage?: StorageAdapter): Session {
   if (commandLock(session, command)) return session;
-  return appendTransition(session, command, dispatchCommand(session.state, command));
+  return appendTransition(session, command, dispatchCommand(session.state, command), storage);
 }
 
-export function replayCommandLog(ruleMode: RuleMode, seed: number, commands: readonly Command[]) {
-  const session = commands.reduce(runCommand, startSession(ruleMode, seed));
+export function replayCommandLog(ruleMode: RuleMode, seed: number, commands: readonly Command[], options?: GameOptions) {
+  const session = commands.reduce((current, command) => runCommand(current, command), startSession(ruleMode, seed, options));
   return { state: session.state, digest: stateDigest(session.state), eventLog: session.eventLog };
 }
 
@@ -82,16 +88,24 @@ export function canRunAi(session: Session): boolean {
     session.state.factions.some((faction) => faction.id === activeFactionId(session.state) && !faction.player);
 }
 
-export function runAi(session: Session, scope: 'step' | 'turn'): Session {
-  if (!canRunAi(session)) return session;
+function runAiScope(session: Session, scope: 'step' | 'turn' | 'all', storage?: StorageAdapter): Session {
   let next = session;
-  do {
+  while (canRunAi(next)) {
     const result = stepAiOnce(next.state);
-    next = appendTransition(next, result.command, result);
-    if (scope === 'step' || result.outcome !== 'applied' || result.command.type === 'endFactionTurn' ||
-        result.command.type === 'battleEndTurn' || next.state.phase !== session.state.phase) break;
-  } while (canRunAi(next));
+    next = appendTransition(next, result.command, result, storage);
+    if (scope === 'step' || result.outcome !== 'applied' ||
+        (scope === 'turn' && (result.command.type === 'endFactionTurn' ||
+          result.command.type === 'battleEndTurn' || next.state.phase !== session.state.phase))) break;
+  }
   return next;
+}
+
+export function runAi(session: Session, scope: 'step' | 'turn', storage?: StorageAdapter): Session {
+  return runAiScope(session, scope, storage);
+}
+
+export function runAiAll(session: Session, storage?: StorageAdapter): Session {
+  return runAiScope(session, 'all', storage);
 }
 
 function storageLocked(session: Session | null): boolean {
@@ -145,10 +159,48 @@ export function importSession(session: Session | null, payload: string): LoadRes
   } catch (error) { return loadFailure(session, classifyLoadError(error)); }
 }
 
-export function loadSession(session: Session | null, storage: StorageAdapter): LoadResult {
+function readSlot(session: Session | null, storage: StorageAdapter, key: string): LoadResult {
   if (storageLocked(session)) return loadFailure(session, 'locked');
   let payload: string | null;
-  try { payload = storage.getItem(SAVE_SLOT); }
+  try { payload = storage.getItem(key); }
   catch { return loadFailure(session, 'storage-read'); }
   return payload === null ? loadFailure(session, 'empty') : importSession(session, payload);
+}
+
+export function loadSession(session: Session | null, storage: StorageAdapter): LoadResult {
+  return readSlot(session, storage, SAVE_SLOT);
+}
+
+export function recordAutoSave(session: Session, storage: StorageAdapter):
+  { ok: true; index: number } | { ok: false; issue: 'locked' | 'restore-point' | 'storage-write' } {
+  if (storageLocked(session)) return { ok: false, issue: 'locked' };
+  const result = trySerializeSave(session.state);
+  if (!result.ok) return { ok: false, issue: 'restore-point' };
+  try {
+    const cursor = storage.getItem(AUTO_SAVE_CURSOR_KEY);
+    const index = cursor === '1' ? 1 : cursor === '2' ? 2 : 0;
+    storage.setItem(AUTO_SAVE_SLOTS[index], result.save);
+    storage.setItem(AUTO_SAVE_CURSOR_KEY, String((index + 1) % AUTO_SAVE_SLOTS.length));
+    return { ok: true, index };
+  } catch { return { ok: false, issue: 'storage-write' }; }
+}
+
+function withAutoSave(session: Session, storage: StorageAdapter): Session {
+  return { ...session, autosaveWarning: !recordAutoSave(session, storage).ok };
+}
+
+export function loadAutoSave(session: Session | null, index: number, storage: StorageAdapter): LoadResult {
+  const key = AUTO_SAVE_SLOTS[index];
+  return key ? readSlot(session, storage, key) : loadFailure(session, storageLocked(session) ? 'locked' : 'empty');
+}
+
+export function listAutoSaves(storage: StorageAdapter) {
+  return AUTO_SAVE_SLOTS.map((_, index) => {
+    const slot = loadAutoSave(null, index, storage);
+    if (!slot.ok) return { index, available: false as const, issue: slot.issue };
+    const { state } = slot.session;
+    return { index, available: true as const, scenarioId: state.scenarioId, mode: state.ruleMode,
+      factionName: state.factions.find(({ player }) => player)?.name ?? '玩家',
+      year: state.year, month: state.month, step: state.step, digest: stateDigest(state) };
+  });
 }

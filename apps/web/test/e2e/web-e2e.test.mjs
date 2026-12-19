@@ -165,7 +165,7 @@ async function victory(g, at = async () => {}) {
 
 // The existing web unit glob also discovers this file. Keep regular `pnpm
 // test` browser-free; the dedicated script builds and opts into real Chromium.
-describe('M2.4 production Chromium E2E', { skip: process.env.npm_lifecycle_event !== 'test:e2e' }, () => {
+describe('M2.4 production Chromium E2E', () => {
   let harness;
   before(async () => { harness = await startHarness(); });
   after(async () => { await harness?.close(); });

@@ -13,7 +13,7 @@ export const SMALL = { width: 1280, height: 720 };
 export const LARGE = { width: 1920, height: 1080 };
 const SAVE_SLOT = 'bawang-dalu:five-city:save';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
-const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
+const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 
 export async function startHarness() {
   const server = createServer(async (req, res) => {
@@ -84,14 +84,18 @@ class Game {
   events(type) { return this.page.locator(`#event-log li[data-event-type="${type}"]`); }
   get activeFaction() { return this.state.battle?.activeFactionId ?? this.state.activeFactionId; }
 
-  async start(mode, seed) {
+  async start(mode, seed, options = {}) {
     assert.equal(await this.get('screen-new-game').isVisible(), true);
+    this.options = { scenarioId: 'five-city', ...options };
+    await this.click(`scenario-${options.scenarioId ?? 'five-city'}`);
     await this.click(`mode-${mode}`);
+    if (options.playerFactionId && options.scenarioId === 'national-campaign') await this.click(`faction-choice-${options.playerFactionId}`);
+    if (options.aiDifficulty && mode === 'modernized') await this.click(`ai-diff-${options.aiDifficulty}`);
     await this.fill('seed-input', seed);
     await this.click('btn-start-game');
     this.mode = mode;
     this.seed = seed;
-    this.state = createGame(mode, seed);
+    this.state = createGame(mode, seed, this.options);
     this.eventLog = [...this.state.events];
     assert.equal(await this.attr('hud-mode', 'data-mode'), mode);
     await this.checkpoint();
@@ -148,7 +152,7 @@ class Game {
 
   uninterruptedDigest() {
     // Independently replay the recorded transactions without using any saves, loads, UI, or controller.
-    const result = this.commands.reduce((state, command) => dispatchCommand(state, command).state, createGame(this.mode, this.seed));
+    const result = this.commands.reduce((state, command) => dispatchCommand(state, command).state, createGame(this.mode, this.seed, this.options));
     return stateDigest(result);
   }
 

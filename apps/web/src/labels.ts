@@ -1,4 +1,4 @@
-import type { SimEvent, State } from '@bawang-dalu/core-sim';
+import type { Command, SimEvent, State } from '@bawang-dalu/core-sim';
 
 export const modeLabel = { classic: '经典节奏', modernized: '现代改良' } as const;
 export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
@@ -7,14 +7,40 @@ export const terrainLabel = { plain: '平地', water: '水域', mountain: '山�
 export const statusLabel = { disrupted: '扰乱', rallied: '振奋', burning: '灼烧', slowed: '迟缓', fortified: '固守' } as const;
 export const battleLabel = { field: '野战', siege: '攻城' } as const;
 export const restoreLabel = { 'month-start': '月初', 'pre-dispatch': '出征前', 'post-battle': '战后' } as const;
-export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', levyTroops: '征募守军' } as const;
-const commandLabels: Record<string, string> = {
+export const scenarioTitle = { 'five-city': '五城战记', 'national-campaign': '九州风云' } as const;
+export const scenarioLabel = { 'five-city': '五城战记 · 教学切片', 'national-campaign': '九州风云 · 24城全国剧本' } as const;
+export const aiDifficultyLabel = { classic: '经典 AI', standard: '标准 AI', advanced: '进阶 AI' } as const;
+export const delegationLabel = { balanced: '均衡发展', farm: '优先农田', commerce: '优先商贸', defense: '优先城防' } as const;
+export const delegationDisclaimer = '委任仅限内政与城防，不自动出征、卖装备或处置俘虏。';
+export const officerStatusLabel = { stationed: '驻守', 'on-expedition': '出征', inactive: '在野', captured: '俘虏' } as const;
+export const equipmentLabel = { weapon: '兵刃', armor: '甲胄', mount: '坐骑' } as const;
+export const tacticEffect = {
+  'tactic-disrupt': '扰乱敌阵，削弱下一次攻击', 'tactic-rally': '鼓舞己方，恢复体力并使其振奋',
+  'tactic-fire': '使敌方灼烧，每轮损兵', 'tactic-flood': '近水施放，损兵并减缓敌军',
+  'tactic-ambush': '突袭敌军，损兵并扰乱', 'tactic-repair': '加固己方防御，守方可修复城门',
+} as const;
+export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
+const commandLabels: Record<Command['type'], string> = {
   ...domesticLabel, transportSupply: '运输粮草', recruitOfficer: '招募将领', transferEquipment: '调配装备',
-  changeTroopType: '更换兵种', batchDomestic: '批量内政', buildDefense: '修筑城防', setDelegation: '设定委任', clearDelegation: '解除委任',
+  changeTroopType: '更换兵种', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任',
+  proposeTruce: '提议停战', demandSurrender: '劝降势力', persuadePrisoner: '说服俘虏', releasePrisoner: '释放俘虏', dismissPrisoner: '遣散俘虏',
+  dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
+  battleMove: '移动', battleAttack: '攻击', battleUseTactic: '施计', battleChallengeDuel: '发起单挑',
+  battleRespondDuel: '回应单挑', battleRetreat: '撤退', battleEndTurn: '结束战术回合',
 };
+export function commandLabel(type: string) {
+  return Object.hasOwn(commandLabels, type) ? commandLabels[type as Command['type']] : '指令';
+}
+export function percentage(value: number) {
+  return new Intl.NumberFormat('zh-CN', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+}
+export function regionName(region?: string) { return region ?? '五城环线'; }
+export function equipmentSummary(state: State, ids: readonly string[]) {
+  return state.equipment.filter(({ id }) => ids.includes(id)).map((item) => `${equipmentLabel[item.category]}·${item.name}`).join('、') || '无装备';
+}
 export const saveIssueLabel = {
   'not-started': '尚未开局。', locked: '当前操作已锁定。', 'restore-point': '战斗中不能存档。',
-  'storage-write': '无法写入浏览器存储，原存档未覆盖。',
+  'storage-write': '浏览器存储空间不足或无法写入，原有效存档未覆盖。',
 } as const;
 export const loadIssueLabel = {
   locked: '当前操作已锁定。', empty: '没有可读取的存档内容。', 'storage-read': '无法读取浏览器存储。',
@@ -32,7 +58,7 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'development unavailable': '金钱不足，无法发展。', 'invalid transport': '选择相邻己方城市，且运输量不能超过粮草。',
   'invalid recruit': '需有空位的己方城市和在野将领。', 'invalid equipment transfer': '需选择装备和己方驻守将领。',
   'invalid troop type change': '须选择己方驻守将领。', 'batch only modernized': '仅现代改良支持批量内政。',
-  'empty batch': '请先将命令加入队列。', 'unsupported batch command': '队列仅支持发展及征募。',
+  'empty batch': '请先选择城市或将命令加入队列。', 'unsupported batch command': '批量内政只支持农田、商贸、城防及征募。',
   'batch precheck failed': '队列整体未通过预检；请检查城市归属、资源和剩余命令。',
   'undo sealed': '撤销已封口：没有可撤销命令，或已交权、进入战斗、读取存档。',
   'game ended': '战局已结束。', 'pending duel': '请先回应单挑。', 'no pending duel': '没有待回应的单挑。',
@@ -46,9 +72,12 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'invalid diplomatic target': '请选择仍存续的其他势力。', 'invalid truce duration': '停战期限须为一至十二个月。',
   'insufficient truce gold': '没有金钱足够的己方城市。', 'target not critically weaker and adjacent': '目标须相邻且兵力、城池明显弱于己方。',
   'invalid prisoner': '该将领不是本方俘虏。', 'invalid prisoner or city': '请选择本方俘虏和有驻将空位的己方城市。',
-  'invalid delegation policy': '请选择有效的城市委任方针。',
-  'ai turn': '玄岳军行动中，请使用电脑行动按钮。',
-  'choose unit': '请先选择一支当前回合的未行动部队。', 'defender cannot retreat': '只有出征方可以撤退。',
+  'invalid delegation policy': '请选择有效的城市委任方针。', 'no delegation': '此城尚未委任。',
+  'ai turn': '敌方势力行动中，请使用电脑行动按钮。',
+  'choose unit': '请先选择一支当前回合的未行动部队。',
+  'invalid duel state': '待单挑的部队已不在当前战场。', 'missing unit': '未找到该部队。',
+  'unsupported battle command': '战术阶段不能执行此命令。', 'unsupported strategic command': '战略阶段不能执行此命令。',
+  'illegal command': '此命令不符合当前规则。',
 };
 export function reasonLabel(reason?: string): string {
   return reason ? (Object.hasOwn(reasonLabels, reason) ? reasonLabels[reason]! : '此命令不符合当前规则。') : '可执行。';
@@ -64,10 +93,8 @@ export function narrate(entry: SimEvent, state: State): string {
   const text = (key: string) => typeof entry[key] === 'string' ? entry[key] : undefined;
   const metric = (key: string) => typeof entry[key] === 'number' && Number.isFinite(entry[key]) ? entry[key] as number : undefined;
   switch (entry.type) {
-    case 'event-command-commit': {
-      const command = text('command') ?? '';
-      return `已执行：${Object.hasOwn(commandLabels, command) ? commandLabels[command] : '战略命令'}。`;
-    }
+    case 'sampled': return '已完成随机抽取。';
+    case 'event-command-commit': return `已执行：${commandLabel(text('command') ?? '')}。`;
     case 'event-illegal-command': return `命令未执行：${reasonLabel(text('reason'))}`;
     case 'event-command-cancelled': return '已取消选择。';
     case 'event-undo-accepted': return '已撤销最近一次命令。';
@@ -94,7 +121,7 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-battle-end-turn': return '战术行动权已交接。';
     case 'event-battle-withdrawal': return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
     case 'event-burning-tick': return `灼烧造成 ${metric('damage') ?? 0} 点伤害。`;
-    case 'event-delegation-executed': return `委任执行：${commandLabels[text('command') ?? ''] ?? '内政命令'}。`;
+    case 'event-delegation-executed': return `委任执行：${commandLabel(text('command') ?? '')}。`;
     case 'event-truce-agreed': return '两方势力已达成停战协议。';
     case 'event-truce-expired': return '停战协议已到期。';
     case 'event-prisoner-persuaded': return '俘虏已归顺。';

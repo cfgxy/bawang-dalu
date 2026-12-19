@@ -28,11 +28,22 @@ export function playerPreview(session: Session, command: Command): CommandPrevie
   return previewSessionCommand(session, command);
 }
 
-export function AiControls({ session, onAi }: { session: Session; onAi: (scope: 'step' | 'turn') => void }) {
+export type AiScope = 'step' | 'turn' | 'all';
+export type Speed = '1x' | '2x' | 'skip';
+export function SpeedControls({ speed, onSpeed, locked }: { speed: Speed; onSpeed: (speed: Speed) => void; locked: boolean }) {
+  return <div className="speed-controls" data-testid="speed-controls" role="group" aria-label="演出速度">
+    <span>演出</span>{(['1x', '2x', 'skip'] as const).map((item) => <button key={item} data-testid={`speed-${item}`}
+      type="button" aria-pressed={item === speed} disabled={locked} onClick={() => onSpeed(item)}>{item === 'skip' ? '跳过' : item.replace('x', '×')}</button>)}
+  </div>;
+}
+
+export function AiControls({ session, onAi }: { session: Session; onAi: (scope: AiScope) => void }) {
   if (!canRunAi(session)) return null;
-  return <div className="actions two">
+  const modernized = session.state.ruleMode === 'modernized';
+  return <div className={`actions ${modernized ? 'three' : 'two'}`}>
     <button className="primary" data-testid="action-ai-step" onClick={() => onAi('step')}>电脑行动一步</button>
     <button data-testid="action-ai-turn" onClick={() => onAi('turn')}>电脑完成回合</button>
+    {modernized && <button data-testid="action-ai-skip-all" onClick={() => onAi('all')}>连跳电脑演出</button>}
   </div>;
 }
 
