@@ -71,7 +71,7 @@ function EventLog({ session }: { session: Session }) {
   useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [session.eventLog]);
   return <section className="log-section" aria-label="事件记录">
     <div className="log-heading"><h2>事件记录</h2><span>{session.eventLog.length} 条</span></div>
-    <div ref={ref} className="event-log" data-testid="event-log" tabIndex={0} role="log" aria-label="按顺序记录的战报">
+    <div ref={ref} id="event-log" className="event-log" data-testid="event-log" tabIndex={0} role="log" aria-label="按顺序记录的战报">
       {session.eventLog.length === 0 && <p className="empty">战局已就绪，尚无事件。</p>}
       <ol>{session.eventLog.map((entry: SimEvent, index) => <li key={index} data-event-type={entry.type}><span className="log-step">步 {entry.step}</span><span>{narrate(entry, session.state)}</span></li>)}</ol>
     </div>
