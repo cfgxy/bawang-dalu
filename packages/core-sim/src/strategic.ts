@@ -3,10 +3,46 @@ import { creditCityInventory } from './m1Formulas.js';
 import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollOverMonth, settleFactions } from './factions.js';
 import type { Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit } from './types.js';
 
-export function cloneState<T>(value: T): T { return JSON.parse(JSON.stringify(value)) as T; }
+export function cloneState<T>(value: T): T {
+  if (!value || typeof value !== 'object' || !('scenarioId' in value) || !('undoState' in value) || !('events' in value) || !('cities' in value)) {
+    return JSON.parse(JSON.stringify(value)) as T;
+  }
+  const state = value as unknown as State;
+  const copy: State = {
+    ...state,
+    cities: state.cities.map((city) => ({ ...city, stationedOfficers: city.stationedOfficers.slice(), edges: city.edges.slice() })),
+    factions: state.factions.map((faction) => ({ ...faction })),
+    officers: state.officers.map((officer) => {
+      const copy = {
+        ...officer, baseAttributes: { ...officer.baseAttributes },
+        tacticIds: officer.tacticIds.slice(), equipmentIds: officer.equipmentIds.slice(),
+        statusEffects: officer.statusEffects.map((effect) => ({ ...effect })),
+      };
+      if (officer.appearance) copy.appearance = { ...officer.appearance };
+      return copy;
+    }),
+    equipment: state.equipment.map((item) => ({ ...item })),
+    tactics: state.tactics.map((tactic) => ({ ...tactic })),
+    edges: state.edges.map((edge) => ({ ...edge })),
+    diplomacy: state.diplomacy.map((relation) => ({ ...relation, factionIds: [...relation.factionIds] })),
+    battle: state.battle && {
+      ...state.battle, tiles: state.battle.tiles.map((tile) => ({ ...tile })),
+      units: state.battle.units.map((unit) => ({ ...unit, statusEffects: unit.statusEffects.map((effect) => ({ ...effect })) })),
+      pendingDuel: state.battle.pendingDuel && { ...state.battle.pendingDuel },
+    },
+    prng: { ...state.prng }, lastRestorePoint: { ...state.lastRestorePoint },
+    events: state.events.map((entry) => JSON.parse(JSON.stringify(entry)) as SimEvent),
+    undoState: state.undoState && cloneState(state.undoState),
+    undoAudit: state.undoAudit.map((entry) => ({ ...entry })), awards: state.awards.slice(),
+  };
+  return copy as T;
+}
+
+// Strategic transitions replace or seal undo; the history is appended only at commit.
+function strategicDraft(state: State) { return cloneState({ ...state, events: [], undoState: null }); }
 export function event(state: State, type: string, extra: Record<string, unknown> = {}): SimEvent { return { type, step: state.step + 1, ...extra }; }
 export function illegal(state: State, reason: string): Transition { return { outcome: 'invalid', state, eventLog: [{ type: 'event-illegal-command', step: state.step, reason }], reason }; }
-function applied(state: State, item: State, events: SimEvent[]): Transition { item.step += 1; item.events.push(...events); return { outcome: 'applied', state: item, eventLog: events }; }
+function applied(state: State, item: State, events: SimEvent[]): Transition { item.step += 1; item.events = state.events.concat(events); return { outcome: 'applied', state: item, eventLog: events }; }
 function factionFor(state: State, factionId: string) { return state.factions.find((faction) => faction.id === factionId); }
 function cityFor(state: State, cityId: string) { return state.cities.find((city) => city.id === cityId); }
 function edgeFor(state: State, from: string, to: string) { return state.edges.find((edge) => (edge.from === from && edge.to === to) || (edge.from === to && edge.to === from)); }
@@ -19,13 +55,18 @@ function commandGate(state: State, factionId: string, requiresQuota = true) {
   return null;
 }
 function saveUndo(before: State, next: State) {
-  if (next.ruleMode === 'modernized') next.undoState = cloneState({ ...before, undoState: null });
+  if (next.ruleMode === 'modernized') next.undoState = strategicDraft(before);
+}
+
+function endTurnRejection(state: State, factionId: string) {
+  if (state.phase !== 'strategic') return 'not strategic phase';
+  if (factionId !== state.activeFactionId || !factionFor(state, factionId)) return 'out-of-turn faction';
+  return null;
 }
 
 function endTurn(state: State, command: Extract<Command, { type: 'endFactionTurn' }>): Transition {
-  if (state.phase !== 'strategic') return illegal(state, 'not strategic phase');
-  if (command.factionId !== state.activeFactionId || !factionFor(state, command.factionId)) return illegal(state, 'out-of-turn faction');
-  const next = cloneState(state); const faction = factionFor(next, command.factionId)!;
+  const reason = endTurnRejection(state, command.factionId); if (reason) return illegal(state, reason);
+  const next = strategicDraft(state); const faction = factionFor(next, command.factionId)!;
   const events = runDelegation(next, faction.id);
   faction.endedTurn = true;
   const nextFaction = factionTurnOrder(next).find((item) => !item.endedTurn);
@@ -47,7 +88,7 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
   if (!commander || commander.status !== 'stationed' || commander.cityId !== source.id || commander.factionId !== command.factionId) return illegal(state, 'invalid commander');
   const troops = command.troops ?? Math.min(commander.troops, source.garrison);
   if (!Number.isInteger(troops) || troops <= 0 || troops > commander.troops || troops > source.garrison) return illegal(state, 'insufficient troops');
-  const next = cloneState(state); const sourceNext = cityFor(next, source.id)!; const targetNext = cityFor(next, target.id)!;
+  const next = strategicDraft(state); const sourceNext = cityFor(next, source.id)!; const targetNext = cityFor(next, target.id)!;
   next.lastRestorePoint = { kind: 'pre-dispatch', month: next.month, step: next.step + 1 };
   sourceNext.garrison -= troops; const attacker = next.officers.find((officer) => officer.id === commander.id)!;
   sourceNext.stationedOfficers = sourceNext.stationedOfficers.filter((id) => id !== attacker.id);
@@ -73,22 +114,24 @@ function isDomestic(command: Command): command is DomesticCommand {
 }
 
 // Mutates only a caller-owned draft; batches discard it wholesale on failure.
-function performDomestic(draft: State, command: DomesticCommand) {
+function performDomestic(draft: State, command: DomesticCommand, apply = true) {
   const gate = commandGate(draft, command.factionId); if (gate) return gate;
   const city = cityFor(draft, command.cityId); if (!city || city.factionId !== command.factionId) return 'city not owned';
   if (command.type === 'levyTroops') {
     if (!Number.isInteger(command.amount) || command.amount < 1 || city.food < command.amount || city.garrison + command.amount > 10000) return 'invalid levy';
-    city.food -= command.amount; city.garrison += command.amount;
+    if (apply) { city.food -= command.amount; city.garrison += command.amount; }
   } else if (command.type === 'buildDefense') {
     if (city.gold < defenseCost || city.defense >= defenseCap) return 'defense unavailable';
-    city.gold -= defenseCost; city.defense = Math.min(defenseCap, city.defense + 10); city.fortified = true;
+    if (apply) { city.gold -= defenseCost; city.defense = Math.min(defenseCap, city.defense + 10); city.fortified = true; }
   } else {
     if (city.gold < 20) return 'development unavailable';
-    city.gold -= 20;
-    if (command.type === 'developFarm') city.farm = Math.min(100, city.farm + 1);
-    else city.commerce = Math.min(100, city.commerce + 1);
+    if (apply) {
+      city.gold -= 20;
+      if (command.type === 'developFarm') city.farm = Math.min(100, city.farm + 1);
+      else city.commerce = Math.min(100, city.commerce + 1);
+    }
   }
-  factionFor(draft, command.factionId)!.commandsRemaining -= 1;
+  if (apply) factionFor(draft, command.factionId)!.commandsRemaining -= 1;
   return null;
 }
 
@@ -98,7 +141,7 @@ function setDelegation(state: State, command: Extract<Command, { type: 'setDeleg
   const city = cityFor(state, command.cityId);
   if (!city || city.factionId !== command.factionId) return illegal(state, 'city not owned');
   if (command.type === 'setDelegation' && !policies.includes(command.policy)) return illegal(state, 'invalid delegation policy');
-  const next = cloneState(state); saveUndo(state, next);
+  const next = strategicDraft(state); saveUndo(state, next);
   cityFor(next, city.id)!.delegation = command.type === 'setDelegation' ? command.policy : null;
   // Configuring a policy is not a domestic action; only enacted orders spend quota.
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type, cityId: city.id })]);
@@ -129,7 +172,7 @@ function transport(state: State, command: Extract<Command, { type: 'transportSup
   const from = cityFor(state, command.fromCityId); const to = cityFor(state, command.toCityId);
   const edge = from && to ? edgeFor(state, from.id, to.id) : undefined;
   if (!from || !to || !edge || from.factionId !== command.factionId || to.factionId !== command.factionId || !Number.isInteger(command.amount) || command.amount < 1 || from.food < command.amount) return illegal(state, 'invalid transport');
-  const next = cloneState(state); saveUndo(state, next); const source = cityFor(next, from.id)!; const target = cityFor(next, to.id)!; const faction = factionFor(next, command.factionId)!;
+  const next = strategicDraft(state); saveUndo(state, next); const source = cityFor(next, from.id)!; const target = cityFor(next, to.id)!; const faction = factionFor(next, command.factionId)!;
   source.food -= command.amount; target.food = creditCityInventory(target.food, Math.max(0, command.amount - edge.transitLoss)); faction.commandsRemaining -= 1;
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type })]);
 }
@@ -137,7 +180,7 @@ function recruit(state: State, command: Extract<Command, { type: 'recruitOfficer
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate); const city = cityFor(state, command.cityId);
   const officer = state.officers.find((item) => item.id === command.officerId);
   if (!city || city.factionId !== command.factionId || city.stationedOfficers.length >= 4 || !officer || officer.status !== 'inactive' || officer.factionId !== null) return illegal(state, 'invalid recruit');
-  const next = cloneState(state); saveUndo(state, next); const target = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === officer.id)!; target.stationedOfficers.push(person.id); person.status = 'stationed'; person.factionId = command.factionId; person.cityId = city.id; person.troops = 0; person.stamina = 100; factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  const next = strategicDraft(state); saveUndo(state, next); const target = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === officer.id)!; target.stationedOfficers.push(person.id); person.status = 'stationed'; person.factionId = command.factionId; person.cityId = city.id; person.troops = 0; person.stamina = 100; factionFor(next, command.factionId)!.commandsRemaining -= 1;
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type })]);
 }
 function transferEquipment(state: State, command: Extract<Command, { type: 'transferEquipment' }>): Transition {
@@ -146,13 +189,13 @@ function transferEquipment(state: State, command: Extract<Command, { type: 'tran
   const holder = equipment.holderOfficerId ? state.officers.find((item) => item.id === equipment.holderOfficerId) : undefined;
   if (holder && (holder.factionId !== command.factionId || holder.status !== 'stationed' || holder.id === officer.id)) return illegal(state, 'invalid equipment transfer');
   if (officer.equipmentIds.some((id) => id !== equipment.id && state.equipment.find((item) => item.id === id)?.category === equipment.category)) return illegal(state, 'equipment slot occupied');
-  const next = cloneState(state); saveUndo(state, next); const item = next.equipment.find((value) => value.id === equipment.id)!; if (item.holderOfficerId) { const old = next.officers.find((value) => value.id === item.holderOfficerId); if (old) old.equipmentIds = old.equipmentIds.filter((id) => id !== item.id); } item.holderOfficerId = officer.id; const recipient = next.officers.find((value) => value.id === officer.id)!; if (!recipient.equipmentIds.includes(item.id)) recipient.equipmentIds.push(item.id); factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  const next = strategicDraft(state); saveUndo(state, next); const item = next.equipment.find((value) => value.id === equipment.id)!; if (item.holderOfficerId) { const old = next.officers.find((value) => value.id === item.holderOfficerId); if (old) old.equipmentIds = old.equipmentIds.filter((id) => id !== item.id); } item.holderOfficerId = officer.id; const recipient = next.officers.find((value) => value.id === officer.id)!; if (!recipient.equipmentIds.includes(item.id)) recipient.equipmentIds.push(item.id); factionFor(next, command.factionId)!.commandsRemaining -= 1;
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type })]);
 }
 function changeTroopType(state: State, command: Extract<Command, { type: 'changeTroopType' }>): Transition {
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate); const officer = state.officers.find((item) => item.id === command.officerId);
   if (!officer || officer.status !== 'stationed' || officer.factionId !== command.factionId || !(['mobile', 'guard', 'naval'] as const).includes(command.troopType)) return illegal(state, 'invalid troop type change');
-  const next = cloneState(state); saveUndo(state, next); next.officers.find((item) => item.id === officer.id)!.troopType = command.troopType; factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  const next = strategicDraft(state); saveUndo(state, next); next.officers.find((item) => item.id === officer.id)!.troopType = command.troopType; factionFor(next, command.factionId)!.commandsRemaining -= 1;
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type })]);
 }
 
@@ -190,7 +233,7 @@ function persuasionPlan(state: State, command: PersuasionCommand) {
 
 function attemptPersuasion(state: State, command: PersuasionCommand): Transition {
   const plan = persuasionPlan(state, command); if ('reason' in plan) return illegal(state, plan.reason);
-  const next = cloneState(state);
+  const next = strategicDraft(state);
   next.undoState = null;
   factionFor(next, command.factionId)!.commandsRemaining -= 1;
   if (plan.treasury) cityFor(next, plan.treasury)!.gold -= truceGold;
@@ -231,11 +274,22 @@ function disposePrisoner(state: State, command: Extract<Command, { type: 'releas
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate);
   const officer = state.officers.find(({ id }) => id === command.officerId);
   if (officer?.status !== 'captured' || officer.captorFactionId !== command.factionId) return illegal(state, 'invalid prisoner');
-  const next = cloneState(state); saveUndo(state, next);
+  const next = strategicDraft(state); saveUndo(state, next);
   const exile = command.type === 'dismissPrisoner';
   returnPrisoner(next, next.officers.find(({ id }) => id === officer.id)!, exile);
   factionFor(next, command.factionId)!.commandsRemaining -= 1;
   return applied(state, next, [event(state, exile ? 'event-prisoner-dismissed' : 'event-prisoner-released', { officerId: officer.id, command: command.type })]);
+}
+
+function undoableEvent(state: State) {
+  const prior = state.undoState;
+  if (!prior || state.ruleMode !== 'modernized' || state.phase !== 'strategic' || prior.step !== state.step - 1
+    || prior.year !== state.year || prior.month !== state.month || prior.activeFactionId !== state.activeFactionId || prior.prng.cursor !== state.prng.cursor) return undefined;
+  for (let i = state.events.length - 1; i >= 0; i -= 1) {
+    const entry = state.events[i]!;
+    if (entry.step === state.step && typeof entry.command === 'string') return entry;
+  }
+  return undefined;
 }
 
 export function previewStrategicCommand(state: State, command: Command): CommandPreview {
@@ -244,19 +298,25 @@ export function previewStrategicCommand(state: State, command: Command): Command
     const plan = persuasionPlan(state, command);
     return 'reason' in plan ? { valid: false, reason: plan.reason } : { valid: true, successProbability: plan.chance / 100 };
   }
-  const result = dispatchStrategicCommand(state, command);
+  if (command.type === 'undoLastCommand') return undoableEvent(state) ? { valid: true } : { valid: false, reason: 'undo sealed' };
+  if (command.type === 'endFactionTurn' || isDomestic(command)) {
+    const reason = state.phase === 'ended' ? 'game ended' : command.type === 'endFactionTurn'
+      ? endTurnRejection(state, command.factionId) : performDomestic(state, command, false);
+    return reason ? { valid: false, reason } : { valid: true };
+  }
+  // Other strategic commands only need an isolated scratch draft for legality.
+  const result = dispatchStrategicCommand({ ...state, events: [], undoState: null, undoAudit: [], awards: [] }, command);
   return result.outcome === 'invalid' ? { valid: false, reason: result.reason ?? 'illegal command' } : { valid: true };
 }
 
 export function dispatchStrategicCommand(state: State, command: Command): Transition {
   if (command.type === 'undoLastCommand') {
     const prior = state.undoState;
-    const previous = state.events.slice().reverse().find((entry) => entry.step === state.step && typeof entry.command === 'string');
-    if (!prior || !previous || state.ruleMode !== 'modernized' || state.phase !== 'strategic' || prior.step !== state.step - 1
-      || prior.year !== state.year || prior.month !== state.month || prior.activeFactionId !== state.activeFactionId || prior.prng.cursor !== state.prng.cursor) {
+    const previous = undoableEvent(state);
+    if (!prior || !previous) {
       return { outcome: 'invalid', state, reason: 'undo sealed', eventLog: [{ type: 'event-undo-sealed', step: state.step, reason: 'undo sealed' }] };
     }
-    const next = cloneState(prior); next.undoState = null; next.events = state.events.slice(); next.step = state.step;
+    const next = strategicDraft(prior); next.step = state.step;
     const audit = { step: state.step + 1, undoneCommandType: previous.command as string, restoredStep: prior.step };
     next.undoAudit = [...state.undoAudit, audit];
     return applied(state, next, [event(state, 'event-undo-accepted', audit)]);
@@ -268,7 +328,7 @@ export function dispatchStrategicCommand(state: State, command: Command): Transi
   if (command.type === 'proposeTruce' || command.type === 'demandSurrender' || command.type === 'persuadePrisoner') return attemptPersuasion(state, command);
   if (command.type === 'releasePrisoner' || command.type === 'dismissPrisoner') return disposePrisoner(state, command);
   if (isDomestic(command) || command.type === 'batchDomestic') {
-    const next = cloneState(state);
+    const next = strategicDraft(state);
     if (command.type === 'batchDomestic') {
       if (state.ruleMode !== 'modernized') return illegal(state, 'batch only modernized');
       if (!command.commands.length) return illegal(state, 'empty batch');

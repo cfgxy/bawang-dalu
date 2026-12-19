@@ -1,7 +1,8 @@
 import { dispatchCommand } from './index.js';
 import { validateStateInvariants } from './invariants.js';
 import { createGame } from './scenario.js';
-import type { Command, RuleMode, State, Transition } from './types.js';
+import { calculateCityOutput, creditCityInventory } from './m1Formulas.js';
+import type { Command, GameOptions, RuleMode, State, Transition } from './types.js';
 
 type Range = { min: number; max: number };
 export interface AiGameReport {
@@ -14,46 +15,120 @@ export interface AiGameReport {
   maxCommandsPerMonth: number;
   commandCounts: Partial<Record<Command['type'], number>>;
   resourceBounds: Record<'food' | 'gold' | 'garrison', Range>;
+  cityCountBounds: { byFaction: Record<string, Range>; activeFactions: Range };
+  longestNoCaptureMonths: number;
+  illegalResourceGains: 0;
   invariantErrors: 0;
 }
 
 const calendarMonth = (state: State) => (state.year - 1) * 12 + state.month;
 const persistentCollections = ['cities', 'factions', 'officers', 'equipment', 'tactics', 'edges'] as const;
 const resourceCaps = { food: 9999, gold: 9999, garrison: 10000 } as const;
+const resources = ['food', 'gold', 'garrison'] as const;
+const range = () => ({ min: Infinity, max: -Infinity });
+function include(bounds: Range, value: number) {
+  if (value < bounds.min) bounds.min = value;
+  if (value > bounds.max) bounds.max = value;
+}
+
+// Bound each city's positive deltas by independently accounting for legitimate credits.
+// Battle damage can only reduce the pre-step unit strength; in that case this is an upper bound.
+export function checkResourceGains(before: State, result: Transition, command: Command, openedMonth: boolean): void {
+  const { state: after, eventLog } = result;
+  const battle = before.battle;
+  const settlement = battle && !after.battle ? eventLog.find(({ type }) => type === 'event-battle-settlement') : undefined;
+  const withdrawal = settlement && command.type === 'battleRetreat';
+  const retreatCity = withdrawal && settlement.attackerWon && battle ? before.cities.find((city) => city.id !== battle.targetCityId
+    && city.factionId === battle.defenderFactionId && before.edges.some((edge) =>
+      edge.from === city.id && edge.to === battle.targetCityId || edge.to === city.id && edge.from === battle.targetCityId)) : undefined;
+  const batch = command.type === 'batchDomestic' ? command.commands : undefined;
+  const transportEdge = command.type === 'transportSupply' ? before.edges.find(({ from, to }) =>
+    from === command.fromCityId && to === command.toCityId || to === command.fromCityId && from === command.toCityId) : undefined;
+  const expeditionTroops = settlement && battle ? battle.units.reduce((sum, unit) => sum + (unit.factionId === battle.attackerFactionId
+    ? Math.max(0, unit.troops - (withdrawal && !settlement.attackerWon ? 15 : 0)) : 0), 0) : 0;
+  for (let index = 0; index < before.cities.length; index += 1) {
+    const city = before.cities[index]!;
+    const next = after.cities[index]!;
+    let { food, gold, garrison } = city;
+    if (command.type === 'levyTroops' && command.cityId === city.id) garrison += command.amount;
+    if (batch) for (const child of batch) if (child.type === 'levyTroops' && child.cityId === city.id) garrison += child.amount;
+    if (command.type === 'transportSupply' && transportEdge && command.toCityId === city.id) {
+      food = creditCityInventory(food, Math.max(0, command.amount - transportEdge.transitLoss));
+    }
+    if (command.type === 'undoLastCommand') {
+      const prior = before.undoState?.cities[index];
+      if (prior) ({ food, gold, garrison } = prior);
+    }
+    if (settlement && battle) {
+      if (settlement.attackerWon && city.id === battle.targetCityId) garrison = expeditionTroops;
+      if (!settlement.attackerWon && city.id === battle.sourceCityId) garrison += expeditionTroops;
+      if (!settlement.attackerWon && city.id === battle.targetCityId) {
+        const garrisonUnit = battle.units.find((unit) => unit.factionId === battle.defenderFactionId && unit.officerId === null);
+        if (garrisonUnit) garrison = garrisonUnit.troops;
+      }
+      if (retreatCity?.id === city.id) {
+        const abandoned = before.cities.find(({ id }) => id === battle.targetCityId)!;
+        const garrisonUnit = battle.units.find((unit) => unit.factionId === battle.defenderFactionId && unit.officerId === null);
+        garrison = Math.min(resourceCaps.garrison, garrison + Math.max(0, (garrisonUnit?.troops ?? abandoned.garrison) - 15));
+      }
+    }
+    if (openedMonth) {
+      // On rollover, stationed officers are unchanged by settlement itself; end-turn
+      // delegation can have spent gold, so use the pre-step treasury as an upper bound.
+      const consumption = next.stationedOfficers.reduce((sum, officerId) => {
+        const officer = after.officers.find(({ id }) => id === officerId)!;
+        return sum + Math.max(1, Math.floor(officer.troops / 50));
+      }, next.garrison);
+      food = calculateCityOutput(next.population, next.farm, next.commerce, Math.max(0, food - consumption), 'food', 0, before.ruleMode);
+      gold = calculateCityOutput(next.population, next.commerce, next.farm, gold, 'gold', 0, before.ruleMode);
+    }
+    if (next.food > Math.max(city.food, food) || next.gold > Math.max(city.gold, gold) || next.garrison > Math.max(city.garrison, garrison)) {
+      throw new Error(`AI illegal resource gain at step ${after.step}: ${command.type}, ${city.id}`);
+    }
+  }
+}
 
 export function runGame(
-  ruleMode: RuleMode, seed: number, maxMonths: number, commandLimit: number,
-  choose: (state: State) => Command, observe?: (result: Transition, command: Command) => void,
+  ruleMode: RuleMode, seed: number, maxMonths: number, commandLimit: number, choose: (state: State) => Command,
+  observeOrOptions?: ((result: Transition, command: Command) => void) | GameOptions, options?: GameOptions,
 ): AiGameReport {
   if (!Number.isSafeInteger(maxMonths) || maxMonths < 0) throw new RangeError('Invalid month limit');
   if (!Number.isSafeInteger(commandLimit) || commandLimit < 0) throw new RangeError('Invalid command limit');
-  let state = createGame(ruleMode, seed);
-  const entities = persistentCollections.map((key) => new Set(state[key].map(({ id }) => id)));
+  const observe = typeof observeOrOptions === 'function' ? observeOrOptions : undefined;
+  let state = createGame(ruleMode, seed, typeof observeOrOptions === 'function' ? options : observeOrOptions ?? options);
+  const entities = persistentCollections.map((key) => state[key].map(({ id }) => id));
   const settlements = new Set<number>();
-  const range = () => ({ min: Infinity, max: -Infinity });
+  const byFaction = Object.fromEntries(state.factions.map(({ id }) => [id, range()]));
   const report: AiGameReport = {
     ruleMode, seed, months: 0, ended: false, ending: null, commands: 0, maxCommandsPerMonth: 0,
-    commandCounts: {}, resourceBounds: { food: range(), gold: range(), garrison: range() }, invariantErrors: 0,
+    commandCounts: {}, resourceBounds: { food: range(), gold: range(), garrison: range() },
+    cityCountBounds: { byFaction, activeFactions: range() }, longestNoCaptureMonths: 0, illegalResourceGains: 0, invariantErrors: 0,
   };
   const checkState = (current: State) => {
     const invariants = validateStateInvariants(current);
     if (!invariants.valid) throw new Error(`AI invariant failure at step ${current.step}: ${invariants.errors.join(', ')}`);
     for (const [index, key] of persistentCollections.entries()) {
-      const ids = new Set(current[key].map(({ id }) => id));
-      if (ids.size !== current[key].length || ids.size !== entities[index]!.size || [...ids].some((id) => !entities[index]!.has(id))) {
+      const ids = entities[index]!;
+      if (current[key].length !== ids.length || current[key].some(({ id }, position) => id !== ids[position])) {
         throw new Error(`AI entity loss or duplication in ${key} at step ${current.step}`);
       }
     }
+    const cityCounts: Record<string, number> = {};
     for (const city of current.cities) {
-      for (const key of ['food', 'gold', 'garrison'] as const) {
+      if (city.factionId) cityCounts[city.factionId] = (cityCounts[city.factionId] ?? 0) + 1;
+      for (const key of resources) {
         const amount = city[key];
-        if (!Number.isInteger(amount) || amount < 0 || amount > resourceCaps[key]) throw new Error(`AI resource out of bounds: ${key}`);
-        const bounds = report.resourceBounds[key];
-        bounds.min = Math.min(bounds.min, amount);
-        bounds.max = Math.max(bounds.max, amount);
+        if (amount > resourceCaps[key]) throw new Error(`AI resource out of bounds: ${key}`);
+        include(report.resourceBounds[key], amount);
       }
-      if (![city.farm, city.commerce].every((value) => Number.isInteger(value) && value >= 0 && value <= 100)) throw new Error('AI development out of bounds');
+      if (city.farm > 100 || city.commerce > 100) throw new Error('AI development out of bounds');
     }
+    let active = 0;
+    for (const faction of current.factions) {
+      include(byFaction[faction.id]!, cityCounts[faction.id] ?? 0);
+      if (!faction.ended) active += 1;
+    }
+    include(report.cityCountBounds.activeFactions, active);
     if (current.battle) {
       const { tiles, units } = current.battle;
       const positions = new Set(units.map(({ x, y }) => `${x},${y}`));
@@ -64,6 +139,8 @@ export function runGame(
   };
   checkState(state);
   let commandsThisMonth = 0;
+  let changedOwnership = false;
+  let noCaptureMonths = 0;
   while (!state.ended && report.months < maxMonths) {
     if (++commandsThisMonth > commandLimit) throw new Error(`AI exceeded maxCommandsPerMonth (${commandLimit}) in month ${calendarMonth(state)}`);
     const command = choose(state);
@@ -83,7 +160,12 @@ export function runGame(
     if (afterMonth !== beforeMonth + openings.length || openings.some((item) => item.month !== next.month)) {
       throw new Error('AI invalid monthly progression');
     }
+    checkResourceGains(state, result, command, openings.length !== 0);
+    changedOwnership ||= state.cities.some((city, index) => city.factionId !== next.cities[index]?.factionId);
     if (openings.length) {
+      noCaptureMonths = changedOwnership ? 0 : noCaptureMonths + 1;
+      report.longestNoCaptureMonths = Math.max(report.longestNoCaptureMonths, noCaptureMonths);
+      changedOwnership = false;
       settlements.add(afterMonth);
       report.months += 1;
       commandsThisMonth = 0;

@@ -2,25 +2,35 @@ import { activeOfficer } from './factions.js';
 import type { State } from './types.js';
 
 const nonNegativeInteger = (value: number) => Number.isSafeInteger(value) && value >= 0;
+const mapCoordinate = (value: number | undefined) => typeof value === 'number' && value >= 0 && value <= 1;
+
+function indexById<T extends { id: string }>(items: T[]): Map<string, T> {
+  const index = new Map<string, T>();
+  for (const item of items) index.set(item.id, item);
+  return index;
+}
 
 export function validateStateInvariants(state: State) {
   const errors: string[] = [];
-  const cityIds = new Set(state.cities.map((city) => city.id));
-  const factionIds = new Set(state.factions.map((faction) => faction.id));
-  const officerIds = new Set(state.officers.map((officer) => officer.id));
+  const cities = indexById(state.cities);
+  const factions = indexById(state.factions);
+  const officers = indexById(state.officers);
+  const edges = indexById(state.edges);
+  const equipment = indexById(state.equipment);
   const equipmentIds = new Set<string>();
   if (state.version !== 1 || !['classic', 'modernized'].includes(state.ruleMode) || !['five-city', 'national-campaign'].includes(state.scenarioId)
     || !['classic', 'standard', 'advanced'].includes(state.aiDifficulty) || !['strategic', 'battle', 'ended'].includes(state.phase)
     || typeof state.ended !== 'boolean' || !nonNegativeInteger(state.step) || !nonNegativeInteger(state.month) || state.month > 11 || !nonNegativeInteger(state.year) || state.year < 1) errors.push('invalid state metadata');
-  if (cityIds.size !== state.cities.length || factionIds.size !== state.factions.length || officerIds.size !== state.officers.length) errors.push('duplicate entity');
-  const activeFaction = state.factions.find(({ id }) => id === state.activeFactionId);
+  if (cities.size !== state.cities.length || factions.size !== state.factions.length || officers.size !== state.officers.length) errors.push('duplicate entity');
+  const activeFaction = factions.get(state.activeFactionId);
   if (!activeFaction || (!state.ended && activeFaction.ended) || state.factions.filter(({ player }) => player === true).length !== 1) errors.push('invalid active or player faction');
-  if (state.scenarioId === 'national-campaign' && (cityIds.size !== 24 || factionIds.size !== 6 || officerIds.size !== 96)) errors.push('incomplete national scenario');
+  if (state.scenarioId === 'national-campaign' && (cities.size !== 24 || factions.size !== 6 || officers.size !== 96)) errors.push('incomplete national scenario');
   const pairs = new Set<string>();
   for (const relation of state.diplomacy) {
     const ids = relation.factionIds;
-    const key = [...ids].sort().join(':');
-    if (ids.length !== 2 || ids[0] === ids[1] || ids.some((id) => !factionIds.has(id)) || pairs.has(key)
+    const [left, right] = ids;
+    const key = left < right ? `${left}:${right}` : `${right}:${left}`;
+    if (ids.length !== 2 || left === right || !factions.has(left) || !factions.has(right) || pairs.has(key)
       || !(relation.status === 'war' && relation.truceRemainingMonths === 0 || relation.status === 'truce' && Number.isInteger(relation.truceRemainingMonths) && relation.truceRemainingMonths > 0)) errors.push('invalid diplomatic relation');
     pairs.add(key);
   }
@@ -33,36 +43,44 @@ export function validateStateInvariants(state: State) {
   const edgeIds = new Set<string>();
   for (const edge of state.edges) {
     if (edgeIds.has(edge.id) || edge.from === edge.to || !nonNegativeInteger(edge.transitLoss)
-      || ![edge.from, edge.to].every((id) => state.cities.find((city) => city.id === id)?.edges.includes(edge.id))) errors.push(`invalid edge ${edge.id}`);
+      || !cities.get(edge.from)?.edges.includes(edge.id) || !cities.get(edge.to)?.edges.includes(edge.id)) errors.push(`invalid edge ${edge.id}`);
     edgeIds.add(edge.id);
   }
+  const cityOwners = new Set<string>();
   for (const city of state.cities) {
-    if (city.factionId !== null && !factionIds.has(city.factionId)) errors.push(`city faction ${city.id}`);
-    const seen = new Set<string>();
-    if (state.scenarioId === 'national-campaign' && (![city.x, city.y].every((coordinate) => typeof coordinate === 'number' && coordinate >= 0 && coordinate <= 1) || !city.region)) errors.push(`invalid city map position ${city.id}`);
+    if (city.factionId !== null) {
+      cityOwners.add(city.factionId);
+      if (!factions.has(city.factionId)) errors.push(`city faction ${city.id}`);
+    }
+    if (state.scenarioId === 'national-campaign' && (!mapCoordinate(city.x) || !mapCoordinate(city.y) || !city.region)) errors.push(`invalid city map position ${city.id}`);
     if (city.delegation != null && (!city.factionId || !['balanced', 'farm', 'commerce', 'defense'].includes(city.delegation))) errors.push(`invalid delegation ${city.id}`);
-    for (const officerId of city.stationedOfficers) {
-      if (seen.has(officerId)) errors.push(`duplicate city officer ${officerId}`);
-      seen.add(officerId);
-      const officer = state.officers.find((item) => item.id === officerId);
+    for (const [index, officerId] of city.stationedOfficers.entries()) {
+      if (city.stationedOfficers.indexOf(officerId) !== index) errors.push(`duplicate city officer ${officerId}`);
+      const officer = officers.get(officerId);
       if (!officer || officer.status !== 'stationed' || officer.cityId !== city.id || officer.expeditionUnitId !== null || officer.factionId !== city.factionId) errors.push(`stationed reciprocity ${officerId}`);
     }
     for (const value of [city.population, city.food, city.gold, city.garrison, city.defense, city.farm, city.commerce]) if (!nonNegativeInteger(value)) errors.push(`invalid city resource ${city.id}`);
-    for (const edgeId of city.edges) if (!state.edges.some((edge) => edge.id === edgeId && (edge.from === city.id || edge.to === city.id))) errors.push(`dangling edge ${edgeId}`);
+    for (const edgeId of city.edges) {
+      const edge = edges.get(edgeId);
+      if (!edge || edge.from !== city.id && edge.to !== city.id) errors.push(`dangling edge ${edgeId}`);
+    }
   }
   for (const officer of state.officers) {
     if (officer.status === 'stationed') {
-      if (!officer.cityId || !state.cities.find((city) => city.id === officer.cityId)?.stationedOfficers.includes(officer.id)) errors.push(`missing city back-reference ${officer.id}`);
+      if (!officer.cityId || !cities.get(officer.cityId)?.stationedOfficers.includes(officer.id)) errors.push(`missing city back-reference ${officer.id}`);
     }
     if (officer.status === 'inactive' && (officer.cityId !== null || officer.expeditionUnitId !== null || officer.factionId !== null)) errors.push(`inactive location ${officer.id}`);
     if (officer.status === 'captured') {
-      if (officer.cityId !== null || officer.expeditionUnitId !== null || !officer.captorFactionId || !factionIds.has(officer.captorFactionId)
-        || state.factions.some((faction) => faction.id === officer.captorFactionId && faction.ended) || officer.captorFactionId === officer.factionId) errors.push(`captured location ${officer.id}`);
+      if (officer.cityId !== null || officer.expeditionUnitId !== null || !officer.captorFactionId || !factions.has(officer.captorFactionId)
+        || factions.get(officer.captorFactionId)?.ended || officer.captorFactionId === officer.factionId) errors.push(`captured location ${officer.id}`);
     } else if (officer.captorFactionId !== null) errors.push(`extraneous captor ${officer.id}`);
-    if (!['stationed', 'inactive', 'on-expedition', 'captured'].includes(officer.status) || !['mobile', 'guard', 'naval'].includes(officer.troopType)
-      || officer.factionId !== null && !factionIds.has(officer.factionId) || !nonNegativeInteger(officer.loyalty) || officer.loyalty > 100
-      || ![officer.experience, officer.troops, officer.stamina, officer.troopLimit, officer.level, officer.baseAttributes.martial,
-        officer.baseAttributes.intellect, officer.baseAttributes.command, officer.baseAttributes.defense].every(nonNegativeInteger)) errors.push(`invalid officer ${officer.id}`);
+    const { status, troopType, baseAttributes, loyalty } = officer;
+    if ((status !== 'stationed' && status !== 'inactive' && status !== 'on-expedition' && status !== 'captured')
+      || (troopType !== 'mobile' && troopType !== 'guard' && troopType !== 'naval')
+      || officer.factionId !== null && !factions.has(officer.factionId) || !nonNegativeInteger(loyalty) || loyalty > 100
+      || !nonNegativeInteger(officer.experience) || !nonNegativeInteger(officer.troops) || !nonNegativeInteger(officer.stamina)
+      || !nonNegativeInteger(officer.troopLimit) || !nonNegativeInteger(officer.level) || !nonNegativeInteger(baseAttributes.martial)
+      || !nonNegativeInteger(baseAttributes.intellect) || !nonNegativeInteger(baseAttributes.command) || !nonNegativeInteger(baseAttributes.defense)) errors.push(`invalid officer ${officer.id}`);
   }
   const holders = new Set<string>();
   for (const item of state.equipment) {
@@ -73,15 +91,15 @@ export function validateStateInvariants(state: State) {
       const slot = `${item.holderOfficerId}:${item.category}`;
       if (holders.has(slot)) errors.push(`duplicate equipment slot ${slot}`);
       holders.add(slot);
-      const officer = state.officers.find((value) => value.id === item.holderOfficerId);
+      const officer = officers.get(item.holderOfficerId);
       if (!officer || !officer.equipmentIds.includes(item.id)) errors.push(`equipment back-reference ${item.id}`);
     }
   }
   for (const officer of state.officers) {
-    if (new Set(officer.equipmentIds).size !== officer.equipmentIds.length) errors.push(`duplicate officer equipment ${officer.id}`);
+    if (officer.equipmentIds.length > 1 && new Set(officer.equipmentIds).size !== officer.equipmentIds.length) errors.push(`duplicate officer equipment ${officer.id}`);
     for (const equipmentId of officer.equipmentIds) {
-      const equipment = state.equipment.find((item) => item.id === equipmentId);
-      if (!equipment || equipment.holderOfficerId !== officer.id) errors.push(`equipment holder mismatch ${equipmentId}`);
+      const item = equipment.get(equipmentId);
+      if (!item || item.holderOfficerId !== officer.id) errors.push(`equipment holder mismatch ${equipmentId}`);
     }
   }
   if (state.battle) {
@@ -89,9 +107,9 @@ export function validateStateInvariants(state: State) {
     for (const unit of state.battle.units) {
       if (unit.troops < 0 || unit.stamina < 0) errors.push(`negative battle unit ${unit.id}`);
       if (unit.officerId !== null) {
-        if (!officerIds.has(unit.officerId) || unitOfficers.has(unit.officerId)) errors.push(`battle officer ${unit.officerId}`);
+        const officer = officers.get(unit.officerId);
+        if (!officer || unitOfficers.has(unit.officerId)) errors.push(`battle officer ${unit.officerId}`);
         unitOfficers.add(unit.officerId);
-        const officer = state.officers.find((item) => item.id === unit.officerId)!;
         if (!officer || officer.status !== 'on-expedition' || officer.expeditionUnitId !== unit.id || officer.cityId !== null || officer.factionId !== unit.factionId) errors.push(`expedition reciprocity ${unit.officerId}`);
       }
     }
@@ -99,13 +117,16 @@ export function validateStateInvariants(state: State) {
   } else if (state.officers.some((officer) => officer.status === 'on-expedition')) errors.push('expedition without battle');
   if (state.phase === 'ended' !== state.ended) errors.push('ended phase mismatch');
   if ((state.phase === 'battle') !== (state.battle !== null)) errors.push('battle phase mismatch');
-  if (cityIds.size === 0) errors.push('no cities');
+  if (cities.size === 0) errors.push('no cities');
   for (const faction of state.factions) {
     if (!nonNegativeInteger(faction.commandsRemaining) || faction.commandsRemaining > 4 || typeof faction.endedTurn !== 'boolean') errors.push(`invalid commands ${faction.id}`);
     if (!faction.ended && state.scenarioId === 'national-campaign') {
-      const roster = state.officers.filter((officer) => officer.factionId === faction.id && activeOfficer(officer));
-      if (!roster.some(({ id }) => id === faction.rulerOfficerId) || faction.successorOfficerId !== null && (faction.successorOfficerId === faction.rulerOfficerId || !roster.some(({ id }) => id === faction.successorOfficerId))) errors.push(`invalid leadership ${faction.id}`);
-    } else if (faction.ended && state.cities.some((city) => city.factionId === faction.id)) errors.push(`eliminated faction owns city ${faction.id}`);
+      const leads = (id: string) => {
+        const officer = officers.get(id);
+        return officer && officer.factionId === faction.id && activeOfficer(officer);
+      };
+      if (!leads(faction.rulerOfficerId) || faction.successorOfficerId !== null && (faction.successorOfficerId === faction.rulerOfficerId || !leads(faction.successorOfficerId))) errors.push(`invalid leadership ${faction.id}`);
+    } else if (faction.ended && cityOwners.has(faction.id)) errors.push(`eliminated faction owns city ${faction.id}`);
   }
   return { valid: errors.length === 0, errors };
 }
