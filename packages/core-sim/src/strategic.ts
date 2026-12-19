@@ -31,7 +31,8 @@ export function cloneState<T>(value: T): T {
       pendingDuel: state.battle.pendingDuel && { ...state.battle.pendingDuel },
     },
     prng: { ...state.prng }, lastRestorePoint: { ...state.lastRestorePoint },
-    events: state.events.slice(), undoState: state.undoState && cloneState(state.undoState),
+    events: state.events.map((entry) => JSON.parse(JSON.stringify(entry)) as SimEvent),
+    undoState: state.undoState && cloneState(state.undoState),
     undoAudit: state.undoAudit.map((entry) => ({ ...entry })), awards: state.awards.slice(),
   };
   return copy as T;
@@ -54,7 +55,7 @@ function commandGate(state: State, factionId: string, requiresQuota = true) {
   return null;
 }
 function saveUndo(before: State, next: State) {
-  if (next.ruleMode === 'modernized') next.undoState = cloneState({ ...before, undoState: null });
+  if (next.ruleMode === 'modernized') next.undoState = strategicDraft(before);
 }
 
 function endTurnRejection(state: State, factionId: string) {

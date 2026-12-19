@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  chooseBattleAiCommand, chooseStrategicAiCommand, createNationalGame, dispatchCommand,
+  chooseBattleAiCommand, chooseStrategicAiCommand, cloneState, createNationalGame, dispatchCommand,
   previewCommand, runGame, runM3SoakSuite, validateStateInvariants,
 } from '@bawang-dalu/core-sim';
 import { checkResourceGains } from '../dist/gameRunner.js';
@@ -19,6 +19,34 @@ function proveDifficultyDifference(state, choose, expectedTypes) {
   for (const command of [standard, advanced]) assert.equal(legal(state, command), true);
   assert.deepEqual(state, before);
 }
+
+test('cloneState isolates mutable records and nested event payloads', () => {
+  let state = createNationalGame('modernized', 6);
+  const truce = dispatchCommand(state, {
+    type: 'proposeTruce', factionId: state.activeFactionId, targetFactionId: 'faction-002', durationMonths: 1,
+  });
+  assert.ok(truce.eventLog.some(({ type }) => type === 'event-truce-agreed'));
+  state = truce.state;
+  for (const _faction of state.factions) {
+    const result = dispatchCommand(state, { type: 'endFactionTurn', factionId: state.activeFactionId });
+    assert.equal(result.outcome, 'applied');
+    state = result.state;
+  }
+  const original = structuredClone(state);
+  const cloned = cloneState(state);
+  assert.deepEqual(cloned, original);
+  const expiry = cloned.events.find(({ type }) => type === 'event-truce-expired');
+  assert.ok(expiry);
+
+  cloned.cities[0].stationedOfficers.pop();
+  cloned.officers[0].baseAttributes.martial += 1;
+  cloned.diplomacy[0].factionIds[0] = 'faction-003';
+  cloned.prng.cursor += 1;
+  cloned.events[0].step += 1;
+  expiry.factionIds.push('faction-003');
+
+  assert.deepEqual(state, original);
+});
 
 test('national strategic tiers select different legal expeditions from the open starting map', () => {
   const state = createNationalGame('modernized', 1);
