@@ -170,7 +170,7 @@ describe('M2.4 production Chromium E2E', () => {
   before(async () => { harness = await startHarness(); });
   after(async () => { await harness?.close(); });
   const e2e = (name, viewport, scenario) => test(name, { timeout: 60_000 }, async (t) => {
-    t.diagnostic(`Chromium ${harness.version}; ${viewport.width}×${viewport.height}`);
+    t.diagnostic(`${harness.browserName} ${harness.version}; ${viewport.width}×${viewport.height}`);
     await harness.run(t, viewport, (g) => scenario(t, g));
   });
 
