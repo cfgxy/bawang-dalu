@@ -1,9 +1,8 @@
 import { drawUint32, seedPrng } from './prng.js';
 import type { Command, RuleMode, State, Transition, CommandPreview, SimEvent } from './types.js';
 import { createSliceScenario } from './scenario.js';
-import { dispatchStrategicCommand, illegal } from './strategic.js';
+import { dispatchStrategicCommand, previewStrategicCommand } from './strategic.js';
 import { dispatchBattleCommand, previewBattleCommand, computeReachableTiles, settleBattle } from './battle.js';
-import { previewStrategicCommand } from './strategic.js';
 
 export * from './prng.js';
 export * from './types.js';
@@ -44,7 +43,7 @@ export function transition(state: State, command: Command): Transition {
   if (command?.type === 'cancel') return { outcome: 'cancelled', state, eventLog: [] };
   if (command?.type === 'sample') {
     const draw = drawUint32(state.prng); const next = JSON.parse(JSON.stringify(state)) as State;
-    next.prng = draw.next; next.step += 1;
+    next.prng = draw.next; next.step += 1; next.undoState = null;
     const sampled: SimEvent = { type: 'sampled', step: next.step, value: draw.value };
     next.events.push(sampled); return { outcome: 'applied', state: next, eventLog: [sampled] };
   }
@@ -59,13 +58,8 @@ export function dispatchCommand(state: State, command: Command): Transition {
 }
 
 export function previewCommand(state: State, command: Command): CommandPreview {
-  if (state.phase === 'battle' || command.type.startsWith('battle')) {
-    const result = previewBattleCommand(state, command);
-    if (state.ruleMode === 'modernized' && command.type === 'battleAttack') return { ...result, damageBounds: { min: 1, max: 100 }, successProbability: 1 };
-    return result;
-  }
-  const result = previewStrategicCommand(state, command);
-  return state.ruleMode === 'modernized' ? { ...result, damageBounds: undefined, successProbability: undefined } : result;
+  if (state.phase === 'battle' || command.type.startsWith('battle')) return previewBattleCommand(state, command);
+  return previewStrategicCommand(state, command);
 }
 
 function stableStateProjection(state: State) {

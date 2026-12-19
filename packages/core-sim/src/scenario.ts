@@ -66,9 +66,11 @@ export const createGame = createSliceScenario;
 export function derivedOfficerAttributes(state: State, officerId: string): DerivedAttributes {
   const officer = state.officers.find((item) => item.id === officerId);
   if (!officer) throw new Error(`Unknown officer ${officerId}`);
+  const battleUnit = state.battle?.units.find((unit) => unit.officerId === officerId);
+  const effects = battleUnit?.statusEffects ?? officer.statusEffects;
   const equipmentBonus = officer.equipmentIds.reduce((sum, id) => sum + (state.equipment.find((item) => item.id === id)?.defenseModifier ?? 0), 0);
-  const rallied = officer.statusEffects.some((effect) => effect.kind === 'rallied');
-  const disrupted = officer.statusEffects.some((effect) => effect.kind === 'disrupted');
+  const rallied = effects.some((effect) => effect.kind === 'rallied');
+  const disrupted = effects.some((effect) => effect.kind === 'disrupted');
   return {
     martial: Math.max(0, officer.baseAttributes.martial + (rallied ? 8 : 0) - (disrupted ? 8 : 0)),
     intellect: officer.baseAttributes.intellect, command: officer.baseAttributes.command,

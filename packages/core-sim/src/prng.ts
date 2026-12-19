@@ -26,7 +26,7 @@ export function restorePrng(snapshot: unknown): PrngSnapshot {
       state !== ((seed + Math.imul(cursor, increment)) >>> 0)) {
     throw new TypeError('Invalid PRNG snapshot');
   }
-  return Object.freeze({ algorithm, seed: seed >>> 0, state: state >>> 0, cursor });
+  return Object.freeze({ algorithm, seed: seed >>> 0, state: state >>> 0, cursor: cursor || 0 });
 }
 
 export function exportPrng(snapshot: PrngSnapshot): PrngSnapshot {

@@ -19,15 +19,16 @@ export function calculateCityOutput(population: number, index: number, factor: n
   const safePopulation = Math.max(0, population);
   const rate = Math.max(0, 1 + Math.floor(Math.max(0, index) / 10));
   const scale = kind === 'gold' ? 80 : 60;
-  const band = factor < 51 ? 0 : factor < 71 ? 1 : factor < 81 ? 2 : factor < 91 ? 3 : 4;
-  const bonus = 100 + band * 10 + Math.max(0, selector) * 2;
-  const raw = Math.floor((safePopulation * rate * bonus) / (scale * 100));
+  const band = factor < 51 ? 0 : factor < 71 ? 1 : factor < 81 ? 2 : factor < 91 ? 3 : factor < 100 ? 4 : 5;
+  const bonusPercent = 50 + band * 10;
+  const bonus = bonusPercent + Math.max(0, selector) * 2;
+  const raw = Math.floor((safePopulation * rate * bonus) / scale);
   const increment = mode === 'classic' ? Math.floor(raw) : Math.max(0, Math.min(9999, raw));
   return Math.max(0, Math.min(9999, current + increment));
 }
 
 export function paidDevelopmentLots(gold: number, currentField: number) {
-  const available = Math.max(0, 10000 - Math.max(0, currentField));
+  const available = Math.max(0, Math.floor((10000 - Math.max(0, currentField)) / 100) * 100);
   return Math.max(0, Math.min(Math.floor(Math.max(0, gold) / 20) * 100, available));
 }
 
@@ -47,8 +48,10 @@ export function isFourWayAdjacent(a: { x: number; y: number }, b: { x: number; y
 
 export function tacticChancePercent(distance: number, actorStat: number, targetStat: number, actorLevel: number, targetLevel: number, modeBonus: number, mode: RuleMode) {
   if (distance >= 6 || distance < 0) return 0;
-  const levelDiff = Math.max(0, actorLevel - targetLevel);
-  const raw = 35 + (actorStat - targetStat) * 2 + levelDiff * 3 + modeBonus + (mode === 'modernized' ? 5 : 0) - distance * 4;
+  const distanceBonus = Math.max(0, 6 - Math.max(0, distance)) * 5;
+  const statBonus = Math.max(0, actorStat - targetStat);
+  const levelBonus = 2 * Math.max(0, actorLevel - targetLevel);
+  const raw = distanceBonus + statBonus + levelBonus + modeBonus;
   return Math.max(5, Math.min(95, raw));
 }
 
@@ -63,9 +66,11 @@ export function applyExperienceGain(currentExp: number, currentLevel: number, da
   const beforeCap = Math.max(0, currentExp) + Math.max(0, Math.floor(damage / 2));
   const experience = Math.min(49999, beforeCap);
   let level = Math.max(0, currentLevel);
-  if (level < thresholds.length && beforeCap >= thresholds[level]) level += 1;
+  const threshold = thresholds[level] ?? Infinity;
+  if (level < thresholds.length && beforeCap >= threshold) level += 1;
   const growth = currentAttr < 51 ? 6 : currentAttr < 71 ? 5 : currentAttr < 81 ? 4 : currentAttr < 90 ? 2 : 0;
-  return { experience, level, attribute: currentAttr + growth, leveledUp: level > currentLevel };
+  const leveledUp = level > currentLevel;
+  return { experience, level, attribute: leveledUp ? currentAttr + growth : currentAttr, leveledUp };
 }
 
 export function duelStrikeDamage(targetHp: number, roll0to9: number) {
@@ -79,11 +84,11 @@ export function duelRoundResolution(challengerHp: number, challengedHp: number) 
   return 'ongoing' as const;
 }
 
-export function aiSelectNeighborCity(candidates: Array<{ id: string; factionId: string | null; occupiedSlotScore: number }>) {
-  const own = candidates.filter((candidate) => candidate.factionId !== null && candidate.occupiedSlotScore < 10);
+export function aiSelectNeighborCity(candidates: Array<{ id: string; factionId: string | null; occupiedSlotScore: number }>, targetFactionId: string | null = null) {
+  const own = candidates.filter((candidate) => targetFactionId !== null && candidate.factionId === targetFactionId && candidate.occupiedSlotScore < 10);
   if (own.length > 0) return own.reduce((best, candidate) => candidate.occupiedSlotScore < best.occupiedSlotScore ? candidate : best).id;
-  const neutral = candidates.find((candidate) => candidate.factionId === null);
-  return neutral?.id ?? null;
+  const neutral = candidates.filter((candidate) => candidate.factionId === null);
+  return neutral.length > 0 ? neutral[neutral.length - 1]!.id : null;
 }
 
 export function aiShouldTriggerTacticalRetreat(ownTroops: number, opposingTroops: number, threshold: number, roll0to99: number) {
