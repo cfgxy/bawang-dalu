@@ -13,7 +13,8 @@ export function validateStateInvariants(state: State) {
     || !['classic', 'standard', 'advanced'].includes(state.aiDifficulty) || !['strategic', 'battle', 'ended'].includes(state.phase)
     || typeof state.ended !== 'boolean' || !nonNegativeInteger(state.step) || !nonNegativeInteger(state.month) || state.month > 11 || !nonNegativeInteger(state.year) || state.year < 1) errors.push('invalid state metadata');
   if (cityIds.size !== state.cities.length || factionIds.size !== state.factions.length || officerIds.size !== state.officers.length) errors.push('duplicate entity');
-  if (!factionIds.has(state.activeFactionId) || state.factions.filter(({ player }) => player === true).length !== 1) errors.push('invalid active or player faction');
+  const activeFaction = state.factions.find(({ id }) => id === state.activeFactionId);
+  if (!activeFaction || (!state.ended && activeFaction.ended) || state.factions.filter(({ player }) => player === true).length !== 1) errors.push('invalid active or player faction');
   if (state.scenarioId === 'national-campaign' && (cityIds.size !== 24 || factionIds.size !== 6 || officerIds.size !== 96)) errors.push('incomplete national scenario');
   const pairs = new Set<string>();
   for (const relation of state.diplomacy) {

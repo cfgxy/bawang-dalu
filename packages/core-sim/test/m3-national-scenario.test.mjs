@@ -92,6 +92,44 @@ test('equipment has one slot per category and derives buffs without changing the
   assert.equal(createGame().equipment[0].category, 'armor');
 });
 
+test('equipment transfers only from the unheld pool or another friendly stationed officer', () => {
+  let state = createNationalGame('modernized', 11);
+  const factionId = state.activeFactionId;
+  const [original, recipient] = state.officers;
+  const rival = state.officers.find((officer) => officer.factionId !== null && officer.factionId !== factionId);
+  const equipmentId = state.equipment[0].id;
+  const move = (officerId) => ({ type: 'transferEquipment', factionId, officerId, equipmentId });
+  const rejects = (snapshot, command) => {
+    assert.deepEqual(previewCommand(snapshot, command), { valid: false, reason: 'invalid equipment transfer' });
+    const result = dispatchCommand(snapshot, command);
+    assert.equal(result.outcome, 'invalid');
+    assert.equal(result.reason, 'invalid equipment transfer');
+    assert.strictEqual(result.state, snapshot);
+  };
+  const enemyHeld = structuredClone(state);
+  enemyHeld.equipment[0].holderOfficerId = rival.id;
+  enemyHeld.officers.find(({ id }) => id === rival.id).equipmentIds.push(equipmentId);
+  valid(enemyHeld);
+  rejects(enemyHeld, move(recipient.id));
+
+  state = apply(state, move(original.id));
+  assert.equal(state.equipment[0].holderOfficerId, original.id);
+  rejects(state, move(original.id));
+  state = apply(state, move(recipient.id));
+  assert.equal(state.equipment[0].holderOfficerId, recipient.id);
+  assert.deepEqual(state.officers[0].equipmentIds, []);
+  assert.deepEqual(state.officers[1].equipmentIds, [equipmentId]);
+  assert.equal(state.factions[0].commandsRemaining, 2);
+  valid(state);
+
+  const captured = structuredClone(state);
+  captured.cities[0].stationedOfficers = captured.cities[0].stationedOfficers.filter((id) => id !== recipient.id);
+  Object.assign(captured.officers[1], { status: 'captured', cityId: null, captorFactionId: rival.factionId });
+  captured.factions[0].successorOfficerId = captured.officers[2].id;
+  valid(captured);
+  rejects(captured, move(original.id));
+});
+
 test('terrain movement and attack range respond to troop type, mount, and slow', () => {
   assert.deepEqual(troopProfiles, {
     mobile: { movement: 4, terrainCosts: { plain: 1, water: 2, mountain: 3 }, attackRange: 1 },

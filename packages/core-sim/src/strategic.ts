@@ -1,6 +1,6 @@
 import { drawUint32 } from './prng.js';
-import { calculateCityOutput, creditCityInventory } from './m1Formulas.js';
-import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, settleFactions } from './factions.js';
+import { creditCityInventory } from './m1Formulas.js';
+import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollOverMonth, settleFactions } from './factions.js';
 import type { Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit } from './types.js';
 
 export function cloneState<T>(value: T): T { return JSON.parse(JSON.stringify(value)) as T; }
@@ -10,34 +10,16 @@ function applied(state: State, item: State, events: SimEvent[]): Transition { it
 function factionFor(state: State, factionId: string) { return state.factions.find((faction) => faction.id === factionId); }
 function cityFor(state: State, cityId: string) { return state.cities.find((city) => city.id === cityId); }
 function edgeFor(state: State, from: string, to: string) { return state.edges.find((edge) => (edge.from === from && edge.to === to) || (edge.from === to && edge.to === from)); }
-function commandGate(state: State, factionId: string) {
+function commandGate(state: State, factionId: string, requiresQuota = true) {
   const faction = factionFor(state, factionId);
   if (state.phase !== 'strategic') return 'not strategic phase';
   if (!faction || faction.id !== state.activeFactionId) return 'out-of-turn faction';
-  if (faction.commandsRemaining <= 0) return 'no commands remaining';
+  if (requiresQuota && faction.commandsRemaining <= 0) return 'no commands remaining';
   if (faction.ended || faction.endedTurn) return 'faction turn ended';
   return null;
 }
 function saveUndo(before: State, next: State) {
   if (next.ruleMode === 'modernized') next.undoState = cloneState({ ...before, undoState: null });
-}
-
-function monthlySettlement(next: State) {
-  for (const city of next.cities) {
-    const stationed = next.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id);
-    const consumption = city.garrison + stationed.reduce((sum, officer) => sum + Math.max(1, Math.floor(officer.troops / 50)), 0);
-    const shortFood = city.food < consumption;
-    city.food -= Math.min(city.food, consumption);
-    if (shortFood) city.garrison = Math.max(0, city.garrison - 20);
-    city.food = calculateCityOutput(city.population, city.farm, city.commerce, city.food, 'food', 0, next.ruleMode);
-    city.gold = calculateCityOutput(city.population, city.commerce, city.farm, city.gold, 'gold', 0, next.ruleMode);
-  }
-  next.month += 1;
-  if (next.month >= 12) { next.month = 0; next.year += 1; }
-  for (const faction of next.factions) { if (!faction.ended) { faction.endedTurn = false; faction.commandsRemaining = 4; } }
-  next.activeFactionId = factionTurnOrder(next)[0]?.id ?? next.activeFactionId;
-  next.lastRestorePoint = { kind: 'month-start', month: next.month, step: next.step + 1 };
-  next.undoState = null;
 }
 
 function endTurn(state: State, command: Extract<Command, { type: 'endFactionTurn' }>): Transition {
@@ -49,14 +31,7 @@ function endTurn(state: State, command: Extract<Command, { type: 'endFactionTurn
   const nextFaction = factionTurnOrder(next).find((item) => !item.endedTurn);
   events.push(event(state, 'event-turn-handoff', { factionId: command.factionId }));
   if (nextFaction) next.activeFactionId = nextFaction.id;
-  else {
-    monthlySettlement(next);
-    for (const relation of next.diplomacy) if (relation.status === 'truce' && --relation.truceRemainingMonths === 0) {
-      relation.status = 'war';
-      events.push(event(state, 'event-truce-expired', { factionIds: [...relation.factionIds] }));
-    }
-    events.push(event(state, 'event-month-open', { month: next.month }));
-  }
+  else events.push(...rollOverMonth(next));
   next.undoState = null;
   return applied(state, next, events);
 }
@@ -119,7 +94,7 @@ function performDomestic(draft: State, command: DomesticCommand) {
 
 const policies: readonly DelegationPolicy[] = ['balanced', 'farm', 'commerce', 'defense'];
 function setDelegation(state: State, command: Extract<Command, { type: 'setDelegation' | 'clearDelegation' }>): Transition {
-  const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate);
+  const gate = commandGate(state, command.factionId, false); if (gate) return illegal(state, gate);
   const city = cityFor(state, command.cityId);
   if (!city || city.factionId !== command.factionId) return illegal(state, 'city not owned');
   if (command.type === 'setDelegation' && !policies.includes(command.policy)) return illegal(state, 'invalid delegation policy');
@@ -168,6 +143,8 @@ function recruit(state: State, command: Extract<Command, { type: 'recruitOfficer
 function transferEquipment(state: State, command: Extract<Command, { type: 'transferEquipment' }>): Transition {
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate); const equipment = state.equipment.find((item) => item.id === command.equipmentId); const officer = state.officers.find((item) => item.id === command.officerId);
   if (!equipment || !officer || officer.factionId !== command.factionId || officer.status !== 'stationed') return illegal(state, 'invalid equipment transfer');
+  const holder = equipment.holderOfficerId ? state.officers.find((item) => item.id === equipment.holderOfficerId) : undefined;
+  if (holder && (holder.factionId !== command.factionId || holder.status !== 'stationed' || holder.id === officer.id)) return illegal(state, 'invalid equipment transfer');
   if (officer.equipmentIds.some((id) => id !== equipment.id && state.equipment.find((item) => item.id === id)?.category === equipment.category)) return illegal(state, 'equipment slot occupied');
   const next = cloneState(state); saveUndo(state, next); const item = next.equipment.find((value) => value.id === equipment.id)!; if (item.holderOfficerId) { const old = next.officers.find((value) => value.id === item.holderOfficerId); if (old) old.equipmentIds = old.equipmentIds.filter((id) => id !== item.id); } item.holderOfficerId = officer.id; const recipient = next.officers.find((value) => value.id === officer.id)!; if (!recipient.equipmentIds.includes(item.id)) recipient.equipmentIds.push(item.id); factionFor(next, command.factionId)!.commandsRemaining -= 1;
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type })]);

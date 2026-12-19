@@ -246,7 +246,7 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
   next.officers.find(({ id }) => id === actor.officerId)!.stamina = actor.stamina;
   const damage = success ? plan.damage(draw.value % 6) : 0;
   if (success) {
-    target.troops -= damage;
+    target.troops = Math.max(0, target.troops - damage);
     const kind = plan.data.effect ?? (plan.data.category === 'control' ? 'disrupted' : 'rallied');
     const effect = { kind, remainingRounds: plan.duration };
     if (next.scenarioId === 'five-city') target.statusEffects = [effect];

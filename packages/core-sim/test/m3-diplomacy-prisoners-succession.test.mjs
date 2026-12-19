@@ -231,3 +231,59 @@ test('last city plus ruler capture eliminates only once and never promotes a suc
   assert.equal(won.ended, false);
   valid(won);
 });
+
+test('elimination on the last turn rolls the month, resets quota and ticks surviving truces', () => {
+  const initial = createNationalGame('modernized', 8);
+  initial.month = 11;
+  const sourceId = 'city-021';
+  const source = city(initial, sourceId);
+  const rulerId = faction(initial, weak).rulerOfficerId;
+  for (const owned of initial.cities.filter(({ factionId }) => factionId === weak)) {
+    for (const id of owned.stationedOfficers.filter((id) => id !== rulerId)) {
+      Object.assign(officer(initial, id), { status: 'inactive', cityId: null, factionId: null });
+    }
+    owned.stationedOfficers = owned.stationedOfficers.filter((id) => id === rulerId);
+    if (owned.id !== sourceId) owned.factionId = null;
+  }
+  faction(initial, weak).successorOfficerId = null;
+  const rival = 'faction-002';
+  const third = 'faction-003';
+  for (const [partner, duration] of [[rival, 1], [third, 2]]) {
+    const relation = initial.diplomacy.find(({ factionIds }) => factionIds[0] === player && factionIds[1] === partner);
+    Object.assign(relation, { status: 'truce', truceRemainingMonths: duration });
+  }
+  const hungry = city(initial, 'city-001');
+  hungry.food = 0;
+  let state = initial;
+  for (const factionId of state.factions.slice(0, -1).map(({ id }) => id)) {
+    state = apply(state, { type: 'endFactionTurn', factionId }).state;
+  }
+  assert.equal(state.activeFactionId, weak);
+  assert.ok(state.factions.filter(({ id }) => id !== weak).every(({ endedTurn }) => endedTurn));
+  const battle = apply(state, expedition(state, source.id, 'city-023')).state;
+  // Model loss of the now-empty base before the expedition returns.
+  city(battle, sourceId).factionId = player;
+  const result = apply(battle, { type: 'battleRetreat' });
+  const next = result.state;
+  assert.ok(has(result, 'event-faction-eliminated'));
+  assert.equal(officer(next, rulerId).status, 'captured');
+  assert.equal(faction(next, weak).ended, true);
+  assert.equal(next.ended, false);
+  assert.equal(next.activeFactionId, player);
+  assert.equal(next.year, 2);
+  assert.equal(next.month, 0);
+  assert.equal(next.undoState, null);
+  assert.deepEqual(next.lastRestorePoint, { kind: 'month-start', month: 0, step: next.step });
+  assert.equal(city(next, hungry.id).garrison, hungry.garrison - 20);
+  assert.ok(city(next, hungry.id).food > 0 && city(next, hungry.id).gold > hungry.gold);
+  assert.ok(next.factions.filter(({ ended }) => !ended).every(({ endedTurn, commandsRemaining }) => !endedTurn && commandsRemaining === 4));
+  assert.deepEqual(next.diplomacy.filter(({ factionIds }) => factionIds[0] === player).slice(0, 2), [
+    { factionIds: [player, rival], status: 'war', truceRemainingMonths: 0 },
+    { factionIds: [player, third], status: 'truce', truceRemainingMonths: 1 },
+  ]);
+  assert.deepEqual(result.eventLog.slice(-2), [
+    { type: 'event-truce-expired', step: next.step, factionIds: [player, rival] },
+    { type: 'event-month-open', step: next.step, month: 0 },
+  ]);
+  assert.equal(validateStateInvariants({ ...next, activeFactionId: weak }).valid, false);
+});

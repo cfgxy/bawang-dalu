@@ -1,3 +1,4 @@
+import { calculateCityOutput } from './m1Formulas.js';
 import type { DiplomaticRelation, Officer, SimEvent, State } from './types.js';
 
 export function activeOfficer(officer: Officer) {
@@ -7,6 +8,33 @@ export function activeOfficer(officer: Officer) {
 export function factionTurnOrder(state: State) {
   const first = Math.max(0, state.factions.findIndex((faction) => faction.player));
   return [...state.factions.slice(first), ...state.factions.slice(0, first)].filter((faction) => !faction.ended);
+}
+
+export function rollOverMonth(state: State): SimEvent[] {
+  for (const city of state.cities) {
+    const stationed = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id);
+    const consumption = city.garrison + stationed.reduce((sum, officer) => sum + Math.max(1, Math.floor(officer.troops / 50)), 0);
+    const shortFood = city.food < consumption;
+    city.food -= Math.min(city.food, consumption);
+    if (shortFood) city.garrison = Math.max(0, city.garrison - 20);
+    city.food = calculateCityOutput(city.population, city.farm, city.commerce, city.food, 'food', 0, state.ruleMode);
+    city.gold = calculateCityOutput(city.population, city.commerce, city.farm, city.gold, 'gold', 0, state.ruleMode);
+  }
+  state.month += 1;
+  if (state.month >= 12) { state.month = 0; state.year += 1; }
+  const living = factionTurnOrder(state);
+  for (const faction of living) { faction.endedTurn = false; faction.commandsRemaining = 4; }
+  state.activeFactionId = living[0]?.id ?? state.activeFactionId;
+  const step = state.step + 1;
+  state.lastRestorePoint = { kind: 'month-start', month: state.month, step };
+  state.undoState = null;
+  const events: SimEvent[] = [];
+  for (const relation of state.diplomacy) if (relation.status === 'truce' && --relation.truceRemainingMonths === 0) {
+    relation.status = 'war';
+    events.push({ type: 'event-truce-expired', step, factionIds: [...relation.factionIds] });
+  }
+  events.push({ type: 'event-month-open', step, month: state.month });
+  return events;
 }
 
 export function relationBetween(state: State, a: string, b: string): DiplomaticRelation | undefined {
@@ -72,7 +100,9 @@ export function settleFactions(state: State): SimEvent[] {
     state.ended = true; state.phase = 'ended';
     record(defeated ? 'event-defeat-ending' : 'event-unification-ending', { factionId: player.id });
   } else if (eliminated.has(state.activeFactionId)) {
-    state.activeFactionId = factionTurnOrder(state).find((faction) => !faction.endedTurn)?.id ?? state.activeFactionId;
+    const nextFaction = factionTurnOrder(state).find((faction) => !faction.endedTurn);
+    if (nextFaction) state.activeFactionId = nextFaction.id;
+    else events.push(...rollOverMonth(state));
   }
   return events;
 }

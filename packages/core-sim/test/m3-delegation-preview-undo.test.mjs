@@ -75,6 +75,14 @@ test('delegation only spends remaining domestic quota and stops after clearing',
   assert.deepEqual(cleared.state.cities, state.cities);
   assert.equal(cleared.state.factions[0].commandsRemaining, 4);
   assert.equal(validateStateInvariants(cleared.state).valid, true);
+
+  let spent = state;
+  for (let index = 0; index < 4; index += 1) spent = apply(spent, farm);
+  assert.equal(spent.factions[0].commandsRemaining, 0);
+  const set = apply(spent, { type: 'setDelegation', factionId, cityId, policy: 'defense' });
+  const unset = apply(set, { type: 'clearDelegation', factionId, cityId });
+  assert.equal(getCity(unset, cityId).delegation, null);
+  assert.equal(unset.factions[0].commandsRemaining, 0);
 });
 
 function battleFixture() {
