@@ -76,3 +76,5 @@ M2 仅使用程序绘制的几何形状、地形纹样和文字占位；不加�
 | 终局 | `modal-ending`, `ending-new-game` | `data-ending=unification` 或 `defeat`；单局只触发一次，锁定其他命令 |
 
 本地安装并构建：直接运行 `pnpm install --frozen-lockfile && pnpm build`；工作区已批准 pnpm 12 执行 esbuild 构建脚本，无需额外环境变量。开发用 `pnpm --filter @bawang-dalu/web dev`，生产构建后预览用 `pnpm --filter @bawang-dalu/web preview`。
+
+生产产物验收：`pnpm build && pnpm audit:dist`。真实浏览器验收：`pnpm test:e2e` 会重新构建产物并通过临时本地端口运行 Chromium；若尚未缓存匹配的浏览器，先运行 `pnpm --filter @bawang-dalu/web exec playwright-core install chromium`，也可以用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定已有的 Chromium。

@@ -7,7 +7,9 @@
     "check:clean-room": "python3 tools/clean-room-check/check_clean_room.py",
     "typecheck": "pnpm -r typecheck",
     "build": "pnpm -r build",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @bawang-dalu/web test:e2e",
+    "audit:dist": "python3 tools/clean-room-check/audit_dist.py"
   },
   "devDependencies": {
     "typescript": "5.9.3"
