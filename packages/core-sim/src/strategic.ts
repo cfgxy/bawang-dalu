@@ -1,5 +1,5 @@
 import { drawUint32 } from './prng.js';
-import { calculateCityOutput } from './m1Formulas.js';
+import { calculateCityOutput, creditCityInventory } from './m1Formulas.js';
 import type { Command, City, Faction, Officer, State, SimEvent, Transition, CommandPreview, BattleUnit } from './types.js';
 
 export function cloneState<T>(value: T): T { return JSON.parse(JSON.stringify(value)) as T; }
@@ -97,7 +97,7 @@ function transport(state: State, command: Extract<Command, { type: 'transportSup
   const edge = from && to ? edgeFor(state, from.id, to.id) : undefined;
   if (!from || !to || !edge || from.factionId !== command.factionId || to.factionId !== command.factionId || !Number.isInteger(command.amount) || command.amount < 1 || from.food < command.amount) return illegal(state, 'invalid transport');
   const next = cloneState(state); saveUndo(state, next); const source = cityFor(next, from.id)!; const target = cityFor(next, to.id)!; const faction = factionFor(next, command.factionId)!;
-  source.food -= command.amount; target.food = Math.min(9999, target.food + Math.max(0, command.amount - edge.transitLoss)); faction.commandsRemaining -= 1;
+  source.food -= command.amount; target.food = creditCityInventory(target.food, Math.max(0, command.amount - edge.transitLoss)); faction.commandsRemaining -= 1;
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type })]);
 }
 function recruit(state: State, command: Extract<Command, { type: 'recruitOfficer' }>): Transition {
@@ -122,8 +122,8 @@ function changeTroopType(state: State, command: Extract<Command, { type: 'change
 
 export function previewStrategicCommand(state: State, command: Command): CommandPreview {
   if (command.type === 'sample' || command.type === 'cancel') return { valid: true };
-  const simulated = cloneState(state);
-  const result = dispatchStrategicCommand(simulated, command);
+  // Dispatch already clones before every write; the dry run discards its transition.
+  const result = dispatchStrategicCommand(state, command);
   return result.outcome === 'invalid' ? { valid: false, reason: result.reason ?? 'illegal command' } : { valid: true };
 }
 

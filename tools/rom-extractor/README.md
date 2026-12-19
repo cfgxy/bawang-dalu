@@ -42,6 +42,21 @@ Supply the locally locked fingerprint. Every production case runs the supplied P
 
 Output must be a file below the ignored Batch-2b proof directory in this worktree. Symlinks in any part of the path are rejected; a same-directory atomic replacement avoids writing through existing hard links. `--allow-external-out-for-test` is disabled in production. Missing or mismatched SHA-256, unsafe paths and execution errors exit 1 with empty stdout. A comparison mismatch also exits 1 with empty stdout, but leaves the redacted summary at the safe output path. On success stdout matches the written file. Keep baseline-derived outputs and logs in the local ignored proof directory; unit tests use only handmade fixtures.
 
+## M2-01 frozen formula cross-check
+
+Build the TypeScript simulator first. The verifier runs both locked M1 oracles and compares 14 applicable formula projections with `core-sim` in both modes:
+
+```sh
+pnpm build
+python3 tools/rom-extractor/m2_formula_crosscheck.py verify-m2-01 "$ROM_IMAGE" \
+  --expected-sha256 "$BASELINE_SHA256" \
+  --out research/rom-analysis/m2-proof/m2-01.json
+```
+
+The Node subprocess receives only numeric test vectors: ordinary inputs, threshold neighbors, and fixed accepted draws. Runtime coefficients stay local and do not replace M2 gameplay defaults. The report separates formula parity from R08 safety regressions and the 43 original M2 decisions; it does not claim end-to-end command parity or matching PRNG streams.
+
+Success prints the same sorted ASCII JSON written to disk. A comparison mismatch writes only the redacted report and exits 1 with empty stdout; image, path, or execution errors do not write a report. The verifier rejects symlinks, parent traversal, and input replacement, and writes atomically below the ignored M2 proof directory. Do not commit images, proof files, fingerprints, or raw traces. The offline Python tests use synthetic images and require the built simulator, not the locked image.
+
 ## Redacted manifest (`m1-redacted-v1`)
 
 This is a wire representation of [section 3 of the M0/M1 scope](../../docs/product/M0-M1-scope-and-acceptance.md), not a gameplay or distribution schema. [`SCHEMA` and `BATCH_FIELDS`](redacted_contract.py) define the collection and field names. Earlier v1 manifests remain readable without the Batch-1b fields. The top-level object has `contract_version` and every named collection. Records must have `id` and every field required for their profile. IDs and symbolic values are lowercase ASCII keys (not prose, source paths, original names, or asset bytes); `field_specs.id` is a qualified `collection.field` key. References are typed to the destination collection and must resolve there. Narrative and formulas are represented by symbolic keys only; definitions and approved abstract evidence can be maintained separately.
