@@ -103,9 +103,17 @@ class Game {
     this.mode = mode;
     this.seed = seed;
     this.state = createGame(mode, seed, this.options);
+    this.playerFactionId = this.state.factions.find((faction) => faction.player)?.id ?? HUMAN;
     this.eventLog = [...this.state.events];
     assert.equal(await this.attr('hud-mode', 'data-mode'), mode);
     await this.checkpoint();
+  }
+
+  syncState(state) {
+    this.state = state;
+    this.playerFactionId = state.factions.find((faction) => faction.player)?.id ?? HUMAN;
+    this.eventLog = [...state.events];
+    this.commands = [];
   }
 
   record(command, result, outcome = 'applied') {
@@ -125,14 +133,14 @@ class Game {
   }
 
   async ai(scope = 'turn') {
-    assert.notEqual(this.activeFaction, HUMAN);
+    assert.notEqual(this.activeFaction, this.playerFactionId);
     await this.click(`action-ai-${scope}`);
     this.commandClicks++;
     const phase = this.state.phase;
     for (let limit = 0; limit < 20; limit++) {
       const result = stepAiOnce(this.state);
       this.record(result.command, result);
-      if (scope === 'step' || this.state.phase !== phase || this.activeFaction === HUMAN ||
+      if (scope === 'step' || this.state.phase !== phase || this.activeFaction === this.playerFactionId ||
           this.state.battle?.pendingDuel || ['endFactionTurn', 'battleEndTurn'].includes(result.command.type)) {
         await this.checkpoint();
         return;
@@ -141,9 +149,22 @@ class Game {
     assert.fail('AI click exceeded its command budget');
   }
 
+  async aiSkipAll() {
+    assert.notEqual(this.activeFaction, this.playerFactionId);
+    await this.click('action-ai-skip-all');
+    this.commandClicks++;
+    for (let limit = 0; limit < 200 && this.activeFaction !== this.playerFactionId && !this.state.ended && !this.state.battle?.pendingDuel; limit++) {
+      const result = stepAiOnce(this.state);
+      this.commands.push(result.command);
+      this.eventLog.push(...result.eventLog);
+      this.state = result.state;
+    }
+    await this.checkpoint();
+  }
+
   async aiUntilHuman(scope = 'turn') {
-    for (let i = 0; i < 10 && this.activeFaction !== HUMAN && !this.state.ended; i++) await this.ai(scope);
-    assert.ok(this.activeFaction === HUMAN || this.state.ended, 'AI did not hand back control');
+    for (let i = 0; i < 100 && this.activeFaction !== this.playerFactionId && !this.state.ended; i++) await this.ai(scope);
+    assert.ok(this.activeFaction === this.playerFactionId || this.state.ended, 'AI did not hand back control');
   }
 
   async checkpoint() {
@@ -167,7 +188,7 @@ class Game {
 
   async domestic(type, id, extra = {}, cityId = 'city-001') {
     await this.city(cityId);
-    await this.command(`action-${id}`, { type, factionId: HUMAN, cityId, ...extra });
+    await this.command(`action-${id}`, { type, factionId: this.playerFactionId, cityId, ...extra });
   }
 
   async expeditionForm(sourceCityId, targetCityId, commanderId, troops) {
@@ -175,11 +196,11 @@ class Game {
     await this.select('input-target-city', targetCityId);
     await this.select('input-officer', commanderId);
     await this.fill('input-amount', troops ?? '');
-    return { type: 'dispatchExpedition', factionId: HUMAN, sourceCityId, targetCityId, commanderId, ...(troops === undefined ? {} : { troops }) };
+    return { type: 'dispatchExpedition', factionId: this.playerFactionId, sourceCityId, targetCityId, commanderId, ...(troops === undefined ? {} : { troops }) };
   }
 
   async expedition(...args) { await this.command('action-dispatch-expedition', await this.expeditionForm(...args)); }
-  end() { return this.command('action-end-turn', { type: 'endFactionTurn', factionId: HUMAN }); }
+  end() { return this.command('action-end-turn', { type: 'endFactionTurn', factionId: this.playerFactionId }); }
   battleEnd() { return this.command('battle-action-end-turn', { type: 'battleEndTurn' }); }
   retreat() { return this.command('battle-action-retreat', { type: 'battleRetreat' }); }
 
