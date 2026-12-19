@@ -1,0 +1,100 @@
+import type { SimEvent, State } from '@bawang-dalu/core-sim';
+
+export const modeLabel = { classic: '经典节奏', modernized: '现代改良' } as const;
+export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
+export const troopLabel = { mobile: '机动', guard: '守备' } as const;
+export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地' } as const;
+export const statusLabel = { disrupted: '扰乱', rallied: '振奋' } as const;
+export const battleLabel = { field: '野战', siege: '攻城' } as const;
+export const restoreLabel = { 'month-start': '月初', 'pre-dispatch': '出征前', 'post-battle': '战后' } as const;
+export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', levyTroops: '征募守军' } as const;
+const commandLabels: Record<string, string> = {
+  ...domesticLabel, transportSupply: '运输粮草', recruitOfficer: '招募将领', transferEquipment: '调配装备',
+  changeTroopType: '更换兵种', batchDomestic: '批量内政',
+};
+export const saveIssueLabel = {
+  'not-started': '尚未开局。', locked: '当前操作已锁定。', 'restore-point': '战斗中不能存档。',
+  'storage-write': '无法写入浏览器存储，原存档未覆盖。',
+} as const;
+export const loadIssueLabel = {
+  locked: '当前操作已锁定。', empty: '没有可读取的存档内容。', 'storage-read': '无法读取浏览器存储。',
+  malformed: '不是有效的存档 JSON。', unsupported: '存档版本不受支持或格式不完整。',
+  prng: '存档的随机状态不一致。', digest: '存档摘要不一致。', invariant: '存档状态未通过规则校验。',
+} as const;
+
+const reasonLabels: Readonly<Record<string, string>> = {
+  'not strategic phase': '当前不是战略阶段。', 'out-of-turn faction': '未轮到该势力行动。',
+  'no commands remaining': '本月命令已用完，可结束回合。', 'faction turn ended': '本回合已结束。',
+  'invalid source': '请选择己方出发城市。', 'friendly target': '不能向己方城市出征。',
+  'unregistered route': '目标不在直接连通的路线。', 'invalid commander': '出征将领必须驻守在出发城市。',
+  'insufficient troops': '出征兵数必须为正整数，且不超过将领兵力及城市守军。',
+  'city not owned': '请选择己方城市。', 'invalid levy': '兵数须为正整数，且不能超过粮草或守军容量。',
+  'development unavailable': '金钱不足，无法发展。', 'invalid transport': '选择相邻己方城市，且运输量不能超过粮草。',
+  'invalid recruit': '需有空位的己方城市和在野将领。', 'invalid equipment transfer': '需选择装备和己方驻守将领。',
+  'invalid troop type change': '须选择己方驻守将领。', 'batch only modernized': '仅现代改良支持批量内政。',
+  'empty batch': '请先将命令加入队列。', 'unsupported batch command': '队列仅支持发展及征募。',
+  'batch precheck failed': '队列整体未通过预检；请检查城市归属、资源和剩余命令。',
+  'undo sealed': '撤销已封口：没有可撤销命令，或已交权、进入战斗、读取存档。',
+  'game ended': '战局已结束。', 'pending duel': '请先回应单挑。', 'no pending duel': '没有待回应的单挑。',
+  'no battle': '当前不在战斗中。', 'unit acted': '这支部队本轮已行动。', 'unreachable tile': '这个格子不可达。',
+  'invalid attack': '攻击需要尚未行动的本方部队和相邻敌方目标。',
+  'invalid tactic': '请检查计谋目标、距离、体力和行动资格。', 'invalid tactic target': '计谋与所选目标不匹配。',
+  'invalid duel': '单挑需要相邻的敌方将领，且发起方尚未行动。',
+  'no attacking unit': '没有可撤退的进攻部队。',
+  'ai turn': '玄岳军行动中，请使用电脑行动按钮。',
+  'choose unit': '请先选择一支当前回合的未行动部队。', 'defender cannot retreat': '只有出征方可以撤退。',
+};
+export function reasonLabel(reason?: string): string {
+  return reason ? (Object.hasOwn(reasonLabels, reason) ? reasonLabels[reason]! : '此命令不符合当前规则。') : '可执行。';
+}
+export function factionName(state: State, id: string | null) {
+  return state.factions.find((faction) => faction.id === id)?.name ?? '中立';
+}
+export function officerName(state: State, id: string | null) {
+  return state.officers.find((officer) => officer.id === id)?.name ?? '中立守军';
+}
+
+export function narrate(entry: SimEvent, state: State): string {
+  const text = (key: string) => typeof entry[key] === 'string' ? entry[key] : undefined;
+  const metric = (key: string) => typeof entry[key] === 'number' && Number.isFinite(entry[key]) ? entry[key] as number : undefined;
+  switch (entry.type) {
+    case 'event-command-commit': {
+      const command = text('command') ?? '';
+      return `已执行：${Object.hasOwn(commandLabels, command) ? commandLabels[command] : '战略命令'}。`;
+    }
+    case 'event-illegal-command': return `命令未执行：${reasonLabel(text('reason'))}`;
+    case 'event-command-cancelled': return '已取消选择。';
+    case 'event-undo-accepted': return '已撤销最近一次命令。';
+    case 'event-undo-sealed': return '无法撤销，记录已封口。';
+    case 'event-turn-handoff': return `${factionName(state, text('factionId') ?? null)}结束战略回合。`;
+    case 'event-month-open': return metric('month') === undefined ? '月度结算完成。' : `月度结算完成，${metric('month')! + 1}月开始。`;
+    case 'event-dispatch-departure': return '出征队伍已离城。';
+    case 'event-battle-encounter': return entry.battleType === 'siege' ? '抵达目标，攻城战开始。' : '抵达目标，野战开始。';
+    case 'event-move-commit': return '部队已移动。';
+    case 'event-attack-resolve': return metric('damage') === undefined ? '交锋已结束。' : `交锋结束，目标受到 ${metric('damage')} 点伤害。`;
+    case 'event-legal-attempt-failed': return '命令已提交并消耗行动，但未达成。';
+    case 'event-tactic-resolve': return entry.success ? '计谋成功，状态已更新。' : '计谋未能奏效。';
+    case 'event-duel-offer': return '将领发起单挑，等待回应。';
+    case 'event-duel-outcome': {
+      switch (entry.result) {
+        case 'declined': return '已拒绝单挑。';
+        case 'challenger-win': return '单挑结束，挑战方获胜。';
+        case 'challenged-win': return '单挑结束，应战方获胜。';
+        case 'tie': return '单挑以平局告终。';
+        case 'ongoing': return '单挑未分胜负，双方收兵。';
+        default: return '单挑已结算。';
+      }
+    }
+    case 'event-battle-end-turn': return '战术行动权已交接。';
+    case 'event-battle-withdrawal': return '进攻方已撤退。';
+    case 'event-battle-settlement': return entry.attackerWon ? '战斗结算：进攻方占领目标。' : '战斗结算：守方保住城市。';
+    case 'event-upgrade-unlock': return `${officerName(state, text('officerId') ?? null)}已升级，能力更新。`;
+    case 'event-faction-eliminated': return `${factionName(state, text('factionId') ?? null)}失去所有城市。`;
+    case 'event-unification-ending': return '苍岚军获胜，战局结束。';
+    case 'event-defeat-ending': return '苍岚军败亡，战局结束。';
+    case 'event-save-accepted': return entry.exported ? '已生成 JSON 存档。' : '存档已写入浏览器。';
+    case 'event-save-rejected': return `存档被拒：${typeof entry.issue === 'string' && Object.hasOwn(saveIssueLabel, entry.issue) ? saveIssueLabel[entry.issue as keyof typeof saveIssueLabel] : '无法保存。'}`;
+    case 'event-load-rejected': return `读档被拒：${typeof entry.issue === 'string' && Object.hasOwn(loadIssueLabel, entry.issue) ? loadIssueLabel[entry.issue as keyof typeof loadIssueLabel] : '无法读取。'}`;
+    default: return '战局记录已更新。';
+  }
+}
