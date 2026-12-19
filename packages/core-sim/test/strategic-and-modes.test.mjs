@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGame, dispatchCommand, previewCommand, stateDigest, validateStateInvariants, derivedOfficerAttributes } from '@bawang-dalu/core-sim';
+import { createGame, dispatchCommand, previewCommand, stateDigest, validateStateInvariants, derivedOfficerAttributes, calculateCityOutput } from '@bawang-dalu/core-sim';
 
 function apply(state, command) { const result = dispatchCommand(state, command); assert.equal(result.outcome, 'applied'); return result; }
 function captureNeutral(state) {
@@ -34,6 +34,15 @@ test('defeat ending is evaluated when the player loses the final city', () => {
   assert.ok(final.events.some((event) => event.type === 'event-defeat-ending'));
 });
 
+test('monthly settlement distinguishes exact food from starvation and uses realistic income', () => {
+  const state = createGame('classic', 17);
+  state.cities[0].food = 184; state.cities[1].food = 183;
+  const expectedIncome = calculateCityOutput(800, 50, 50, 0, 'food', 0, 'classic');
+  let next = apply(state, { type: 'endFactionTurn', factionId: 'faction-001' }).state;
+  next = apply(next, { type: 'endFactionTurn', factionId: 'faction-002' }).state;
+  assert.equal(next.cities[0].garrison, 180); assert.equal(next.cities[0].food, expectedIncome);
+  assert.equal(next.cities[1].garrison, 160); assert.equal(next.cities[1].food, expectedIncome); assert.ok(next.cities[1].food >= 0); assert.ok(expectedIncome < 100);
+});
 test('modernized undo stores the latest command and seals after handoff', () => {
   let state = createGame('modernized', 13); const first = apply(state, { type: 'developFarm', factionId: 'faction-001', cityId: 'city-001' }); state = first.state; const second = apply(state, { type: 'developCommerce', factionId: 'faction-001', cityId: 'city-001' }); state = second.state;
   const undone = dispatchCommand(state, { type: 'undoLastCommand' }); assert.equal(undone.outcome, 'applied'); assert.equal(undone.state.cities[0].commerce, 50); assert.equal(undone.state.cities[0].farm, 51);

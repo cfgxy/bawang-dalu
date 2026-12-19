@@ -20,9 +20,9 @@ export function calculateCityOutput(population: number, index: number, factor: n
   const rate = Math.max(0, 1 + Math.floor(Math.max(0, index) / 10));
   const scale = kind === 'gold' ? 80 : 60;
   const band = factor < 51 ? 0 : factor < 71 ? 1 : factor < 81 ? 2 : factor < 91 ? 3 : factor < 100 ? 4 : 5;
+  const v = Math.floor((safePopulation * rate) / scale);
   const bonusPercent = 50 + band * 10;
-  const bonus = bonusPercent + Math.max(0, selector) * 2;
-  const raw = Math.floor((safePopulation * rate * bonus) / scale);
+  const raw = Math.floor((v * (bonusPercent + Math.max(0, selector) * 2)) / 100);
   const increment = mode === 'classic' ? Math.floor(raw) : Math.max(0, Math.min(9999, raw));
   return Math.max(0, Math.min(9999, current + increment));
 }

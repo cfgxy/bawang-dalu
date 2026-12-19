@@ -98,7 +98,8 @@ function settle(state: State, attackerWon: boolean): { state: State; events: Sim
       source.garrison += Math.max(0, unit.troops);
     }
     for (const unit of defenders) if (unit.officerId) moveOfficer(unit, target.id, 'stationed');
-    const neutral = defenders.find((item) => item.officerId === null); if (neutral) target.garrison = Math.max(target.garrison, neutral.troops);
+    const neutral = defenders.find((item) => item.officerId === null);
+    if (neutral) target.garrison = Math.max(0, neutral.troops);
   }
   if (!attackerWon) source.garrison = Math.max(0, source.garrison);
   const thresholds = [100, 200, 350, 500];
@@ -182,7 +183,7 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
 
 function duelOffer(state: State, command: Extract<Command, { type: 'battleChallengeDuel' }>): Transition {
   const battle = getBattle(state); const challenger = getUnit(state, command.challengerUnitId); const challenged = getUnit(state, command.challengedUnitId);
-  if (!battle || battle.pendingDuel || !challenger || !challenged || challenger.factionId !== battle.activeFactionId || challenged.factionId === challenger.factionId || !challenger.officerId || !challenged.officerId || !isFourWayAdjacent(challenger, challenged)) return illegal(state, 'invalid duel');
+  if (!battle || battle.pendingDuel || !challenger || !challenged || challenger.factionId !== battle.activeFactionId || challenger.acted || challenged.factionId === challenger.factionId || !challenger.officerId || !challenged.officerId || !isFourWayAdjacent(challenger, challenged)) return illegal(state, 'invalid duel');
   const next = cloneState(state); if (!next.battle) return illegal(state, 'no battle'); next.battle.pendingDuel = { challengerUnitId: challenger.id, challengedUnitId: challenged.id }; return transitionApplied(state, next, [event(state, 'event-duel-offer')]);
 }
 function duelResponse(state: State, command: Extract<Command, { type: 'battleRespondDuel' }>): Transition {
@@ -194,14 +195,14 @@ function duelResponse(state: State, command: Extract<Command, { type: 'battleRes
   const challengedOfficer = challenged.officerId ? next.officers.find((item) => item.id === challenged.officerId) : undefined;
   const challengerAttrs = challengerOfficer ? derivedOfficerAttributes(next, challengerOfficer.id) : { martial: 0, defense: 0 };
   const challengedAttrs = challengedOfficer ? derivedOfficerAttributes(next, challengedOfficer.id) : { martial: 0, defense: 0 };
-  let challengerHp = challenger.stamina + challengerAttrs.martial - challengedAttrs.defense;
-  let challengedHp = challenged.stamina + challengedAttrs.martial - challengerAttrs.defense;
+  let challengerHp = Math.max(1, challenger.stamina + challengerAttrs.martial - challengedAttrs.defense);
+  let challengedHp = Math.max(1, challenged.stamina + challengedAttrs.martial - challengerAttrs.defense);
   let rounds = 0;
   while (duelRoundResolution(challengerHp, challengedHp) === 'ongoing' && rounds < 20) {
     const challengerRoll = drawUint32(next.prng); next.prng = challengerRoll.next; const challengedRoll = drawUint32(next.prng); next.prng = challengedRoll.next;
     challengerHp = duelStrikeDamage(challengerHp, challengedRoll.value % 10); challengedHp = duelStrikeDamage(challengedHp, challengerRoll.value % 10); rounds += 1;
   }
-  const result = duelRoundResolution(challengerHp, challengedHp); challenger.stamina = challengerHp; challenged.stamina = challengedHp;
+  const result = duelRoundResolution(challengerHp, challengedHp); challenger.stamina = Math.max(0, Math.min(100, challengerHp)); challenged.stamina = Math.max(0, Math.min(100, challengedHp));
   if (challengerHp <= 0) challenger.troops = 0; if (challengedHp <= 0) challenged.troops = 0; next.battle.pendingDuel = null;
   const events: SimEvent[] = [event(state, 'event-duel-outcome', { result })]; const settled = maybeSettle(next); events.push(...settled.events); return transitionApplied(state, next, events);
 }
