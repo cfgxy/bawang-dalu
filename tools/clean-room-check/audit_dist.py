@@ -16,9 +16,8 @@ MEDIA_EXTENSIONS = set('''
 TEXT_RULES = {
     'research path reference': re.compile(r'(?<![\w.-])research[/\\]', re.I),
     'external URL': re.compile(r'https?://', re.I),
-    'prohibited title': re.compile('霸王'),
+    'prohibited title': re.compile(r'霸王|namco', re.I),
     'placeholder residue': re.compile('占位'),
-    'historical name': re.compile('曹操|刘备|孙权|诸葛亮|关羽|张飞|赵云|吕布|董卓|袁绍|司马懿|许昌|洛阳|长安|建业|成都|荆州'),
     'Japanese kana': re.compile(r'[\u3040-\u30ff]'),
     'ROM SHA reference': re.compile('8e7b722e', re.I),
     'host path': re.compile(r'/home/|/Users/|C:\\+Users\\+', re.I),

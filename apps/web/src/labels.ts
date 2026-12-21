@@ -2,13 +2,13 @@ import type { Command, SimEvent, State } from '@bawang-dalu/core-sim';
 
 export const modeLabel = { classic: '经典节奏', modernized: '现代改良' } as const;
 export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
-export const troopLabel = { mobile: '机动', guard: '守备', naval: '水师' } as const;
+export const troopLabel = { mobile: '骑兵', guard: '步兵', naval: '水师' } as const;
 export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地' } as const;
 export const statusLabel = { disrupted: '扰乱', rallied: '振奋', burning: '灼烧', slowed: '迟缓', fortified: '固守' } as const;
 export const battleLabel = { field: '野战', siege: '攻城' } as const;
 export const restoreLabel = { 'month-start': '月初', 'pre-dispatch': '出征前', 'post-battle': '战后' } as const;
-export const scenarioTitle = { 'five-city': '五城战记', 'national-campaign': '九州风云' } as const;
-export const scenarioLabel = { 'five-city': '五城战记 · 教学切片', 'national-campaign': '九州风云 · 24城全国剧本' } as const;
+export const scenarioTitle = { 'five-city': '中原初战', 'national-campaign': '汉末群雄' } as const;
+export const scenarioLabel = { 'five-city': '中原初战 · 五城教学剧本', 'national-campaign': '汉末群雄 · 189年24城全国剧本' } as const;
 export const aiDifficultyLabel = { classic: '经典 AI', standard: '标准 AI', advanced: '进阶 AI' } as const;
 export const delegationLabel = { balanced: '均衡发展', farm: '优先农田', commerce: '优先商贸', defense: '优先城防' } as const;
 export const delegationDisclaimer = '委任仅限内政与城防，不自动出征、卖装备或处置俘虏。';
@@ -34,7 +34,7 @@ export function commandLabel(type: string) {
 export function percentage(value: number) {
   return new Intl.NumberFormat('zh-CN', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
-export function regionName(region?: string) { return region ?? '五城环线'; }
+export function regionName(region?: string) { return region ?? '中原五城'; }
 export function equipmentSummary(state: State, ids: readonly string[]) {
   return state.equipment.filter(({ id }) => ids.includes(id)).map((item) => `${equipmentLabel[item.category]}·${item.name}`).join('、') || '无装备';
 }

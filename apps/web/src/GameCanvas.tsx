@@ -1,15 +1,13 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { BattleUnit, City, State } from '@bawang-dalu/core-sim';
-import { factionName, officerName, scenarioTitle } from './labels.js';
+import { factionName, officerName, regionName, scenarioTitle } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { paintStatus, paintTerrain, paintTroop } from './assets/BattleSprites.js';
 
 const ring = [[0.50, 0.14], [0.82, 0.40], [0.70, 0.78], [0.30, 0.78], [0.18, 0.40]] as const;
 export function cityPosition(state: State, city: City, index: number): readonly [number, number] {
   if (state.scenarioId === 'five-city') return ring[index] ?? ring[0];
-  const slot = index % 4;
-  return [Math.max(.06, Math.min(.94, (city.x ?? .5) + (slot === 2 ? -.015 : slot === 3 ? .01 : 0))),
-    Math.max(.09, Math.min(.91, (city.y ?? .5) + (slot === 2 ? .025 : slot === 3 ? -.03 : 0)))];
+  return [Math.max(.07, Math.min(.93, city.x ?? .5)), Math.max(.10, Math.min(.90, city.y ?? .5))];
 }
 export type Point = { x: number; y: number };
 export const pointKey = ({ x, y }: Point) => `${x}-${y}`;
@@ -22,14 +20,20 @@ const wash = ['#5b563d','#315455','#405749','#694d42','#3b505c','#555164'];
 const factionInk = (state: State, id: string | null) => factionColors[factionName(state, id)] ?? '#ddd7ce';
 
 function drawBackdrop(ctx: Ctx, state: State, w: number, h: number) {
-  const regions = [...new Set(state.cities.flatMap((city) => city.region ? [city.region] : []))];
-  const names = regions.length ? regions : ['五城环线'];
-  const centers = names.length > 1 ? names.map((_, i) => [(.17 + .31 * (i % 3)) * w, (.26 + .49 * Math.floor(i / 3)) * h] as const) : [[w / 2, h / 2] as const];
-  for (const [i, name] of names.entries()) {
-    const [x, y] = centers[i]!;
-    const radius = names.length > 1 ? Math.min(w * .215, h * .38) : h * .59;
+  const regions = new Map<string, { x: number; y: number; count: number }>();
+  for (const [index, city] of state.cities.entries()) {
+    const name = regionName(city.region);
+    const [x, y] = cityPosition(state, city, index);
+    const center = regions.get(name) ?? { x: 0, y: 0, count: 0 };
+    center.x += x; center.y += y; center.count++;
+    regions.set(name, center);
+  }
+  const national = state.scenarioId === 'national-campaign';
+  for (const [i, [name, center]] of [...regions].entries()) {
+    const x = center.x * w / center.count; const y = center.y * h / center.count;
+    const radius = national ? Math.min(w * .18, h * .34) : h * .59;
     const shade = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    shade.addColorStop(0, wash[i]!); shade.addColorStop(1, '#10213400');
+    shade.addColorStop(0, wash[i % wash.length]!); shade.addColorStop(1, '#10213400');
     ctx.fillStyle = shade; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     ctx.strokeStyle = '#e3cc9628'; ctx.lineWidth = 1;
     for (let contour = 1; contour <= 6; contour++) {
@@ -43,7 +47,7 @@ function drawBackdrop(ctx: Ctx, state: State, w: number, h: number) {
       ctx.closePath(); ctx.stroke();
     }
     ctx.textAlign = 'center'; ctx.font = '600 16px system-ui, sans-serif'; ctx.fillStyle = '#e3d4ad';
-    ctx.fillText(name, x, y + (names.length > 1 ? h * .044 : 0));
+    ctx.fillText(name, x, y + (national ? h * .044 : 0));
   }
 }
 

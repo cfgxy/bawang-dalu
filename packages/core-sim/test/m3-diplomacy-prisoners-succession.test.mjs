@@ -270,7 +270,7 @@ test('elimination on the last turn rolls the month, resets quota and ticks survi
   assert.equal(faction(next, weak).ended, true);
   assert.equal(next.ended, false);
   assert.equal(next.activeFactionId, player);
-  assert.equal(next.year, 2);
+  assert.equal(next.year, 190);
   assert.equal(next.month, 0);
   assert.equal(next.undoState, null);
   assert.deepEqual(next.lastRestorePoint, { kind: 'month-start', month: 0, step: next.step });

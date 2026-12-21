@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   createGame, createNationalGame, createSliceScenario, listScenarios, dispatchCommand, previewCommand,
   validateStateInvariants, derivedOfficerAttributes, computeReachableTiles, troopProfiles,
-  stateDigest, saveGame, loadGame, seedPrng, SaveRejectedError,
+  stateDigest, saveGame, loadGame, seedPrng, SaveRejectedError, SCENARIO_START_YEAR,
 } from '@bawang-dalu/core-sim';
 
 const playerIds = Array.from({ length: 6 }, (_, index) => `faction-00${index + 1}`);
@@ -26,6 +26,8 @@ function reachableCities(state, skipEdge) {
 
 test('five-city default and discoverable national campaign', () => {
   assert.deepEqual(createGame('classic', 1), createSliceScenario('classic', 1));
+  assert.equal(createSliceScenario().year, SCENARIO_START_YEAR);
+  assert.equal(createSliceScenario().month, 0);
   assert.deepEqual(createGame('modernized', 2), createGame('modernized', 2, { scenarioId: 'five-city' }));
   assert.deepEqual(listScenarios().map(({ id }) => id), ['five-city', 'national-campaign']);
   assert.throws(() => createNationalGame('classic', 1, { playerFactionId: 'absent' }), RangeError);
@@ -40,8 +42,11 @@ test('national graph has 24 reciprocal cities, distinct regions, and inter-regio
   assert.equal(reachableCities(state), 24);
   assert.ok(state.edges.filter(({ id }) => reachableCities(state, id) < 24).length >= 2);
   assert.deepEqual(playerIds.map((id) => state.cities.filter(({ factionId }) => factionId === id).length), [4, 3, 3, 3, 3, 2]);
-  assert.equal(state.cities.filter(({ factionId }) => factionId === null).length, 6);
-  assert.equal(new Set(state.cities.map(({ region }) => region)).size, 6);
+  assert.deepEqual(state.cities.filter(({ factionId }) => factionId === null).map(({ id }) => id),
+    ['city-004', 'city-008', 'city-012', 'city-016', 'city-020', 'city-024']);
+  assert.equal(state.cities[22].factionId, 'faction-001');
+  assert.deepEqual([...new Set(state.cities.map(({ region }) => region))],
+    ['中原·兖豫', '河北·冀青', '江东·扬州', '荆州·襄汉', '益州·巴蜀', '关中·司凉']);
   for (const { x, y, edges, id } of state.cities) {
     assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1);
     assert.deepEqual(edges, state.edges.filter(({ from, to }) => from === id || to === id).map(({ id }) => id));
@@ -49,17 +54,25 @@ test('national graph has 24 reciprocal cities, distinct regions, and inter-regio
   valid(state);
 });
 
-test('96 officers and all original national names pass content and uniqueness checks', () => {
+test('96 officers and all 144 national names pass historical content and uniqueness checks', () => {
   const state = createNationalGame('classic', 1);
   const { cities, factions, officers, tactics, equipment } = state;
   const names = [...cities, ...factions, ...officers, ...tactics, ...equipment].map(({ name }) => name);
-  // Code-point escapes keep the actual denylist out of shipped sources/tests.
-  const banned = /\u9738\u738b|\u66f9\u64cd|\u5218\u5907|\u5b59\u6743|\u8bf8\u845b\u4eae|\u5173\u7fbd|\u5f20\u98de|\u8d75\u4e91|\u5415\u5e03|\u8463\u5353|\u8881\u7ecd|\u53f8\u9a6c\u61ff|\u8bb8\u660c|\u6d1b\u9633|\u957f\u5b89|\u5efa\u4e1a|\u6210\u90fd|\u8346\u5dde|[\u3040-\u30ff]/u;
+  const banned = /霸王|namco|占位|[\u3040-\u30ff]/iu;
+  assert.equal(state.year, 189);
+  assert.equal(state.month, 0);
+  assert.deepEqual(factions.map(({ name }) => name), ['曹操军', '袁绍军', '孙坚军', '刘备军', '刘璋军', '董卓军']);
+  for (const name of ['许昌', '洛阳', '长安', '建业', '成都', '襄阳']) assert.ok(cities.some((city) => city.name === name), name);
+  for (const name of ['曹操', '刘备', '孙坚', '诸葛亮', '关羽', '张飞', '赵云', '吕布', '董卓', '袁绍', '司马懿']) {
+    assert.ok(officers.some((officer) => officer.name === name), name);
+  }
   assert.ok(names.every((name) => typeof name === 'string' && name.length > 1 && !banned.test(name)));
   assert.equal(new Set(names).size, 144);
   assert.equal(officers.length, 96);
   assert.equal(officers[95].id, 'officer-096');
-  assert.ok(officers.filter(({ status }) => status === 'inactive').length >= 18);
+  assert.equal(officers.filter(({ status }) => status === 'stationed').length, 60);
+  assert.equal(officers.filter(({ status }) => status === 'inactive').length, 36);
+  assert.deepEqual(officers[4].tacticIds, ['tactic-ambush', 'tactic-repair']);
   for (const field of ['baseAttributes', 'appearance', 'portraitSeed']) {
     assert.equal(new Set(officers.map((officer) => JSON.stringify(officer[field]))).size, 96);
   }

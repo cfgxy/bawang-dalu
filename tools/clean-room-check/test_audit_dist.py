@@ -68,12 +68,15 @@ class DistAuditTest(unittest.TestCase):
         self.assertCountEqual(scan(self.dist), ["'assets/.nes': prohibited ROM/emulation extension",
                                                "'assets/.PNG': prohibited binary media/font extension"])
 
+    def test_public_domain_historical_names_allowed(self):
+        self.artifact('assets/historical.js', '曹操 刘备 孙坚 诸葛亮 关羽 张飞 赵云 吕布 董卓 袁绍 司马懿 许昌 洛阳 长安 建业 成都 襄阳 荆州')
+        self.assertEqual(scan(self.dist), [])
+
     def test_prohibited_text(self):
         cases = {
             'research path reference': ('../research/private', r'..\research\private'),
             'external URL': ('http://example.test/', 'HTTPS://example.test/'),
-            'prohibited title': ('霸王',),
-            'historical name': '曹操 刘备 孙权 诸葛亮 关羽 张飞 赵云 吕布 董卓 袁绍 司马懿 许昌 洛阳 长安 建业 成都 荆州'.split(),
+            'prohibited title': ('霸王', 'Namco', 'NAMCO', 'namco'),
             'Japanese kana': ('あ', 'ア'),
             'ROM SHA reference': ('8E7B722E',),
             'host path': ('/home/example/', '/Users/example/', 'C:\\Users\\example\\', r'C:\\Users\\example\\'),

@@ -8,7 +8,7 @@ export * from './prng.js';
 export * from './types.js';
 export * from './m1Formulas.js';
 export * from './scenario.js';
-export * from './nationalScenario.js';
+export { createNationalGame, SCENARIO_START_YEAR } from './nationalScenario.js';
 export * from './invariants.js';
 export * from './strategic.js';
 export * from './battle.js';
