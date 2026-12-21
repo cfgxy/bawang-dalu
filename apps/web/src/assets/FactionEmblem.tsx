@@ -1,16 +1,14 @@
 const heraldry = {
-  '琥隼庭': ['#f1b969', 'M3 8L9 10L12 5L15 10L21 8L17 14L12 18L7 14Z'],
-  '澜帔盟': ['#76d8e9', 'M3 10Q7 4 12 10T21 10M4 15Q8 9 12 15T20 15'],
-  '柯镜卫': ['#a8db8e', 'M12 4L19 12L12 20L5 12ZM8 12H16M12 8V16'],
-  '暄陶旗': ['#ff9384', 'M7 5H17M7 8Q9 10 6 13Q5 19 12 20Q19 19 18 13Q15 10 17 8Z'],
-  '湛绫舫': ['#b4a4ff', 'M12 4V16M12 6L5 14H12M13 8L18 14H13M3 16H21L17 20H7Z'],
-  '朔砚营': ['#a4c6ee', 'M5 14H19L17 19H7ZM12 4V11M8 6L16 10M16 6L8 10'],
-  '苍岚军': ['#68ccff', 'M3 16L9 7L12 12L15 5L21 16ZM6 19H18'],
-  '玄岳军': ['#ffbc68', 'M4 19V10H8V6H16V10H20V19ZM9 19V14H15V19'],
+  '曹操军': ['#79c8ff', 'M4 17L8 7L12 11L16 7L20 17ZM8 17L12 11L16 17'], // 双阙
+  '袁绍军': ['#e7c274', 'M4 8H20M7 11H17M10 8V18M14 8V18M6 18H18'], // 金门
+  '孙坚军': ['#61dec2', 'M12 4V14M11 6L6 13H11M13 8L18 13H13M4 15H20L16 19H8Z'], // 江帆
+  '刘备军': ['#ff9384', 'M4 16L9 13L12 5L15 13L20 16L15 17L12 20L9 17Z'], // 飞羽
+  '刘璋军': ['#c8adff', 'M3 17L9 9L12 13L16 6L21 17ZM7 17L10 14M15 17L17 12'], // 蜀山
+  '董卓军': ['#e29a6e', 'M5 6L19 17M19 6L5 17M5 6V11M19 6V11M9 19H15'], // 交戟
   '中立': ['#ddd7ce', 'M12 5L19 12L12 19L5 12ZM10 12H14'],
 } as const;
 
-// A faction ID is scenario-local; its name disambiguates the two campaigns.
+// Faction IDs are scenario-local; the same historical faction shares its colors across scenarios.
 export const factionColors: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(heraldry).map(([name, [color]]) => [name, color]),
 );

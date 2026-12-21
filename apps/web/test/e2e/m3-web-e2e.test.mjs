@@ -87,7 +87,7 @@ describe('M3.3 production Chromium UX', () => {
       await g.click('dashboard-jump-city-city-002');
       assert.equal(await g.attr('city-btn-city-002', 'aria-pressed'), 'true');
       await g.click('btn-save-load');
-      assert.match(await g.text('autosave-slot-0'), /九州风云/);
+      assert.match(await g.text('autosave-slot-0'), /汉末群雄/);
       const download = g.page.waitForEvent('download');
       await g.click('btn-export-json');
       const file = await download;

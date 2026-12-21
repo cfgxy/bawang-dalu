@@ -19,7 +19,7 @@ export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onSce
   const [difficulty, setDifficulty] = useState<AiDifficulty>('standard');
   return <main className="intro" data-testid="screen-new-game">
     <section className="intro-card" aria-labelledby="new-title">
-      <div className="intro-heading"><div><span className="eyebrow">九州图志 · 原创策略</span><h1 id="new-title">{scenarioTitle[scenario]}</h1></div><span className="tag">离线战役</span></div>
+      <div className="intro-heading"><div><span className="eyebrow">汉末风云 · 三国策略</span><h1 id="new-title">{scenarioTitle[scenario]}</h1></div><span className="tag">离线战役</span></div>
       <p>经营城池、整编将领、筹划进军。相同规则、种子与指令序列将复现同一战局。</p>
       <form onSubmit={(event) => {
         event.preventDefault();
@@ -61,7 +61,7 @@ export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onSce
 }
 
 const lesson = [
-  ['选择战役', '初次游玩可从五城战记开始。全国剧本可选择六支势力；对局种子可用于重现战局。'],
+  ['选择战役', '初次游玩可从「中原初战」五城教学剧本开始。「汉末群雄」可选择六支势力；对局种子可用于重现战局。'],
   ['经营城池', '点选己方城池，用命令发展农田、商贸、城防或征募守军。每月每方四令；结束回合后让电脑行动。'],
   ['派兵交锋', '选驻将与相邻城池发起远征。战术地图上先选部队，再移动、攻击或施计，单挑时须回应。'],
   ['谋划长局', '总览可定位城池和将领、查看停战及俘虏。月初自动轮存三份；手动存档请在战斗外进行。'],

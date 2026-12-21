@@ -1,9 +1,9 @@
 import { seedPrng } from './prng.js';
 import { tacticTierForIntellect } from './m1Formulas.js';
-import { createNationalGame } from './nationalScenario.js';
+import { createNationalGame, SCENARIO_START_YEAR } from './nationalScenario.js';
 import type { City, Edge, Equipment, Faction, GameOptions, Officer, State, Tactic, RuleMode, DerivedAttributes } from './types.js';
 
-const names = ['林岳', '沈舟', '周珩', '陆明', '韩策', '许远', '顾宁', '唐恪', '苏峻', '严韬', '叶昭', '程远'];
+const names = ['曹操', '夏侯惇', '荀彧', '典韦', '郭嘉', '许褚', '赵云', '诸葛亮', '刘备', '关羽', '张飞', '简雍'];
 
 export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): State {
   const edges: Edge[] = [
@@ -14,11 +14,11 @@ export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): S
     { id: 'edge-005', from: 'city-005', to: 'city-001', transitLoss: 5 },
   ];
   const cityInfo: Array<[string, string, string | null, number, boolean, string[]]> = [
-    ['city-001', '东望城', 'faction-001', 60, true, ['officer-001', 'officer-002']],
-    ['city-002', '清河镇', 'faction-001', 40, true, ['officer-003', 'officer-004']],
-    ['city-003', '石桥驿', null, 0, false, []],
-    ['city-004', '西岭寨', 'faction-002', 40, true, ['officer-009', 'officer-010']],
-    ['city-005', '北关城', 'faction-002', 60, true, ['officer-011', 'officer-012']],
+    ['city-001', '许昌', 'faction-001', 60, true, ['officer-001', 'officer-002']],
+    ['city-002', '陈留', 'faction-001', 40, true, ['officer-003', 'officer-004']],
+    ['city-003', '新野', null, 0, false, []],
+    ['city-004', '襄阳', 'faction-002', 40, true, ['officer-009', 'officer-010']],
+    ['city-005', '江陵', 'faction-002', 60, true, ['officer-011', 'officer-012']],
   ];
   const cities: City[] = cityInfo.map(([id, name, factionId, defense, fortified, stationedOfficers]) => ({
     id, name, factionId, defense, fortified, stationedOfficers: [...stationedOfficers], population: 800,
@@ -26,8 +26,8 @@ export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): S
     edges: edges.filter((edge) => edge.from === id || edge.to === id).map((edge) => edge.id),
   }));
   const factions: Faction[] = [
-    { id: 'faction-001', name: '苍岚军', rulerOfficerId: 'officer-001', successorOfficerId: 'officer-002', player: true, endedTurn: false, commandsRemaining: 4 },
-    { id: 'faction-002', name: '玄岳军', rulerOfficerId: 'officer-009', successorOfficerId: 'officer-010', player: false, endedTurn: false, commandsRemaining: 4 },
+    { id: 'faction-001', name: '曹操军', rulerOfficerId: 'officer-001', successorOfficerId: 'officer-002', player: true, endedTurn: false, commandsRemaining: 4 },
+    { id: 'faction-002', name: '刘备军', rulerOfficerId: 'officer-009', successorOfficerId: 'officer-010', player: false, endedTurn: false, commandsRemaining: 4 },
   ];
   const officers: Officer[] = names.map((name, index) => {
     const id = `officer-${String(index + 1).padStart(3, '0')}`;
@@ -44,13 +44,13 @@ export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): S
       equipmentIds: id === 'officer-001' ? ['equipment-001'] : [], statusEffects: [],
     } as Officer;
   });
-  const equipment: Equipment[] = [{ id: 'equipment-001', name: '玄铁甲', category: 'armor', defenseModifier: 12, holderOfficerId: 'officer-001' }];
+  const equipment: Equipment[] = [{ id: 'equipment-001', name: '明光铠', category: 'armor', defenseModifier: 12, holderOfficerId: 'officer-001' }];
   const tactics: Tactic[] = [
-    { id: 'tactic-disrupt', name: '扰阵', category: 'control', range: 2, staminaCost: 12 },
-    { id: 'tactic-rally', name: '振军', category: 'support', range: 2, staminaCost: 10 },
+    { id: 'tactic-disrupt', name: '扰乱', category: 'control', range: 2, staminaCost: 12 },
+    { id: 'tactic-rally', name: '鼓舞', category: 'support', range: 2, staminaCost: 10 },
   ];
   return {
-    version: 1, ruleMode, year: 1, month: 0, step: 0, phase: 'strategic', ended: false,
+    version: 1, ruleMode, year: SCENARIO_START_YEAR, month: 0, step: 0, phase: 'strategic', ended: false,
     scenarioId: 'five-city', aiDifficulty: 'standard', diplomacy: [{ factionIds: ['faction-001', 'faction-002'], status: 'war', truceRemainingMonths: 0 }],
     activeFactionId: 'faction-001', cities, factions, officers, equipment, tactics, edges,
     battle: null, prng: seedPrng(seed), events: [], lastRestorePoint: { kind: 'month-start', month: 0, step: 0 },

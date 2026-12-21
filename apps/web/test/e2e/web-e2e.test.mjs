@@ -111,11 +111,11 @@ async function victory(g, at = async () => {}) {
   await g.end();
   await g.ai('step');
   await g.aiUntilHuman();
-  assert.equal(await g.text('hud-date'), '1 年 2 月');
+  assert.equal(await g.text('hud-date'), '189 年 2 月');
   assert.notEqual(await g.text('hud-date'), firstDate);
   await g.select('input-officer', RECRUIT);
   await g.domestic('recruitOfficer', 'recruit-officer', { officerId: RECRUIT });
-  assert.match(await g.get('input-officer').locator(`option[value="${RECRUIT}"]`).innerText(), /东望城/);
+  assert.match(await g.get('input-officer').locator(`option[value="${RECRUIT}"]`).innerText(), /许昌/);
   await g.select('input-officer', FOURTH);
   await g.select('input-equipment', 'equipment-001');
   await g.command('action-transfer-equipment', { type: 'transferEquipment', factionId: HUMAN, officerId: FOURTH, equipmentId: 'equipment-001' });
@@ -126,7 +126,7 @@ async function victory(g, at = async () => {}) {
   await g.command('action-transport-supply', { type: 'transportSupply', factionId: HUMAN, fromCityId: EAST, toCityId: RIVER, amount: 100 });
   await g.end();
   await g.aiUntilHuman();
-  assert.equal(await g.text('hud-date'), '1 年 3 月');
+  assert.equal(await g.text('hud-date'), '189 年 3 月');
 
   await g.expedition(EAST, NORTH, LEADER);
   await battleLayout(g, 'siege');
@@ -142,7 +142,7 @@ async function victory(g, at = async () => {}) {
   await g.aiUntilHuman();
   await g.attack();
   assert.equal(await g.attr(`city-btn-${NORTH}`, 'data-faction'), HUMAN);
-  assert.match(await g.events('event-upgrade-unlock').last().innerText(), /林岳已升级/);
+  assert.match(await g.events('event-upgrade-unlock').last().innerText(), /曹操已升级/);
 
   await g.expedition(NEUTRAL, WEST, FOURTH);
   assert.equal(await g.attr('battle-gate-hp', 'data-hp'), '40');

@@ -121,19 +121,25 @@ async function mapGeometry(g) {
     const map = document.querySelector('[data-testid="game-canvas"]')?.getBoundingClientRect();
     const buttons = [...document.querySelectorAll('button.city-button')];
     const clipped = [], blocked = [], overlapping = [];
+    let minGap = Infinity, minEdge = Infinity;
     for (const [index, button] of buttons.entries()) {
       const a = button.getBoundingClientRect();
+      if (map) minEdge = Math.min(minEdge, a.left - map.left, a.top - map.top, map.right - a.right, map.bottom - a.bottom);
       if (!map || a.left < map.left || a.top < map.top || a.right > map.right || a.bottom > map.bottom) clipped.push(index);
       if (!button.contains(document.elementFromPoint((a.left + a.right) / 2, (a.top + a.bottom) / 2))) blocked.push(index);
       for (const [offset, other] of buttons.slice(index + 1).entries()) {
         const b = other.getBoundingClientRect();
-        if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) overlapping.push([index, index + offset + 1]);
+        const dx = Math.max(a.left - b.right, b.left - a.right);
+        const dy = Math.max(a.top - b.bottom, b.top - a.bottom);
+        minGap = Math.min(minGap, Math.hypot(Math.max(0, dx), Math.max(0, dy)));
+        if (dx < 0 && dy < 0) overlapping.push([index, index + offset + 1]);
       }
     }
-    return { count: buttons.length, clipped, blocked, overlapping };
+    return { count: buttons.length, clipped, blocked, overlapping, minGap, minEdge };
   });
   assert.equal(geometry.count, 24);
-  assert.deepEqual([geometry.clipped, geometry.blocked, geometry.overlapping], [[], [], []]);
+  assert.deepEqual([geometry.clipped, geometry.blocked, geometry.overlapping], [[], [], []], JSON.stringify(geometry));
+  assert.ok(geometry.minGap > 0 && geometry.minEdge > 0, JSON.stringify(geometry));
   return geometry;
 }
 
@@ -187,7 +193,7 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
         await g.command('action-develop-farm', { type: 'developFarm', factionId: playerFactionId, cityId: own.id });
         await advanceMonth(g);
         assert.ok(await g.events('event-month-open').count() >= 1);
-        assert.equal(await g.text('hud-date'), '1 年 2 月');
+        assert.equal(await g.text('hud-date'), '189 年 2 月');
         const digest = await g.digest();
         await g.click('btn-save-load');
         await g.click('btn-save-local');
@@ -195,7 +201,7 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
         await g.click('btn-open-load');
         await g.click('btn-load-local');
         assert.equal(await g.digest(), digest);
-        assert.equal(await g.text('hud-date'), '1 年 2 月');
+        assert.equal(await g.text('hud-date'), '189 年 2 月');
         t.diagnostic(`${harness.browserName} ${mode}/${playerFactionId} digest=${digest}`);
       });
     }
@@ -403,7 +409,7 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
     await harness.run(t, SMALL, async (g) => {
       await g.start('modernized', 8);
       for (let month = 0; month < 3; month++) await advanceMonth(g);
-      assert.equal(await g.text('hud-date'), '1 年 4 月');
+      assert.equal(await g.text('hud-date'), '189 年 4 月');
       await g.click('btn-save-load');
       const slots = await g.page.evaluate(() => [0, 1, 2].map((index) => JSON.parse(localStorage.getItem(`bawang-dalu:autosave:slot-${index + 1}`))));
       assert.deepEqual(slots.map(({ state }) => state.month + 1), [4, 2, 3]);
@@ -494,6 +500,7 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
       await g.click('btn-close-save-load');
       await importJson(g, endingSnapshot());
       await modalLock(g, 'modal-ending');
+      assert.equal(await g.get('modal-ending').locator('.ending-stats dd').first().innerText(), '1');
       const endingBox = await g.get('ending-new-game').boundingBox();
       assert.equal(await g.get('ending-new-game').isVisible(), true);
       assert.ok(endingBox && endingBox.width > 0 && endingBox.height > 0);
@@ -502,7 +509,7 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
         return element.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2));
       }), true);
       await assertCleanText(g);
-      t.diagnostic(`${harness.browserName} ${viewport.width}×${viewport.height}; 24 cities=${geometry.count}; portraits=96/96 unique; battle controls/canvas/settlement + ending modal lock; clean visible text`);
+      t.diagnostic(`${harness.browserName} ${viewport.width}×${viewport.height}; 24 cities=${geometry.count}; overlap=${geometry.overlapping.length}, clip=${geometry.clipped.length}, blocked=${geometry.blocked.length}; gap=${geometry.minGap.toFixed(2)} px, edge=${geometry.minEdge.toFixed(2)} px; portraits=96/96 unique; battle controls/canvas/settlement + ending modal lock; clean visible text`);
     });
   });
 });
