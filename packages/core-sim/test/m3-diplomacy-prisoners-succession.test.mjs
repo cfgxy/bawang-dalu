@@ -183,7 +183,8 @@ test('defender siege withdrawal moves the roster and penalized garrison to a fri
 
 function isolateRuler(lastCity) {
   const state = createNationalGame('modernized', 8);
-  const former = city(state, 'city-021'), isolated = city(state, 'city-022'), distant = city(state, 'city-024');
+  // Shouchun now borders Runan; Jinyang leaves the ruler with no friendly retreat route.
+  const former = city(state, 'city-021'), isolated = city(state, 'city-022'), distant = city(state, 'city-008');
   const ruler = faction(state, weak).rulerOfficerId;
   former.factionId = null;
   if (!lastCity) distant.factionId = weak;
@@ -270,7 +271,7 @@ test('elimination on the last turn rolls the month, resets quota and ticks survi
   assert.equal(faction(next, weak).ended, true);
   assert.equal(next.ended, false);
   assert.equal(next.activeFactionId, player);
-  assert.equal(next.year, 190);
+  assert.equal(next.year, 201);
   assert.equal(next.month, 0);
   assert.equal(next.undoState, null);
   assert.deepEqual(next.lastRestorePoint, { kind: 'month-start', month: 0, step: next.step });

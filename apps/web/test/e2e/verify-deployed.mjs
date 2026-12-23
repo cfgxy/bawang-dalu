@@ -77,6 +77,8 @@ async function playJourney(page, url, dist, responses, result) {
   await get('seed-input').fill('8');
   await click('btn-start-game');
   assert.equal(await attr('hud-mode', 'data-mode'), 'modernized');
+  result.startDate = await text('hud-date');
+  assert.equal(result.startDate, '200 年 1 月');
   const canvas = get('game-canvas');
   await canvas.waitFor({ state: 'visible' });
   result.canvasColors = await canvas.evaluate((element) => {
@@ -115,7 +117,7 @@ async function playJourney(page, url, dist, responses, result) {
   result.commerceDigest = await text('hud-digest');
   assert.notEqual(result.commerceDigest, result.savedDigest, 'Commerce did not advance the restored session');
   await click('action-end-turn');
-  const targetDate = '189 年 2 月';
+  const targetDate = '200 年 2 月';
   for (let i = 0; i < 100 && (await text('hud-date')) !== targetDate; i++) {
     if (await get('modal-pending-duel').isVisible()) await click('duel-decline');
     else if (await get('action-ai-skip-all').isVisible()) await click('action-ai-skip-all');

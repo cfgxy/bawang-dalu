@@ -26,8 +26,12 @@ function reachableCities(state, skipEdge) {
 
 test('five-city default and discoverable national campaign', () => {
   assert.deepEqual(createGame('classic', 1), createSliceScenario('classic', 1));
-  assert.equal(createSliceScenario().year, SCENARIO_START_YEAR);
-  assert.equal(createSliceScenario().month, 0);
+  const tutorial = createSliceScenario();
+  assert.equal(tutorial.year, SCENARIO_START_YEAR);
+  assert.equal(tutorial.month, 0);
+  assert.deepEqual(tutorial.officers.map(({ name }) => name),
+    ['曹操', '夏侯惇', '荀彧', '许褚', '郭嘉', '庞统', '赵云', '诸葛亮', '刘备', '关羽', '张飞', '简雍']);
+  for (const { courtesyName, bio, archetype } of tutorial.officers) assert.ok(courtesyName && bio && archetype);
   assert.deepEqual(createGame('modernized', 2), createGame('modernized', 2, { scenarioId: 'five-city' }));
   assert.deepEqual(listScenarios().map(({ id }) => id), ['five-city', 'national-campaign']);
   assert.throws(() => createNationalGame('classic', 1, { playerFactionId: 'absent' }), RangeError);
@@ -46,7 +50,18 @@ test('national graph has 24 reciprocal cities, distinct regions, and inter-regio
     ['city-004', 'city-008', 'city-012', 'city-016', 'city-020', 'city-024']);
   assert.equal(state.cities[22].factionId, 'faction-001');
   assert.deepEqual([...new Set(state.cities.map(({ region }) => region))],
-    ['中原·兖豫', '河北·冀青', '江东·扬州', '荆州·襄汉', '益州·巴蜀', '关中·司凉']);
+    ['中原·司兖', '河北·冀并', '江东·扬州', '荆州·襄汉', '益州·巴蜀', '徐淮·沛豫']);
+  assert.deepEqual(state.cities.map(({ name }) => name), [
+    '许昌', '洛阳', '长安', '濮阳', '邺城', '南皮', '北平', '晋阳', '建业', '吴郡', '会稽', '柴桑',
+    '襄阳', '江陵', '长沙', '新野', '成都', '梓潼', '江州', '汉中', '小沛', '汝南', '下邳', '寿春',
+  ]);
+  const cityName = new Map(state.cities.map(({ id, name }) => [id, name]));
+  const route = (a, b) => [a, b].sort().join('↔');
+  const routes = new Map(state.edges.map(({ from, to, transitLoss }) => [route(cityName.get(from), cityName.get(to)), transitLoss]));
+  for (const [left, right, loss] of [
+    ['许昌', '洛阳', 4], ['洛阳', '长安', 6], ['江陵', '柴桑', 7], ['长安', '汉中', 10], ['汉中', '梓潼', 9],
+    ['成都', '江州', 6], ['江州', '江陵', 10], ['南皮', '北平', 8], ['吴郡', '会稽', 6], ['下邳', '小沛', 4],
+  ]) assert.equal(routes.get(route(left, right)), loss, `${left}↔${right}`);
   for (const { x, y, edges, id } of state.cities) {
     assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1);
     assert.deepEqual(edges, state.edges.filter(({ from, to }) => from === id || to === id).map(({ id }) => id));
@@ -56,14 +71,16 @@ test('national graph has 24 reciprocal cities, distinct regions, and inter-regio
 
 test('96 officers and all 144 national names pass historical content and uniqueness checks', () => {
   const state = createNationalGame('classic', 1);
-  const { cities, factions, officers, tactics, equipment } = state;
-  const names = [...cities, ...factions, ...officers, ...tactics, ...equipment].map(({ name }) => name);
+  const { factions, officers, tactics, equipment } = state;
+  const names = [...state.cities, ...factions, ...officers, ...tactics, ...equipment].map(({ name }) => name);
   const banned = /霸王|namco|占位|[\u3040-\u30ff]/iu;
-  assert.equal(state.year, 189);
+  const outOfPeriod = new Set(['\u5178\u97e6', '\u5b59\u575a', '\u8463\u5353', '\u5415\u5e03', '\u8881\u672f', '\u9648\u5bab', '\u9ad8\u987a',
+    '\u59dc\u7ef4', '\u9093\u827e', '\u949f\u4f1a', '\u66f9\u4e15', '\u51cc\u7edf', '\u5468\u4ed3']);
+  const archetypes = new Set(['ruler', 'strategist', 'warrior', 'commander', 'admiral', 'civil']);
+  assert.equal(state.year, 200);
   assert.equal(state.month, 0);
-  assert.deepEqual(factions.map(({ name }) => name), ['曹操军', '袁绍军', '孙坚军', '刘备军', '刘璋军', '董卓军']);
-  for (const name of ['许昌', '洛阳', '长安', '建业', '成都', '襄阳']) assert.ok(cities.some((city) => city.name === name), name);
-  for (const name of ['曹操', '刘备', '孙坚', '诸葛亮', '关羽', '张飞', '赵云', '吕布', '董卓', '袁绍', '司马懿']) {
+  assert.deepEqual(factions.map(({ name }) => name), ['曹操军', '袁绍军', '孙权军', '刘表军', '刘璋军', '刘备军']);
+  for (const name of ['曹操', '刘备', '孙权', '刘表', '诸葛亮', '关羽', '张飞', '赵云', '袁绍', '司马懿']) {
     assert.ok(officers.some((officer) => officer.name === name), name);
   }
   assert.ok(names.every((name) => typeof name === 'string' && name.length > 1 && !banned.test(name)));
@@ -77,6 +94,10 @@ test('96 officers and all 144 national names pass historical content and uniquen
     assert.equal(new Set(officers.map((officer) => JSON.stringify(officer[field]))).size, 96);
   }
   for (const officer of officers) {
+    assert.ok(!outOfPeriod.has(officer.name), officer.name);
+    assert.ok(typeof officer.bio === 'string' && officer.bio.trim(), officer.name);
+    assert.ok(archetypes.has(officer.archetype), officer.name);
+    assert.ok(officer.courtesyName === undefined || typeof officer.courtesyName === 'string' && officer.courtesyName.trim(), officer.name);
     assert.equal(Object.keys(officer.baseAttributes).length, 6);
     assert.ok(officer.loyalty >= 0 && officer.loyalty <= 100);
     assert.ok(officer.tacticIds.every((id) => tactics.some((tactic) => tactic.id === id)));
@@ -84,6 +105,24 @@ test('96 officers and all 144 national names pass historical content and uniquen
   assert.deepEqual(tactics.map(({ effect }) => effect), ['disrupted', 'rallied', 'burning', 'slowed', 'disrupted', 'fortified']);
   assert.equal(equipment.length, 12);
   assert.equal(factions.length, 6);
+});
+
+test('version 1 saves accept omitted historical metadata and reject malformed metadata', () => {
+  const state = createSliceScenario();
+  for (const officer of state.officers) {
+    delete officer.courtesyName;
+    delete officer.bio;
+    delete officer.archetype;
+  }
+  const saved = saveGame(state);
+  assert.deepEqual(loadGame(saved), state);
+  for (const [key, value] of [['courtesyName', ''], ['courtesyName', 1], ['bio', '  '], ['bio', null], ['archetype', 'unknown']]) {
+    const envelope = JSON.parse(saved);
+    envelope.state.officers[0][key] = value;
+    envelope.stateDigest = stateDigest(envelope.state);
+    assert.deepEqual(validateStateInvariants(envelope.state).errors, ['invalid officer metadata officer-001']);
+    assert.throws(() => loadGame(JSON.stringify(envelope)), SaveRejectedError);
+  }
 });
 
 test('equipment has one slot per category and derives buffs without changing the base', () => {

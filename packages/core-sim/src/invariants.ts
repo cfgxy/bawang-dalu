@@ -3,6 +3,8 @@ import type { State } from './types.js';
 
 const nonNegativeInteger = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const mapCoordinate = (value: number | undefined) => typeof value === 'number' && value >= 0 && value <= 1;
+const nonBlankString = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+const officerArchetypes = ['ruler', 'strategist', 'warrior', 'commander', 'admiral', 'civil'];
 
 function indexById<T extends { id: string }>(items: T[]): Map<string, T> {
   const index = new Map<string, T>();
@@ -74,7 +76,9 @@ export function validateStateInvariants(state: State) {
       if (officer.cityId !== null || officer.expeditionUnitId !== null || !officer.captorFactionId || !factions.has(officer.captorFactionId)
         || factions.get(officer.captorFactionId)?.ended || officer.captorFactionId === officer.factionId) errors.push(`captured location ${officer.id}`);
     } else if (officer.captorFactionId !== null) errors.push(`extraneous captor ${officer.id}`);
-    const { status, troopType, baseAttributes, loyalty } = officer;
+    const { status, troopType, baseAttributes, loyalty, courtesyName, bio, archetype } = officer;
+    if ((courtesyName !== undefined && !nonBlankString(courtesyName)) || (bio !== undefined && !nonBlankString(bio))
+      || (archetype !== undefined && !officerArchetypes.includes(archetype))) errors.push(`invalid officer metadata ${officer.id}`);
     if ((status !== 'stationed' && status !== 'inactive' && status !== 'on-expedition' && status !== 'captured')
       || (troopType !== 'mobile' && troopType !== 'guard' && troopType !== 'naval')
       || officer.factionId !== null && !factions.has(officer.factionId) || !nonNegativeInteger(loyalty) || loyalty > 100

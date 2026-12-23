@@ -10,6 +10,7 @@ export type DelegationPolicy = 'balanced' | 'farm' | 'commerce' | 'defense';
 export interface DiplomaticRelation { factionIds: [string, string]; status: 'war' | 'truce'; truceRemainingMonths: number; }
 export interface UndoAuditEntry { step: number; undoneCommandType: string; restoredStep: number; }
 export type OfficerStatus = 'stationed' | 'on-expedition' | 'inactive' | 'captured';
+export type OfficerArchetype = 'ruler' | 'strategist' | 'warrior' | 'commander' | 'admiral' | 'civil';
 export type Phase = 'strategic' | 'battle' | 'ended';
 export type BattleType = 'field' | 'siege';
 export type StatusEffect = { kind: 'disrupted' | 'rallied' | 'burning' | 'slowed' | 'fortified'; remainingRounds: number };
@@ -24,6 +25,7 @@ export interface Faction { id: string; name: string; rulerOfficerId: string; suc
 export interface Officer {
   id: string; name: string; factionId: string | null; cityId: string | null; expeditionUnitId: string | null; captorFactionId: string | null;
   status: OfficerStatus; baseAttributes: { martial: number; intellect: number; command: number; defense: number; politics?: number; charisma?: number };
+  courtesyName?: string; bio?: string; archetype?: OfficerArchetype;
   loyalty: number; appearance?: { silhouette: number; palette: number; accessory: number }; portraitSeed?: number;
   experience: number; level: number; troopLimit: number; troops: number; stamina: number; troopType: TroopType;
   tacticIds: string[]; equipmentIds: string[]; statusEffects: StatusEffect[];
