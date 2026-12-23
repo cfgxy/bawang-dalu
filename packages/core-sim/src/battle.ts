@@ -79,14 +79,22 @@ function settle(state: State, attackerWon: boolean, defenderRetreatId?: string):
   const target = state.cities.find((city) => city.id === battle.targetCityId);
   const source = state.cities.find((city) => city.id === battle.sourceCityId);
   if (!target || !source) return { state, events: [] };
-  const events: SimEvent[] = [event(state, 'event-battle-settlement', { attackerWon })];
   const attackers = battle.units.filter((item) => item.factionId === battle.attackerFactionId);
   const defenders = battle.units.filter((item) => item.factionId !== battle.attackerFactionId);
+  const remaining = (units: BattleUnit[]) => units.reduce((sum, unit) => sum + Math.max(0, unit.troops), 0);
+  const events: SimEvent[] = [event(state, 'event-battle-settlement', {
+    attackerWon, attackerFactionId: battle.attackerFactionId, defenderFactionId: battle.defenderFactionId,
+    sourceCityId: source.id, targetCityId: target.id, battleType: battle.type,
+    attackerLosses: battle.attackerInitialTroops === undefined ? null : Math.max(0, battle.attackerInitialTroops - remaining(attackers)),
+    defenderLosses: battle.defenderInitialTroops === undefined ? null : Math.max(0, battle.defenderInitialTroops - remaining(defenders)),
+    gateDefenseRemaining: battle.gateDefense,
+  })];
   const moveOfficer = (unit: BattleUnit, cityId: string | null, status: Officer['status']) => {
     if (!unit.officerId) return;
     const officer = state.officers.find((item) => item.id === unit.officerId); if (!officer) return;
     officer.captorFactionId = status === 'captured' ? (unit.factionId === battle.attackerFactionId ? battle.defenderFactionId : battle.attackerFactionId) : null;
     officer.status = status === 'captured' && !officer.captorFactionId ? 'inactive' : status;
+    if (officer.status === 'captured') events.push(event(state, 'event-prisoner-captured', { officerId: officer.id, factionId: officer.captorFactionId, cityId: target.id }));
     if (officer.status === 'inactive') officer.factionId = null;
     officer.cityId = cityId; officer.expeditionUnitId = null;
     officer.troops = Math.max(0, unit.troops); officer.stamina = Math.max(0, unit.stamina); officer.statusEffects = [];

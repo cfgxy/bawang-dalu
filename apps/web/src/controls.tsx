@@ -37,6 +37,11 @@ export function SpeedControls({ speed, onSpeed, locked }: { speed: Speed; onSpee
   </div>;
 }
 
+export function ManualAiToggle({ checked, disabled, onChange }: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+  return <label className="manual-ai"><input type="checkbox" data-testid="toggle-manual-ai" checked={checked} disabled={disabled}
+    onChange={(event) => onChange(event.currentTarget.checked)} />手动步进 AI</label>;
+}
+
 export function AiControls({ session, onAi }: { session: Session; onAi: (scope: AiScope) => void }) {
   if (!canRunAi(session)) return null;
   const modernized = session.state.ruleMode === 'modernized';

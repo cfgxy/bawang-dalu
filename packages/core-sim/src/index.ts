@@ -14,6 +14,8 @@ export * from './strategic.js';
 export * from './battle.js';
 export * from './saveLoad.js';
 export { chooseStrategicAiCommand, chooseBattleAiCommand, stepAiOnce, runAiGame } from './ai.js';
+export { evaluateCityDefensePower } from './nationalAi.js';
+export { monthlyCityConsumption } from './factions.js';
 export type { AiGameReport } from './ai.js';
 export { runGame } from './gameRunner.js';
 export * from './soak.js';

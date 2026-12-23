@@ -95,9 +95,8 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
     const slot = index % 4;
     const cityId = id('city', index + 1);
     const factionId = slot === 3 ? null : index === 22 ? 'faction-001' : id('faction', group + 1);
-    const defense = factionId ? 48 - group * 3 - slot * 9 : 0;
-    // Shouchun is a lightly held neutral crossing with five approaches.
-    const garrison = factionId ? 225 - group * 12 - slot * 13 : cityId === 'city-024' ? 42 : 28 + group * 7;
+    const defense = factionId ? 48 - group * 3 - slot * 9 : 12;
+    const garrison = factionId ? 225 - group * 12 - slot * 13 : 80;
     return {
       id: cityId, name, factionId, defense, fortified: defense > 0, stationedOfficers: [],
       x, y, rank,

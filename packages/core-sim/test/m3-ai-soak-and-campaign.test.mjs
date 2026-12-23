@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   chooseBattleAiCommand, chooseStrategicAiCommand, cloneState, createNationalGame, dispatchCommand,
-  previewCommand, runGame, runM3SoakSuite, validateStateInvariants,
+  previewCommand, runGame, runM3SoakSuite, stepAiOnce, validateStateInvariants,
 } from '@bawang-dalu/core-sim';
 import { checkResourceGains } from '../dist/gameRunner.js';
 
@@ -48,18 +48,28 @@ test('cloneState isolates mutable records and nested event payloads', () => {
   assert.deepEqual(state, original);
 });
 
-test('national strategic tiers select different legal expeditions from the open starting map', () => {
-  const state = createNationalGame('modernized', 1);
-  proveDifficultyDifference(state, (s, difficulty) => chooseStrategicAiCommand(s, s.activeFactionId, difficulty), ['dispatchExpedition', 'dispatchExpedition']);
+test('national strategic tiers weigh commerce and equipment differently after opening preparation', () => {
+  let state = createNationalGame('modernized', 1);
+  const factionId = 'faction-006';
+  for (let guard = 0; guard < 80 && (state.battle || state.activeFactionId !== factionId
+    || state.factions.find(({ id }) => id === factionId).commandsRemaining !== 2); guard++) {
+    const result = stepAiOnce(state);
+    assert.equal(result.outcome, 'applied', result.reason);
+    state = result.state;
+  }
+  assert.equal(state.month, 0);
+  assert.equal(state.activeFactionId, factionId);
+  assert.equal(state.factions.find(({ id }) => id === factionId).commandsRemaining, 2);
+  proveDifficultyDifference(state, (s, difficulty) => chooseStrategicAiCommand(s, s.activeFactionId, difficulty), ['developCommerce', 'transferEquipment']);
 });
 
-test('national tactical tiers distinguish a poor ambush from a legal normal strike', () => {
+test('national tactical tiers distinguish closing distance from an opening ambush', () => {
   const start = createNationalGame('modernized', 1);
   const encounter = dispatchCommand(start, {
     type: 'dispatchExpedition', factionId: 'faction-001', sourceCityId: 'city-002', targetCityId: 'city-004', commanderId: 'officer-005',
   });
   assert.equal(encounter.outcome, 'applied');
-  proveDifficultyDifference(encounter.state, chooseBattleAiCommand, ['battleUseTactic', 'battleAttack']);
+  proveDifficultyDifference(encounter.state, chooseBattleAiCommand, ['battleMove', 'battleUseTactic']);
 });
 
 // A scripted campaign exercises the real ending transitions, not AI-vs-AI balance.

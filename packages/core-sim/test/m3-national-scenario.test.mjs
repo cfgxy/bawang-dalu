@@ -51,6 +51,8 @@ test('national graph has 24 reciprocal cities, distinct regions, and inter-regio
   assert.deepEqual(playerIds.map((id) => state.cities.filter(({ factionId }) => factionId === id).length), [4, 3, 3, 3, 3, 2]);
   assert.deepEqual(state.cities.filter(({ factionId }) => factionId === null).map(({ id }) => id),
     ['city-004', 'city-008', 'city-012', 'city-016', 'city-020', 'city-024']);
+  assert.deepEqual(state.cities.filter(({ factionId }) => factionId === null).map(({ garrison, defense, fortified }) => [garrison, defense, fortified]),
+    Array.from({ length: 6 }, () => [80, 12, true]));
   assert.equal(state.cities[22].factionId, 'faction-001');
   assert.deepEqual([...new Set(state.cities.map(({ region }) => region))],
     ['中原·司兖', '河北·冀并', '江东·扬州', '荆州·襄汉', '益州·巴蜀', '徐淮·沛豫']);

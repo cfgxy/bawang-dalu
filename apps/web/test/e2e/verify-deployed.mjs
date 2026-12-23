@@ -73,8 +73,8 @@ async function playJourney(page, url, dist, responses, result) {
   assert.equal(await attr('faction-choice-faction-001', 'aria-pressed'), 'true', 'Expected default player faction');
   if (dist) result.files = await verifyBytes(page, documentResponse, responses, dist, url.origin);
 
-  await click('mode-modernized');
-  await get('seed-input').fill('8');
+  assert.equal(await attr('mode-modernized', 'aria-pressed'), 'true', 'Expected default modernized pacing');
+  await get('seed-input').fill('1');
   await click('btn-start-game');
   assert.equal(await attr('hud-mode', 'data-mode'), 'modernized');
   result.startDate = await text('hud-date');
@@ -116,17 +116,13 @@ async function playJourney(page, url, dist, responses, result) {
   await click('action-develop-commerce');
   result.commerceDigest = await text('hud-digest');
   assert.notEqual(result.commerceDigest, result.savedDigest, 'Commerce did not advance the restored session');
+  assert.equal(await get('toggle-manual-ai').isChecked(), false);
   await click('action-end-turn');
-  const targetDate = '200 年 2 月';
-  for (let i = 0; i < 100 && (await text('hud-date')) !== targetDate; i++) {
-    if (await get('modal-pending-duel').isVisible()) await click('duel-decline');
-    else if (await get('action-ai-skip-all').isVisible()) await click('action-ai-skip-all');
-    else if (await get('battle-action-retreat').isVisible() && await get('battle-action-retreat').isEnabled()) await click('battle-action-retreat');
-    else if (await get('battle-action-end-turn').isVisible()) await click('battle-action-end-turn');
-    else assert.fail(`No available AI or battle control at ${await text('hud-date')}`);
-  }
   result.finalDate = await text('hud-date');
-  assert.equal(result.finalDate, targetDate, 'Did not advance to month two');
+  assert.equal(result.finalDate, '200 年 2 月', 'One click must reach month two');
+  assert.equal(await get('battle-round').count(), 0, 'Unrelated battle must stay offscreen');
+  await click('btn-briefing-jump');
+  assert.match(await text('monthly-briefing'), /200 年 2 月/);
   result.finalDigest = await text('hud-digest');
   assert.match(result.finalDigest, digestPattern);
 
