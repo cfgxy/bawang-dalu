@@ -120,6 +120,16 @@ export function validateStateInvariants(state: State) {
   }
   if (state.battle) {
     const unitOfficers = new Set<string>();
+    const tileKeys = new Set<string>();
+    for (const tile of state.battle.tiles) {
+      const key = `${tile.x},${tile.y}`; if (tileKeys.has(key) || !['plain', 'water', 'mountain', 'forest', 'wall', 'gate', 'camp'].includes(tile.terrain)) errors.push(`invalid battle tile ${key}`); tileKeys.add(key);
+    }
+    if (state.battle.activeDuel) {
+      const duel = state.battle.activeDuel;
+      if (duel.round < 1 || duel.round > duel.maxRounds || duel.maxRounds !== 10 || !['active', 'resolved'].includes(duel.status)
+        || !Array.isArray(duel.log) || !state.battle.units.some((unit) => unit.id === duel.challengerId)
+        || !state.battle.units.some((unit) => unit.id === duel.defenderId)) errors.push('invalid active duel');
+    }
     for (const unit of state.battle.units) {
       if (unit.troops < 0 || unit.stamina < 0) errors.push(`negative battle unit ${unit.id}`);
       if (unit.officerId !== null) {

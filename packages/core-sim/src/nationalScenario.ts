@@ -18,11 +18,9 @@ const citySites = [
   ['小沛', .69, .35, 'commandery'], ['汝南', .62, .49, 'commandery'], ['下邳', .79, .39, 'commandery'], ['寿春', .74, .53, 'neutral'],
 ] as const satisfies readonly (readonly [name: string, x: number, y: number, rank: CityRank])[];
 const factionNames = ['曹操军', '袁绍军', '孙权军', '刘表军', '刘璋军', '刘备军'];
-const namedTactics: Record<string, string[]> = { '诸葛亮': ['tactic-fire', 'tactic-flood', 'tactic-ambush', 'tactic-rally', 'tactic-repair'], '周瑜': ['tactic-fire', 'tactic-flood', 'tactic-rally'], '陆逊': ['tactic-fire', 'tactic-feint', 'tactic-rally'], '郭嘉': ['tactic-feint', 'tactic-disrupt', 'tactic-ambush'], '贾诩': ['tactic-feint', 'tactic-disrupt', 'tactic-ambush'], '司马懿': ['tactic-fire', 'tactic-feint', 'tactic-repair'], '荀彧': ['tactic-rally', 'tactic-repair'], '华佗': ['tactic-heal', 'tactic-rally'], '张飞': ['tactic-disrupt', 'tactic-rockfall'], '黄忠': ['tactic-ambush', 'tactic-rally'], '太史慈': ['tactic-ambush', 'tactic-rally'], '夏侯渊': ['tactic-ambush', 'tactic-rally'] };
 const archerNames = new Set(['黄忠', '太史慈', '夏侯渊', '韩当', '贺齐', '李典']);
 const navalNames = new Set(['周瑜', '吕蒙', '陆逊', '甘宁', '黄盖', '程普', '蒋钦', '徐盛', '吕范', '董袭', '黄祖']);
 const mobileNames = new Set(['关羽', '张飞', '赵云', '马超', '马腾', '庞德', '张辽', '张郃', '颜良', '文丑', '曹洪', '张绣', '臧霸', '曹操']);
-const discoveryCities: Record<string, string> = { '诸葛亮': 'city-013', '庞统': 'city-013', '徐庶': 'city-013', '司马懿': 'city-002', '马超': 'city-003', '马腾': 'city-003', '庞德': 'city-003', '吕蒙': 'city-009', '陆逊': 'city-009', '徐盛': 'city-009', '张纮': 'city-010', '吕范': 'city-009', '诸葛瑾': 'city-010', '顾雍': 'city-009', '步骘': 'city-010', '虞翻': 'city-011', '董袭': 'city-011', '贺齐': 'city-011', '甘宁': 'city-014', '贾诩': 'city-001', '张绣': 'city-002', '张鲁': 'city-018', '乐进': 'city-001', '李典': 'city-001', '曹洪': 'city-001', '满宠': 'city-022', '刘晔': 'city-002', '毛玠': 'city-001', '臧霸': 'city-023', '陈登': 'city-021', '陈到': 'city-022', '廖化': 'city-013', '辛毗': 'city-005', '郭图': 'city-006', '陈琳': 'city-005', '华佗': 'city-001' };
 
 function makeEdges(): Edge[] {
   // Route classifications describe the map, not battle terrain or transport rules.
@@ -71,10 +69,10 @@ function makeEdges(): Edge[] {
 
 function makeTactics(): Tactic[] {
   return [
-    ['tactic-fire', '火计', 'control', 2, 18, 'burning'], ['tactic-flood', '水计', 'control', 3, 15, 'slowed'],
-    ['tactic-ambush', '伏兵', 'control', 1, 16, 'disrupted'], ['tactic-rockfall', '落石', 'control', 2, 17, 'disrupted'],
-    ['tactic-disrupt', '扰乱', 'control', 2, 12, 'disrupted'], ['tactic-feint', '伪报', 'control', 3, 13, 'disrupted'],
-    ['tactic-rally', '鼓舞', 'support', 2, 10, 'rallied'], ['tactic-heal', '急救', 'support', 2, 14, 'rallied'],
+    ['tactic-fire', '火计', 'control', 3, 15, 'burning'], ['tactic-flood', '水计', 'control', 2, 18, 'slowed'],
+    ['tactic-ambush', '伏兵', 'control', 2, 16, 'disrupted'], ['tactic-rockfall', '落石', 'control', 2, 18, 'disrupted'],
+    ['tactic-disrupt', '扰乱', 'control', 3, 12, 'disrupted'], ['tactic-feint', '伪报', 'control', 4, 12, 'disrupted'],
+    ['tactic-rally', '鼓舞', 'support', 3, 10, 'rallied'], ['tactic-heal', '急救', 'support', 2, 16, 'rallied'],
     ['tactic-repair', '固守', 'support', 2, 14, 'fortified'],
   ].map(([id, name, category, range, staminaCost, effect]) => ({ id, name, category, range, staminaCost, effect })) as Tactic[];
 }
@@ -100,6 +98,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
   const edges = makeEdges();
   const tactics = makeTactics();
   const playerFactionId = options.playerFactionId ?? 'faction-001';
+  if (!factionNames.some((_, index) => id('faction', index + 1) === playerFactionId)) throw new RangeError('Unknown player faction');
   const cities: City[] = citySites.map(([name, x, y, rank], index) => {
     const group = Math.floor(index / 4);
     const slot = index % 4;
@@ -120,25 +119,24 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
   // One home city per region has four officers; other owned cities have three.
   const stations = cities.flatMap((city, index) => city.factionId ? Array<City>(index % 4 === 0 ? 4 : 3).fill(city) : []);
   const officers: Officer[] = historicalRoster.map((entry, index) => {
-    const [name, , , , troopType, [martial, intellect, command, defense, politics, charisma]] = entry;
-    const officerId = id('officer', index + 1);
+    const [martial, intellect, command, defense, politics, charisma] = entry.attributes;
+    const officerId = entry.id;
     const city = stations[index];
     const troops = city ? Math.min(officerCarryCap({ baseAttributes: { command }, level: 0 }), 250 + (index * 17) % 151) : 0;
     city?.stationedOfficers.push(officerId);
-    const officerTroopType = archerNames.has(name) ? 'archer' : navalNames.has(name) ? 'naval' : mobileNames.has(name) ? 'mobile' : troopType;
-    const discoveryCityId = city?.id ?? discoveryCities[name] ?? id('city', (index % 24) + 1);
+    const discoveryCityId = city?.id ?? entry.discoveryCityId;
     return {
-      id: officerId, name, ...historicalMetadata(entry, index),
+      id: officerId, name: entry.name, ...(entry.courtesyName ? { courtesyName: entry.courtesyName } : {}), archetype: entry.archetype, bio: entry.bio,
+      nativePlace: entry.nativePlace, sourceRef: entry.sourceRef,
       factionId: city?.factionId ?? null, cityId: city?.id ?? null, expeditionUnitId: null, captorFactionId: null,
       status: city ? 'stationed' : 'inactive', loyalty: city ? 52 + (index * 19) % 47 : 12 + (index * 19) % 35,
       baseAttributes: { martial, intellect, command, defense, politics, charisma },
       appearance: { silhouette: index % 8, palette: Math.floor(index / 8), accessory: (index * 7) % 5 },
       portraitSeed: 104729 + index * 7919,
-      troopType: officerTroopType, troops, experience: 0, level: 0, troopLimit: officerCarryCap({ baseAttributes: { command }, level: 0 }), stamina: 100, morale: 80,
-      compatibility: index < 10 ? 30 : index < 20 ? 16 : index < 30 ? 94 : index < 40 ? 54 : index < 50 ? 64 : index < 60 ? 80 : index < 80 ? 30 : 94, discovered: city ? true : false,
-      discoveryCityId, availableFromYear: 200, shakenMonths: 0,
-      tacticIds: namedTactics[name] ?? (troopType === 'naval' ? ['tactic-flood', 'tactic-rally'] : troopType === 'mobile' ? ['tactic-ambush', 'tactic-disrupt'] : ['tactic-rally', 'tactic-repair']),
-      equipmentIds: [], statusEffects: [],
+      troopType: entry.troopType, troops, experience: 0, level: 0, troopLimit: officerCarryCap({ baseAttributes: { command }, level: 0 }), stamina: 100, morale: 80,
+      compatibility: entry.compatibility, discovered: city ? true : false,
+      discoveryCityId, availableFromYear: entry.availableFromYear, shakenMonths: 0,
+      tacticIds: entry.tacticIds.slice(), equipmentIds: [], statusEffects: [],
     };
   });
   const factions: Faction[] = factionNames.map((name, index) => {
@@ -156,7 +154,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
     diplomacy: factions.flatMap((left, index) => factions.slice(index + 1).map((right) => ({
       factionIds: [left.id, right.id], status: 'war', truceRemainingMonths: 0,
     }))),
-    battle: null, prng: seedPrng(seed), events: [], economyModel: 'seasonal-v2', contentRevision: 'v2.0-a', lastRestorePoint: { kind: 'month-start', month: 0, step: 0 },
+    battle: null, prng: seedPrng(seed), events: [], economyModel: 'seasonal-v2', contentRevision: 'v2.0-b', lastRestorePoint: { kind: 'month-start', month: 0, step: 0 },
     undoState: null, undoAudit: [], awards: [],
   };
 }

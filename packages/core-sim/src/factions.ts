@@ -25,6 +25,7 @@ export function rollOverMonth(state: State): SimEvent[] {
     const nextMonth = (state.month + 1) % 12;
     const harvestCities: string[] = []; let harvestTotal = 0; const harvestKind = nextMonth === 3 ? 'gold' : nextMonth === 9 ? 'food' : undefined;
     for (const city of state.cities) {
+      if (city.cooldownMonths !== undefined) city.cooldownMonths = Math.max(0, city.cooldownMonths - 1);
       const stationed = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id);
       const use = monthlyFoodUse(city, stationed.reduce((sum, officer) => sum + officer.troops, 0));
       const available = city.food;

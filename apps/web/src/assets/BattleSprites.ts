@@ -3,6 +3,7 @@ import type { StatusEffect, Terrain, TroopType } from '@bawang-dalu/core-sim';
 type Brush = CanvasRenderingContext2D;
 const ground: Record<Terrain, readonly [string, string, string]> = {
   plain: ['#233d37', '#5b8063', '#9a9861'], water: ['#173b50', '#418594', '#81bec1'], mountain: ['#413947', '#84747d', '#b3a39f'],
+  forest: ['#163c2b', '#2d714b', '#72ad6c'], wall: ['#353b42', '#68727a', '#b9c0c2'], gate: ['#58402e', '#9c7443', '#e3bd71'], camp: ['#403747', '#795f87', '#c29bd1'],
 };
 
 export function paintTerrain(ctx: Brush, terrain: Terrain, x: number, y: number, w: number, h: number) {

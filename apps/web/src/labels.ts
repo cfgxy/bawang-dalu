@@ -4,7 +4,7 @@ export const modeLabel = { classic: '经典节奏', modernized: '现代改良' }
 export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
 export const troopTraits = { mobile: '高机动：基础移动 4 格', guard: '固守：全国战役中所受攻击伤害降低 10%', naval: '射程 2 格，水战减伤且便于水上机动', archer: '远射：射程 3 格，山地机动稳定' } as const;
 export const troopLabel = { mobile: '骑兵', guard: '步兵', naval: '水师', archer: '弓兵' } as const;
-export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地' } as const;
+export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地', forest: '林地', wall: '城垣', gate: '城门', camp: '营寨' } as const;
 export const statusLabel = { disrupted: '扰乱', rallied: '振奋', burning: '灼烧', slowed: '迟缓', fortified: '固守' } as const;
 export const battleLabel = { field: '野战', siege: '攻城' } as const;
 export const restoreLabel = { 'month-start': '月初', 'pre-dispatch': '出征前', 'post-battle': '战后' } as const;
@@ -27,7 +27,7 @@ const commandLabels: Record<Command['type'], string> = {
   proposeTruce: '提议停战', demandSurrender: '劝降势力', persuadePrisoner: '说服俘虏', releasePrisoner: '释放俘虏', dismissPrisoner: '遣散俘虏',
   dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
   battleMove: '移动', battleAttack: '攻击', battleUseTactic: '施计', battleChallengeDuel: '发起单挑',
-  battleRespondDuel: '回应单挑', battleRetreat: '撤退', battleEndTurn: '结束战术回合',
+  battleRespondDuel: '回应单挑', duelAction: '单挑招式', battleRetreat: '撤退', battleEndTurn: '结束战术回合',
 };
 export function commandLabel(type: string) {
   return Object.hasOwn(commandLabels, type) ? commandLabels[type as Command['type']] : '指令';

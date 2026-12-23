@@ -1,7 +1,7 @@
 import type { PrngSnapshot } from './prng.js';
 
 export type RuleMode = 'classic' | 'modernized';
-export type Terrain = 'plain' | 'water' | 'mountain';
+export type Terrain = 'plain' | 'water' | 'mountain' | 'forest' | 'wall' | 'gate' | 'camp';
 export type CityRank = 'capital' | 'commandery' | 'pass' | 'neutral';
 export type RouteKind = 'road' | 'water' | 'mountain';
 export type TroopType = 'mobile' | 'guard' | 'naval' | 'archer';
@@ -21,7 +21,7 @@ export interface City {
   id: string; name: string; factionId: string | null; defense: number; fortified: boolean;
   stationedOfficers: string[]; population: number; farm: number; commerce: number;
   food: number; gold: number; garrison: number; edges: string[];
-  order?: number; cityMultiplier?: number; starving?: boolean;
+  order?: number; cityMultiplier?: number; starving?: boolean; cooldownMonths?: number;
   x?: number; y?: number; region?: string; rank?: CityRank; delegation?: DelegationPolicy | null;
 }
 export interface Faction { id: string; name: string; rulerOfficerId: string; successorOfficerId: string | null; player: boolean; endedTurn: boolean; commandsRemaining: number; ended?: boolean; }
@@ -39,9 +39,15 @@ export interface Equipment { id: string; name: string; category: 'weapon' | 'arm
 export interface Tactic { id: string; name: string; category: 'control' | 'support'; range: number; staminaCost: number; effect?: StatusEffect['kind']; }
 export interface Edge { id: string; from: string; to: string; transitLoss: number; routeKind?: RouteKind; corridor?: string; }
 export interface BattleTile { x: number; y: number; terrain: Terrain; }
-export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; stamina: number; acted: boolean; statusEffects: StatusEffect[]; }
+export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; stamina: number; morale?: number; acted: boolean; statusEffects: StatusEffect[]; }
 export interface PendingDuel { challengerUnitId: string; challengedUnitId: string; }
-export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; sourceCityId: string; targetCityId: string; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; attackerInitialTroops?: number; defenderInitialTroops?: number; }
+export interface ActiveDuel {
+  round: number; maxRounds: number; challengerId: string; defenderId: string;
+  challengerStamina: number; defenderStamina: number; challengerHp: number; defenderHp: number;
+  challengerMartial: number; defenderMartial: number; log: string[]; status: 'active' | 'resolved';
+  winnerUnitId?: string | null; reason?: string;
+}
+export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; sourceCityId: string; targetCityId: string; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; attackerInitialTroops?: number; defenderInitialTroops?: number; }
 export interface RestorePoint { kind: 'month-start' | 'pre-dispatch' | 'post-battle'; month: number; step: number; }
 export interface SimEvent { type: string; step: number; [key: string]: unknown; }
 export interface EventLog { readonly events: readonly SimEvent[]; }
@@ -51,7 +57,7 @@ export interface State {
   tactics: Tactic[]; edges: Edge[]; battle: Battle | null; prng: PrngSnapshot; events: SimEvent[];
   scenarioId: ScenarioId; aiDifficulty: AiDifficulty; diplomacy: DiplomaticRelation[];
   lastRestorePoint: RestorePoint; undoState: State | null; undoAudit: UndoAuditEntry[]; awards: string[];
-  economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a';
+  economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b';
 }
 export type DomesticCommand =
   | { type: 'developFarm' | 'developCommerce'; factionId: string; cityId: string; officerId?: string }
@@ -77,7 +83,7 @@ export type Command =
   | { type: 'transferEquipment'; factionId: string; equipmentId: string; officerId: string }
   | { type: 'recruitOfficer'; factionId: string; cityId: string; officerId: string }
   | { type: 'changeTroopType'; factionId: string; officerId: string; troopType: TroopType }
-  | { type: 'dispatchExpedition'; factionId: string; sourceCityId: string; targetCityId: string; commanderId: string; troops?: number }
+  | { type: 'dispatchExpedition'; factionId: string; sourceCityId: string; targetCityId: string; commanderId: string; officerIds?: string[]; supplyFood?: number; troops?: number }
   | { type: 'endFactionTurn'; factionId: string }
   | { type: 'batchDomestic'; factionId: string; commands: DomesticCommand[] }
   | { type: 'undoLastCommand' }
@@ -86,11 +92,12 @@ export type Command =
   | { type: 'battleUseTactic'; unitId: string; targetUnitId: string; tacticId: string }
   | { type: 'battleChallengeDuel'; challengerUnitId: string; challengedUnitId: string }
   | { type: 'battleRespondDuel'; response: 'accept' | 'decline' }
+  | { type: 'duelAction'; factionId: string; action: 'steady' | 'strike' | 'guard' | 'retreat'; skipToEnd?: boolean }
   | { type: 'battleRetreat'; unitId?: string }
   | { type: 'battleEndTurn' };
 export interface Transition { outcome: 'applied' | 'invalid' | 'cancelled'; state: State; eventLog: SimEvent[]; reason?: string; }
 export interface CommandPreview { valid: boolean; reason?: string; damageBounds?: { min: number; max: number }; successProbability?: number; reachable?: Array<{ x: number; y: number }>; }
 export interface ValidationResult { valid: boolean; errors: string[]; }
-export interface SaveEnvelope { saveVersion: 1 | 2; ruleMode: RuleMode; state: Omit<State, 'undoState'>; prng: PrngSnapshot; stateDigest: string; economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a'; }
+export interface SaveEnvelope { saveVersion: 1 | 2; ruleMode: RuleMode; state: Omit<State, 'undoState'>; prng: PrngSnapshot; stateDigest: string; economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b'; }
 export class SaveRejectedError extends Error { readonly eventType: 'event-save-rejected' | 'event-load-rejected'; constructor(message: string, eventType: 'event-save-rejected' | 'event-load-rejected') { super(message); this.name = 'SaveRejectedError'; this.eventType = eventType; } }
 export interface DerivedAttributes { martial: number; intellect: number; command: number; defense: number; troopLimit: number; stamina: number; }
