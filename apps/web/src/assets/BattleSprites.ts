@@ -40,6 +40,7 @@ const formations: Record<TroopType, readonly [string, string]> = {
   mobile: ['M-22 13L-21 4L-16-5L-5-7L2 0L7-12L15-16L21-10L18-2L11-1L8 10L15 18H11L3 12L-8 12L-16 18H-20L-13 7L-18 8Z', 'M-12-2V-23L8-19L-1-14L-12-15M9-10L14-8'],
   guard: ['M-19-11L-7-17L6-11V4L2 12L-7 18L-16 12L-19 4Z', 'M-7-13V13M-16 0H3M15 18V-21H22L19-14L15-12'],
   naval: ['M-23 5H22L14 15H-15ZM-3-20Q9-18 12 2H-3ZM-6-14Q-14-11-17 2H-6Z', 'M-22 19Q-16 14-10 19T2 19T14 19T25 19M-3-23V5'],
+  archer: ['M-15-16L-5-20L5-14L12-4L7 10L-4 17L-15 10L-20 0Z', 'M-22-5Q0 14 22-5M-4-18V18'],
 };
 const badges: Record<StatusEffect['kind'], readonly [string, string]> = {
   disrupted: ['#f4b074', 'M-1-3L1-1L-1 1L1 3'], rallied: ['#a7edd9', 'M-3 1L0-2L3 1M0-2V3'],

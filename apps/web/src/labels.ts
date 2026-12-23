@@ -2,8 +2,8 @@ import type { Command, SimEvent, State } from '@bawang-dalu/core-sim';
 
 export const modeLabel = { classic: '经典节奏', modernized: '现代改良' } as const;
 export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
-export const troopTraits = { mobile: '高机动：基础移动 4 格', guard: '固守：全国战役中所受攻击伤害降低 10%', naval: '射程 2 格，水战减伤且便于水上机动' } as const;
-export const troopLabel = { mobile: '骑兵', guard: '步兵', naval: '水师' } as const;
+export const troopTraits = { mobile: '高机动：基础移动 4 格', guard: '固守：全国战役中所受攻击伤害降低 10%', naval: '射程 2 格，水战减伤且便于水上机动', archer: '远射：射程 3 格，山地机动稳定' } as const;
+export const troopLabel = { mobile: '骑兵', guard: '步兵', naval: '水师', archer: '弓兵' } as const;
 export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地' } as const;
 export const statusLabel = { disrupted: '扰乱', rallied: '振奋', burning: '灼烧', slowed: '迟缓', fortified: '固守' } as const;
 export const battleLabel = { field: '野战', siege: '攻城' } as const;
@@ -11,18 +11,18 @@ export const restoreLabel = { 'month-start': '月初', 'pre-dispatch': '出征�
 export const scenarioTitle = { 'five-city': '中原初战', 'national-campaign': '汉末群雄' } as const;
 export const scenarioLabel = { 'five-city': '中原初战 · 五城教学剧本', 'national-campaign': '汉末群雄 · 200年官渡风云' } as const;
 export const aiDifficultyLabel = { classic: '经典 AI', standard: '标准 AI', advanced: '进阶 AI' } as const;
-export const delegationLabel = { balanced: '均衡发展', farm: '优先农田', commerce: '优先商贸', defense: '优先城防' } as const;
+export const delegationLabel = { balanced: '均衡发展', farm: '优先农田', commerce: '优先商贸', defense: '优先城防', pacify: '优先安民' } as const;
 export const delegationDisclaimer = '委任仅限内政与城防，不自动出征、卖装备或处置俘虏。';
 export const officerStatusLabel = { stationed: '驻守', 'on-expedition': '出征', inactive: '在野', captured: '俘虏' } as const;
-export const equipmentLabel = { weapon: '兵刃', armor: '甲胄', mount: '坐骑' } as const;
+export const equipmentLabel = { weapon: '兵刃', armor: '甲胄', mount: '坐骑', book: '兵书', aid: '医护' } as const;
 export const tacticEffect = {
   'tactic-disrupt': '扰乱敌阵，削弱下一次攻击', 'tactic-rally': '鼓舞己方，恢复体力并使其振奋',
   'tactic-fire': '使敌方灼烧，每轮损兵，水域削弱效果', 'tactic-flood': '目标近水时更易成功，损兵并减缓敌军',
   'tactic-ambush': '突袭敌军，损兵并扰乱；山地效果更佳', 'tactic-repair': '加固己方防御，守方可修复城门',
 } as const;
-export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
+export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', pacifyCity: '安抚民心', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
 const commandLabels: Record<Command['type'], string> = {
-  ...domesticLabel, transportSupply: '运输粮草', recruitOfficer: '招募将领', transferEquipment: '调配装备',
+  ...domesticLabel, transportSupply: '运输粮草', tradeFood: '米市交易', assignTroops: '编练部队', moveOfficer: '调动将领', searchCity: '寻访名士', rewardOfficer: '赏赐将领', recruitOfficer: '招募将领', transferEquipment: '调配装备',
   changeTroopType: '更换兵种', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任',
   proposeTruce: '提议停战', demandSurrender: '劝降势力', persuadePrisoner: '说服俘虏', releasePrisoner: '释放俘虏', dismissPrisoner: '遣散俘虏',
   dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',

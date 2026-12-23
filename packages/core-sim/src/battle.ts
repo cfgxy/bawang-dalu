@@ -9,6 +9,7 @@ export const troopProfiles = {
   mobile: { movement: 4, terrainCosts: { plain: 1, water: 2, mountain: 3 }, attackRange: 1 },
   guard: { movement: 3, terrainCosts: { plain: 1, water: 3, mountain: 2 }, attackRange: 1 },
   naval: { movement: 3, terrainCosts: { plain: 2, water: 1, mountain: 3 }, attackRange: 2 },
+  archer: { movement: 4, terrainCosts: { plain: 1, water: 2, mountain: 2 }, attackRange: 3 },
 } as const;
 type Point = { x: number; y: number };
 function getBattle(state: State): Battle | null { return state.battle; }

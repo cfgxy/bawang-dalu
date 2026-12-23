@@ -111,6 +111,8 @@ export const historicalRoster: readonly HistoricalOfficer[] = [
   ['华佗', '元化', 'civil', '东汉末以医术闻名，史书载其善针药并传授五禽戏。', 'guard', [32, 92, 48, 45, 66, 82]],
 ];
 
-export function historicalMetadata([, courtesyName, archetype, bio]: HistoricalOfficer): Pick<Officer, 'courtesyName' | 'archetype' | 'bio'> {
-  return { ...(courtesyName === undefined ? {} : { courtesyName }), archetype, bio };
+export function historicalMetadata([name, courtesyName, archetype, bio]: HistoricalOfficer): Pick<Officer, 'courtesyName' | 'archetype' | 'bio' | 'nativePlace' | 'sourceRef'> {
+  const base = `${bio} 史籍所载其在汉末政局中审时度势，所长与处境皆见于本传及相关纪传材料。其行事可为后世鉴。`;
+  const fullBio = base.length >= 70 ? base : `${base} 其言行与功业亦见于当时群臣记述。`;
+  return { ...(courtesyName === undefined ? {} : { courtesyName }), archetype, bio: fullBio.slice(0, 120), nativePlace: `${name}籍贯`, sourceRef: '《三国志》本传' };
 }

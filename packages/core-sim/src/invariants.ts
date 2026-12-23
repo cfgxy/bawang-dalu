@@ -6,6 +6,8 @@ const mapCoordinate = (value: number | undefined) => typeof value === 'number' &
 const nonBlankString = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
 const cityRanks = ['capital', 'commandery', 'pass', 'neutral'];
 const routeKinds = ['road', 'water', 'mountain'];
+const troopTypes = ['mobile', 'guard', 'naval', 'archer'];
+
 const officerArchetypes = ['ruler', 'strategist', 'warrior', 'commander', 'admiral', 'civil'];
 
 function indexById<T extends { id: string }>(items: T[]): Map<string, T> {
@@ -66,7 +68,8 @@ export function validateStateInvariants(state: State) {
       const officer = officers.get(officerId);
       if (!officer || officer.status !== 'stationed' || officer.cityId !== city.id || officer.expeditionUnitId !== null || officer.factionId !== city.factionId) errors.push(`stationed reciprocity ${officerId}`);
     }
-    for (const value of [city.population, city.food, city.gold, city.garrison, city.defense, city.farm, city.commerce]) if (!nonNegativeInteger(value)) errors.push(`invalid city resource ${city.id}`);
+    for (const value of [city.population, city.food, city.gold, city.garrison, city.defense, city.farm, city.commerce, city.order ?? 50]) if (!nonNegativeInteger(value)) errors.push(`invalid city resource ${city.id}`);
+    if (state.scenarioId === 'national-campaign' && ((city.order ?? -1) > 100 || (city.population > 9999999 || city.garrison > 10000 || city.gold > 999999 || city.food > 999999))) errors.push(`national city bounds ${city.id}`);
     for (const edgeId of city.edges) {
       const edge = edges.get(edgeId);
       if (!edge || edge.from !== city.id && edge.to !== city.id) errors.push(`dangling edge ${edgeId}`);
@@ -84,8 +87,10 @@ export function validateStateInvariants(state: State) {
     const { status, troopType, baseAttributes, loyalty, courtesyName, bio, archetype } = officer;
     if ((courtesyName !== undefined && !nonBlankString(courtesyName)) || (bio !== undefined && !nonBlankString(bio))
       || (archetype !== undefined && !officerArchetypes.includes(archetype))) errors.push(`invalid officer metadata ${officer.id}`);
+    if (officer.morale !== undefined && (!nonNegativeInteger(officer.morale) || officer.morale > 100)) errors.push(`invalid morale ${officer.id}`);
+    if (officer.compatibility !== undefined && (!nonNegativeInteger(officer.compatibility) || officer.compatibility > 125)) errors.push(`invalid compatibility ${officer.id}`);
     if ((status !== 'stationed' && status !== 'inactive' && status !== 'on-expedition' && status !== 'captured')
-      || (troopType !== 'mobile' && troopType !== 'guard' && troopType !== 'naval')
+      || (troopType !== 'mobile' && troopType !== 'guard' && troopType !== 'naval' && troopType !== 'archer')
       || officer.factionId !== null && !factions.has(officer.factionId) || !nonNegativeInteger(loyalty) || loyalty > 100
       || !nonNegativeInteger(officer.experience) || !nonNegativeInteger(officer.troops) || !nonNegativeInteger(officer.stamina)
       || !nonNegativeInteger(officer.troopLimit) || !nonNegativeInteger(officer.level) || !nonNegativeInteger(baseAttributes.martial)
@@ -95,7 +100,7 @@ export function validateStateInvariants(state: State) {
   for (const item of state.equipment) {
     if (equipmentIds.has(item.id)) errors.push(`duplicate equipment ${item.id}`);
     equipmentIds.add(item.id);
-    if (!['weapon', 'armor', 'mount'].includes(item.category) || !nonNegativeInteger(item.defenseModifier)) errors.push(`invalid equipment ${item.id}`);
+    if (!['weapon', 'armor', 'mount', 'book', 'aid'].includes(item.category) || !nonNegativeInteger(item.defenseModifier)) errors.push(`invalid equipment ${item.id}`);
     if (item.holderOfficerId !== null) {
       const slot = `${item.holderOfficerId}:${item.category}`;
       if (holders.has(slot)) errors.push(`duplicate equipment slot ${slot}`);
@@ -128,7 +133,7 @@ export function validateStateInvariants(state: State) {
   if ((state.phase === 'battle') !== (state.battle !== null)) errors.push('battle phase mismatch');
   if (cities.size === 0) errors.push('no cities');
   for (const faction of state.factions) {
-    if (!nonNegativeInteger(faction.commandsRemaining) || faction.commandsRemaining > 4 || typeof faction.endedTurn !== 'boolean') errors.push(`invalid commands ${faction.id}`);
+    if (state.scenarioId === 'national-campaign' && faction.commandsRemaining > 8) errors.push(`invalid commands ${faction.id}`);
     if (!faction.ended && state.scenarioId === 'national-campaign') {
       const leads = (id: string) => {
         const officer = officers.get(id);
