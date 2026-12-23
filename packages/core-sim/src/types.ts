@@ -21,7 +21,7 @@ export interface City {
   id: string; name: string; factionId: string | null; defense: number; fortified: boolean;
   stationedOfficers: string[]; population: number; farm: number; commerce: number;
   food: number; gold: number; garrison: number; edges: string[];
-  order?: number; cityMultiplier?: number;
+  order?: number; cityMultiplier?: number; starving?: boolean;
   x?: number; y?: number; region?: string; rank?: CityRank; delegation?: DelegationPolicy | null;
 }
 export interface Faction { id: string; name: string; rulerOfficerId: string; successorOfficerId: string | null; player: boolean; endedTurn: boolean; commandsRemaining: number; ended?: boolean; }
@@ -35,7 +35,7 @@ export interface Officer {
   morale?: number; compatibility?: number; nativePlace?: string; sourceRef?: string; discovered?: boolean;
   discoveryCityId?: string | null; availableFromYear?: number; shakenMonths?: number;
 }
-export interface Equipment { id: string; name: string; category: 'weapon' | 'armor' | 'mount' | 'book' | 'aid'; defenseModifier: number; martialModifier?: number; movementModifier?: number; holderOfficerId: string | null; ownerType?: 'officer' | 'cityVault' | 'factionVault' | 'lost'; ownerCityId?: string | null; ownerFactionId?: string | null; discoveryCityId?: string | null; }
+export interface Equipment { id: string; name: string; category: 'weapon' | 'armor' | 'mount' | 'book' | 'aid'; defenseModifier: number; martialModifier?: number; intellectModifier?: number; commandModifier?: number; politicsModifier?: number; movementModifier?: number; holderOfficerId: string | null; ownerType?: 'officer' | 'cityVault' | 'factionVault' | 'lost'; ownerCityId?: string | null; ownerFactionId?: string | null; discoveryCityId?: string | null; }
 export interface Tactic { id: string; name: string; category: 'control' | 'support'; range: number; staminaCost: number; effect?: StatusEffect['kind']; }
 export interface Edge { id: string; from: string; to: string; transitLoss: number; routeKind?: RouteKind; corridor?: string; }
 export interface BattleTile { x: number; y: number; terrain: Terrain; }

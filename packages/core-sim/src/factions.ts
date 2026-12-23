@@ -22,26 +22,28 @@ export function monthlyCityConsumption(state: State, city: City): number {
 export function rollOverMonth(state: State): SimEvent[] {
   const events: SimEvent[] = [];
   if (state.scenarioId === 'national-campaign' && state.economyModel === 'seasonal-v2') {
-    const harvestCities: string[] = []; let harvestTotal = 0; const harvestKind = state.month === 3 ? 'gold' : state.month === 9 ? 'food' : undefined;
+    const nextMonth = (state.month + 1) % 12;
+    const harvestCities: string[] = []; let harvestTotal = 0; const harvestKind = nextMonth === 3 ? 'gold' : nextMonth === 9 ? 'food' : undefined;
     for (const city of state.cities) {
       const stationed = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id);
       const use = monthlyFoodUse(city, stationed.reduce((sum, officer) => sum + officer.troops, 0));
       const available = city.food;
       city.food = Math.max(0, city.food - use);
+      city.starving = available === 0 && use > 0;
       const shortage = Math.max(0, use - available);
       if (shortage > 0) {
         const multiplier = available === 0 ? 2 : 1;
-        city.garrison = Math.max(0, city.garrison - Math.min(Math.ceil(shortage * 5 * multiplier), Math.floor(city.garrison * .2)));
+        city.garrison = Math.max(0, city.garrison - Math.min(Math.ceil(shortage * 5 * multiplier), Math.floor(city.garrison * (available === 0 ? .4 : .2))));
         city.order = Math.max(0, (city.order ?? 50) - Math.min(5, Math.ceil(shortage / 100)) * multiplier);
         for (const officer of stationed) officer.stamina = Math.max(0, officer.stamina - 5 * multiplier);
         events.push({ type: 'event-food-shortage', step: state.step + 1, cityId: city.id, shortage });
       }
       city.population = Math.min(9999999, city.population + Math.floor(city.population * (.001 + .0015 * (city.order ?? 50) / 100)));
       for (const officer of stationed) officer.stamina = Math.min(100, officer.stamina + (shortage ? 10 : 22));
-      if (city.order !== undefined && state.month === 3) { const gain = seasonalGoldIncome(city.population, city.commerce, city.order, city.cityMultiplier ?? 1); city.gold = Math.min(999999, city.gold + gain); harvestCities.push(city.id); harvestTotal += gain; }
-      if (city.order !== undefined && state.month === 9) { const gain = seasonalFoodIncome(city.population, city.farm, city.order, city.cityMultiplier ?? 1); city.food = Math.min(999999, city.food + gain); harvestCities.push(city.id); harvestTotal += gain; }
+      if (city.order !== undefined && nextMonth === 3) { const gain = seasonalGoldIncome(city.population, city.commerce, city.order, city.cityMultiplier ?? 1); city.gold = Math.min(999999, city.gold + gain); harvestCities.push(city.id); harvestTotal += gain; }
+      if (city.order !== undefined && nextMonth === 9) { const gain = seasonalFoodIncome(city.population, city.farm, city.order, city.cityMultiplier ?? 1); city.food = Math.min(999999, city.food + gain); harvestCities.push(city.id); harvestTotal += gain; }
     }
-    if (harvestKind) events.push({ type: 'event-seasonal-harvest', step: state.step + 1, kind: harvestKind, totalGain: harvestTotal, cities: harvestCities });
+    if (harvestKind) events.push({ type: 'event-seasonal-harvest', step: state.step + 1, kind: harvestKind, month: nextMonth, totalGain: harvestTotal, cities: harvestCities });
   } else {
     for (const city of state.cities) {
       const consumption = monthlyCityConsumption(state, city);
@@ -53,7 +55,7 @@ export function rollOverMonth(state: State): SimEvent[] {
       city.gold = calculateCityOutput(city.population, city.commerce, city.farm, city.gold, 'gold', 0, state.ruleMode);
     }
   }
-  for (const officer of state.officers.filter((item) => item.loyalty < 25)) {
+  if (state.scenarioId === 'national-campaign' && state.economyModel === 'seasonal-v2') for (const officer of state.officers.filter((item) => item.loyalty < 25)) {
     const draw = drawUint32(state.prng); state.prng = draw.next;
     if (draw.value % 100 < 5) { officer.shakenMonths = Math.max(1, officer.shakenMonths ?? 0); events.push({ type: 'event-loyalty-unrest', step: state.step + 1, officerId: officer.id, factionId: officer.factionId }); }
   }

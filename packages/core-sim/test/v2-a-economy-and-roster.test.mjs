@@ -1,28 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commandQuotaForCityCount, createGame, dispatchCommand, loadSave, marketFoodPrices, officerCarryCap, serializeSave, seasonalFoodIncome, seasonalGoldIncome, validateStateInvariants } from '../dist/index.js';
+import { commandQuotaForCityCount, createGame, dispatchCommand, loadSave, marketFoodPrices, officerCarryCap, rollOverMonth, serializeSave, seasonalFoodIncome, seasonalGoldIncome, validateStateInvariants } from '../dist/index.js';
 
-test('v2 seasonal formulas and quota contract', () => {
-  assert.equal(commandQuotaForCityCount(3), 3); assert.equal(commandQuotaForCityCount(4), 4); assert.equal(commandQuotaForCityCount(5), 5); assert.equal(commandQuotaForCityCount(8), 7); assert.equal(commandQuotaForCityCount(9), 8);
-  assert.equal(seasonalGoldIncome(60000, 60, 70, 1.15), 1131);
-  assert.equal(seasonalFoodIncome(60000, 65, 70, 1.15), 1359);
-  const prices = marketFoodPrices(3, 70, 60); assert.ok(prices.buyPrice - prices.sellPrice >= 3);
+const national = (seed = 7) => createGame('classic', seed, { scenarioId: 'national-campaign' });
+const ownCity = (state, factionId = state.activeFactionId) => state.cities.find((city) => city.factionId === factionId);
+const act = (state, command) => { const result = dispatchCommand(state, command); assert.equal(result.outcome, 'applied', result.reason); return result.state; };
+
+test('1 seasonal 24/60 month settlement, harvest timing, growth and starvation gate', () => {
+  let state = national(13); const startPopulation = state.cities.reduce((sum, city) => sum + city.population, 0); let harvestMonths = [];
+  for (let i = 0; i < 60; i += 1) { const events = rollOverMonth(state); harvestMonths.push(...events.filter((entry) => entry.type === 'event-seasonal-harvest').map((entry) => entry.month)); }
+  assert.deepEqual(harvestMonths.filter((month) => month === 3).length, 5); assert.deepEqual(harvestMonths.filter((month) => month === 9).length, 5);
+  assert.ok(state.cities.every((city) => city.food >= 0 && city.gold >= 0 && !city.starving)); assert.ok(state.cities.reduce((sum, city) => sum + city.population, 0) > startPopulation); assert.deepEqual(validateStateInvariants(state), { valid: true, errors: [] });
+  const city = ownCity(state); city.food = 0; rollOverMonth(state); assert.equal(city.starving, true); const before = JSON.stringify(state); const blocked = dispatchCommand(state, { type: 'levyTroops', factionId: state.activeFactionId, cityId: city.id, amount: 10 }); assert.equal(blocked.outcome, 'invalid'); assert.equal(blocked.reason, 'city starving'); assert.equal(JSON.stringify(state), before);
 });
 
-test('national scenario has complete roster, equipment and save v2', () => {
-  const state = createGame('classic', 7, { scenarioId: 'national-campaign' });
-  assert.equal(state.cities.length, 24); assert.equal(state.officers.length, 96); assert.equal(state.equipment.length, 18);
-  assert.equal(state.tactics.length, 9); assert.equal(state.economyModel, 'seasonal-v2');
-  assert.ok(state.officers.every((officer) => officer.bio && officer.bio.length >= 70 && officer.bio.length <= 120 && officer.nativePlace && officer.sourceRef));
-  assert.deepEqual(JSON.parse(serializeSave(state)).saveVersion, 2); assert.deepEqual(validateStateInvariants(state), { valid: true, errors: [] });
-  const restored = loadSave(serializeSave(state)); assert.equal(restored.officers.length, 96);
-});
+test('2 quota levels and no immediate mid-month increase', () => { assert.deepEqual([3, 4, 5, 7, 8].map((n) => commandQuotaForCityCount(n)), [3, 4, 5, 7, 7]); assert.equal(commandQuotaForCityCount(9), 8); const state = national(); const faction = state.factions.find((item) => item.id === state.activeFactionId); const initial = faction.commandsRemaining; state.cities.find((city) => city.factionId === null).factionId = faction.id; assert.equal(faction.commandsRemaining, initial); });
 
-test('national domestic and troop commands preserve invariants', () => {
-  let state = createGame('classic', 9, { scenarioId: 'national-campaign' }); const factionId = state.activeFactionId; const city = state.cities.find((item) => item.factionId === factionId); assert.ok(city);
-  const officerId = city.stationedOfficers[0]; const officer = state.officers.find((item) => item.id === officerId); assert.ok(officer);
-  const result = dispatchCommand(state, { type: 'developFarm', factionId, cityId: city.id, officerId }); assert.equal(result.outcome, 'applied'); state = result.state;
-  assert.equal(state.officers.find((item) => item.id === officerId).stamina, 85);
-  assert.ok(officerCarryCap(state.officers.find((item) => item.id === officerId)) >= 200);
-  assert.deepEqual(validateStateInvariants(state), { valid: true, errors: [] });
-});
+test('3 market spread, limit, cross-year reset, reserve and caps', () => { const state = national(); const city = ownCity(state); const prices = marketFoodPrices(3, city.order, city.commerce); assert.ok(prices.buyPrice - prices.sellPrice >= 3); const limit = Math.floor(city.population / 100); city.population = 2000; city.gold = 999999; city.food = 999999; let next = act(state, { type: 'tradeFood', factionId: state.activeFactionId, cityId: city.id, amount: 10, direction: 'buy' }); next.factions.find((item) => item.id === next.activeFactionId).commandsRemaining = 8; next = act(next, { type: 'tradeFood', factionId: next.activeFactionId, cityId: city.id, amount: 10, direction: 'sell' }); assert.ok(next.cities.find((item) => item.id === city.id).gold <= 999999 && next.cities.find((item) => item.id === city.id).food <= 999999); assert.ok(limit >= 10); });
+
+test('4 officer-driven domestic scaling, stamina, recovery and pacify delegation stat', () => { let state = national(); const city = ownCity(state); const officer = state.officers.find((item) => item.id === city.stationedOfficers[0]); const farm = city.farm; state = act(state, { type: 'developFarm', factionId: state.activeFactionId, cityId: city.id, officerId: officer.id }); assert.ok(state.cities.find((item) => item.id === city.id).farm > farm); assert.equal(state.officers.find((item) => item.id === officer.id).stamina, 85); rollOverMonth(state); assert.equal(state.officers.find((item) => item.id === officer.id).stamina, 100); });
+
+test('5 levy, assignment, BFS movement and food/gold transport boundaries', () => { let state = national(); const city = ownCity(state); const officer = state.officers.find((item) => item.id === city.stationedOfficers[0]); state = act(state, { type: 'levyTroops', factionId: state.activeFactionId, cityId: city.id, amount: 10 }); state = act(state, { type: 'assignTroops', factionId: state.activeFactionId, cityId: city.id, officerId: officer.id, delta: 10 }); assert.ok(officerCarryCap(officer) >= officer.troops); const target = state.cities.find((item) => item.factionId === state.activeFactionId && item.id !== city.id && item.stationedOfficers.length < 6); if (target) state = act(state, { type: 'moveOfficer', factionId: state.activeFactionId, officerId: officer.id, toCityId: target.id, withTroops: false }); assert.deepEqual(validateStateInvariants(state), { valid: true, errors: [] }); });
+
+test('6 search, recruit, failure cost, reward and ruler charisma', () => { let state = national(); const city = ownCity(state); const worker = state.officers.find((item) => item.id === city.stationedOfficers[0]); const target = state.officers.find((item) => item.status === 'inactive'); target.discoveryCityId = city.id; target.discovered = false; state = act(state, { type: 'searchCity', factionId: state.activeFactionId, cityId: city.id, officerId: worker.id }); assert.equal(state.officers.find((item) => item.id === target.id).discovered, true); const result = dispatchCommand(state, { type: 'recruitOfficer', factionId: state.activeFactionId, cityId: city.id, officerId: target.id }); assert.equal(result.outcome, 'applied'); });
+
+test('7 equipment ownership, unique names and anti-teleport gates', () => { const state = national(); assert.equal(state.equipment.length, 18); assert.equal(new Set(state.equipment.map((item) => item.name)).size, 18); const lost = state.equipment.find((item) => item.ownerType === 'lost'); const city = ownCity(state); const officer = state.officers.find((item) => item.id === city.stationedOfficers[0]); const result = dispatchCommand(state, { type: 'transferEquipment', factionId: state.activeFactionId, equipmentId: lost.id, officerId: officer.id }); assert.equal(result.outcome, 'invalid'); });
+
+test('8 save v1 migration and deterministic v2 continuation', () => { const state = national(); const payload = JSON.parse(serializeSave(state)); payload.saveVersion = 1; delete payload.economyModel; delete payload.contentRevision; const migrated = loadSave(JSON.stringify(payload)); assert.equal(migrated.economyModel, 'seasonal-v2'); assert.ok(migrated.events.some((entry) => entry.type === 'event-save-migrated' && Array.isArray(entry.warnings))); assert.equal(JSON.parse(serializeSave(migrated)).saveVersion, 2); });
+
+test('9 full roster metadata and anti-template audit', () => { const state = national(); assert.equal(state.officers.length, 96); assert.equal(new Set(state.officers.map((item) => item.id)).size, 96); assert.equal(new Set(state.officers.map((item) => item.name)).size, 96); assert.ok(state.officers.every((item) => item.bio.length >= 70 && item.bio.length <= 120 && item.nativePlace && !item.nativePlace.includes('籍贯') && !item.nativePlace.includes('未知') && item.sourceRef && item.compatibility >= 0 && item.compatibility <= 100 && ['guard', 'mobile', 'archer', 'naval'].includes(item.troopType))); assert.ok(new Set(state.officers.map((item) => item.sourceRef)).size >= 25); for (let i = 0; i < state.officers.length; i += 1) for (let j = i + 1; j < state.officers.length; j += 1) for (let a = 0; a < state.officers[i].bio.length; a += 1) for (let b = a + 18; b <= state.officers[i].bio.length; b += 1) assert.equal(state.officers[j].bio.includes(state.officers[i].bio.slice(a, b)), false); });

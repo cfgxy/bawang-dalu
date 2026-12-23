@@ -18,7 +18,7 @@ export const equipmentLabel = { weapon: '兵刃', armor: '甲胄', mount: '坐�
 export const tacticEffect = {
   'tactic-disrupt': '扰乱敌阵，削弱下一次攻击', 'tactic-rally': '鼓舞己方，恢复体力并使其振奋',
   'tactic-fire': '使敌方灼烧，每轮损兵，水域削弱效果', 'tactic-flood': '目标近水时更易成功，损兵并减缓敌军',
-  'tactic-ambush': '突袭敌军，损兵并扰乱；山地效果更佳', 'tactic-repair': '加固己方防御，守方可修复城门',
+  'tactic-ambush': '突袭敌军，损兵并扰乱；山地效果更佳', 'tactic-rockfall': '借山势落石，扰乱敌阵', 'tactic-feint': '伪报惑敌，扰乱其阵脚', 'tactic-heal': '急救伤兵，稳定阵脚', 'tactic-repair': '加固己方防御，守方可修复城门',
 } as const;
 export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', pacifyCity: '安抚民心', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
 const commandLabels: Record<Command['type'], string> = {

@@ -62,7 +62,7 @@ export function validateStateInvariants(state: State) {
     }
     if (state.scenarioId === 'national-campaign' && (!mapCoordinate(city.x) || !mapCoordinate(city.y) || !city.region)) errors.push(`invalid city map position ${city.id}`);
     if (city.rank !== undefined && !cityRanks.includes(city.rank)) errors.push(`invalid city rank ${city.id}`);
-    if (city.delegation != null && (!city.factionId || !['balanced', 'farm', 'commerce', 'defense'].includes(city.delegation))) errors.push(`invalid delegation ${city.id}`);
+    if (city.delegation != null && (!city.factionId || !['balanced', 'farm', 'commerce', 'defense', 'pacify'].includes(city.delegation))) errors.push(`invalid delegation ${city.id}`);
     for (const [index, officerId] of city.stationedOfficers.entries()) {
       if (city.stationedOfficers.indexOf(officerId) !== index) errors.push(`duplicate city officer ${officerId}`);
       const officer = officers.get(officerId);
@@ -88,7 +88,7 @@ export function validateStateInvariants(state: State) {
     if ((courtesyName !== undefined && !nonBlankString(courtesyName)) || (bio !== undefined && !nonBlankString(bio))
       || (archetype !== undefined && !officerArchetypes.includes(archetype))) errors.push(`invalid officer metadata ${officer.id}`);
     if (officer.morale !== undefined && (!nonNegativeInteger(officer.morale) || officer.morale > 100)) errors.push(`invalid morale ${officer.id}`);
-    if (officer.compatibility !== undefined && (!nonNegativeInteger(officer.compatibility) || officer.compatibility > 125)) errors.push(`invalid compatibility ${officer.id}`);
+    if (officer.compatibility !== undefined && (!nonNegativeInteger(officer.compatibility) || officer.compatibility > 100)) errors.push(`invalid compatibility ${officer.id}`);
     if ((status !== 'stationed' && status !== 'inactive' && status !== 'on-expedition' && status !== 'captured')
       || (troopType !== 'mobile' && troopType !== 'guard' && troopType !== 'naval' && troopType !== 'archer')
       || officer.factionId !== null && !factions.has(officer.factionId) || !nonNegativeInteger(loyalty) || loyalty > 100
@@ -101,6 +101,8 @@ export function validateStateInvariants(state: State) {
     if (equipmentIds.has(item.id)) errors.push(`duplicate equipment ${item.id}`);
     equipmentIds.add(item.id);
     if (!['weapon', 'armor', 'mount', 'book', 'aid'].includes(item.category) || !nonNegativeInteger(item.defenseModifier)) errors.push(`invalid equipment ${item.id}`);
+    if (state.scenarioId === 'national-campaign' && item.holderOfficerId !== null) { const holder = officers.get(item.holderOfficerId); if (item.ownerType !== 'officer' || item.ownerFactionId !== holder?.factionId) errors.push(`equipment ownership ${item.id}`); }
+    if (state.scenarioId === 'national-campaign' && item.ownerType === 'lost' && (item.holderOfficerId !== null || item.ownerFactionId !== null || item.ownerCityId !== null)) errors.push(`lost equipment ownership ${item.id}`);
     if (item.holderOfficerId !== null) {
       const slot = `${item.holderOfficerId}:${item.category}`;
       if (holders.has(slot)) errors.push(`duplicate equipment slot ${slot}`);
@@ -133,7 +135,7 @@ export function validateStateInvariants(state: State) {
   if ((state.phase === 'battle') !== (state.battle !== null)) errors.push('battle phase mismatch');
   if (cities.size === 0) errors.push('no cities');
   for (const faction of state.factions) {
-    if (state.scenarioId === 'national-campaign' && faction.commandsRemaining > 8) errors.push(`invalid commands ${faction.id}`);
+    if (!nonNegativeInteger(faction.commandsRemaining) || faction.commandsRemaining > (state.scenarioId === 'national-campaign' ? 8 : 4) || typeof faction.endedTurn !== 'boolean') errors.push(`invalid commands ${faction.id}`);
     if (!faction.ended && state.scenarioId === 'national-campaign') {
       const leads = (id: string) => {
         const officer = officers.get(id);

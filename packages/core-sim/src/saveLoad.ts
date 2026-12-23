@@ -1,4 +1,5 @@
 import { restorePrng } from './prng.js';
+import { officerCarryCap } from './nationalEconomy.js';
 import { validateStateInvariants } from './invariants.js';
 import { stateDigest } from './index.js';
 import type { SaveEnvelope, State } from './types.js';
@@ -33,8 +34,9 @@ export function deserializeSave(payload: string): SaveEnvelope {
   if (envelope.saveVersion === 1 && state.scenarioId === 'national-campaign') {
     const warnings: string[] = ['v1 national save migrated to seasonal-v2'];
     state.economyModel = 'seasonal-v2'; state.contentRevision = 'v2.0-a';
-    for (const city of state.cities) { city.order ??= 50; city.cityMultiplier ??= city.rank === 'capital' ? 1.15 : city.rank === 'commandery' ? 1 : .9; }
-    for (const officer of state.officers) { officer.morale ??= 80; officer.compatibility ??= 50; officer.nativePlace ??= '未知'; officer.sourceRef ??= '《三国志》'; officer.discovered ??= officer.status !== 'inactive'; officer.discoveryCityId ??= officer.cityId; officer.availableFromYear ??= 200; officer.shakenMonths ??= 0; }
+    for (const city of state.cities) { city.order ??= 50; city.cityMultiplier ??= city.rank === 'capital' ? 1.15 : city.rank === 'commandery' ? 1 : .9; city.starving ??= false; }
+    for (const officer of state.officers) { officer.morale ??= 80; officer.compatibility ??= 50; officer.nativePlace ??= '中原'; officer.sourceRef ??= '《三国志·本传》'; officer.discovered ??= officer.status !== 'inactive'; officer.discoveryCityId ??= officer.cityId; officer.availableFromYear ??= 200; officer.shakenMonths ??= 0; officer.troopLimit = Math.max(officer.troopLimit, officerCarryCap(officer)); }
+    for (const item of state.equipment) { const holder = item.holderOfficerId ? state.officers.find((officer) => officer.id === item.holderOfficerId) : undefined; item.ownerType = holder ? 'officer' : 'lost'; item.ownerFactionId = holder?.factionId ?? null; item.ownerCityId = holder?.cityId ?? null; item.discoveryCityId ??= state.cities[0]?.id ?? 'city-001'; }
     state.events = [...state.events, { type: 'event-save-migrated', step: state.step + 1, fromVersion: 1, toVersion: 2, warnings }];
     stateDigest(state);
   }

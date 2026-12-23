@@ -12,7 +12,7 @@
 
 民忠倍率：`orderMultiplier(order) = order < 40 ? 0.70 : order < 60 ? 0.85 : order < 80 ? 1.00 : order < 95 ? 1.15 : 1.25`。
 
-四月（`month0 === 3`）收金：`floor((pop / 1000) * (8 + 14 * commerce / 100) * orderMultiplier(order) * cityMultiplier)`；十月（`month0 === 9`）收粮：`floor((pop / 1000) * (8 + 18 * farm / 100) * orderMultiplier(order) * cityMultiplier)`。收成每年各一次、库存封顶 999,999，并写 `event-seasonal-harvest`。
+四月（进入月的 `nextMonth === 3`）收金：`floor((pop / 1000) * (8 + 14 * commerce / 100) * orderMultiplier(order) * cityMultiplier)`；十月（进入月的 `nextMonth === 9`）收粮：`floor((pop / 1000) * (8 + 18 * farm / 100) * orderMultiplier(order) * cityMultiplier)`。收成每年各一次、库存封顶 999,999，并写 `event-seasonal-harvest`。
 
 月粮耗为 `ceil((city.garrison + sum(stationedOfficer.troops)) / 40)`；战中/行军月额外 `ceil(troops / 50)`。`rollOverMonth` 顺序固定为：先扣粮并进行非毁灭性缺粮惩罚；再人口自然增长 `pop += floor(pop * (0.001 + 0.0015 * order / 100))`；驻将有粮恢复 22、无粮恢复 10（均封顶 100）；之后处理单次季收；最后对忠诚低于 25 的将领以确定性 PRNG 5% 写入 `event-loyalty-unrest`，不静默叛变。缺粮不产生负库存，不清空将领兵力。
 
