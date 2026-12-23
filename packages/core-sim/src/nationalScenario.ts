@@ -1,6 +1,6 @@
 import { historicalMetadata, historicalRoster } from './historicalOfficers.js';
 import { seedPrng } from './prng.js';
-import type { City, Edge, Equipment, Faction, GameOptions, Officer, RuleMode, State, Tactic } from './types.js';
+import type { City, CityRank, Edge, Equipment, Faction, GameOptions, Officer, RouteKind, RuleMode, State, Tactic } from './types.js';
 
 type NationalOptions = Omit<GameOptions, 'scenarioId'>;
 const id = (kind: string, number: number) => `${kind}-${String(number).padStart(3, '0')}`;
@@ -9,26 +9,58 @@ export const SCENARIO_START_YEAR = 200;
 
 const regions = ['中原·司兖', '河北·冀并', '江东·扬州', '荆州·襄汉', '益州·巴蜀', '徐淮·沛豫'];
 const citySites = [
-  ['许昌', .51, .46], ['洛阳', .38, .37], ['长安', .21, .32], ['濮阳', .60, .29],
-  ['邺城', .56, .16], ['南皮', .73, .18], ['北平', .87, .12], ['晋阳', .42, .19],
-  ['建业', .86, .58], ['吴郡', .91, .71], ['会稽', .85, .86], ['柴桑', .69, .69],
-  ['襄阳', .44, .62], ['江陵', .43, .77], ['长沙', .60, .85], ['新野', .52, .57],
-  ['成都', .12, .74], ['梓潼', .17, .58], ['江州', .29, .85], ['汉中', .24, .45],
-  ['小沛', .69, .35], ['汝南', .62, .49], ['下邳', .79, .39], ['寿春', .74, .53],
-] as const;
+  ['许昌', .51, .46, 'capital'], ['洛阳', .38, .37, 'capital'], ['长安', .21, .32, 'capital'], ['濮阳', .60, .29, 'pass'],
+  ['邺城', .56, .16, 'capital'], ['南皮', .73, .18, 'commandery'], ['北平', .87, .12, 'commandery'], ['晋阳', .42, .19, 'pass'],
+  ['建业', .86, .58, 'capital'], ['吴郡', .91, .71, 'commandery'], ['会稽', .85, .86, 'commandery'], ['柴桑', .69, .69, 'neutral'],
+  ['襄阳', .44, .62, 'capital'], ['江陵', .43, .77, 'commandery'], ['长沙', .60, .85, 'commandery'], ['新野', .52, .57, 'pass'],
+  ['成都', .12, .74, 'capital'], ['梓潼', .17, .58, 'pass'], ['江州', .29, .85, 'commandery'], ['汉中', .24, .45, 'pass'],
+  ['小沛', .69, .35, 'commandery'], ['汝南', .62, .49, 'commandery'], ['下邳', .79, .39, 'commandery'], ['寿春', .74, .53, 'neutral'],
+] as const satisfies readonly (readonly [name: string, x: number, y: number, rank: CityRank])[];
 const factionNames = ['曹操军', '袁绍军', '孙权军', '刘表军', '刘璋军', '刘备军'];
 
 function makeEdges(): Edge[] {
-  // Undirected land corridors and river routes; the third value is game transit loss.
+  // Route classifications describe the map, not battle terrain or transport rules.
   const links = [
-    [1, 2, 4], [2, 3, 6], [1, 4, 5], [2, 4, 6], [1, 16, 5], [1, 22, 4], [3, 20, 10], // 秦岭栈道
-    [4, 5, 6], [5, 6, 5], [6, 7, 8], [5, 8, 7], [2, 8, 8], [6, 21, 9],
-    [4, 21, 6], [21, 22, 5], [21, 23, 4], [22, 23, 6], [21, 24, 6], [22, 24, 5], [23, 24, 6],
-    [24, 9, 7], [23, 9, 8], [9, 10, 4], [10, 11, 6], [9, 12, 7], [24, 12, 8],
-    [16, 13, 4], [22, 16, 5], [13, 14, 5], [14, 15, 6], [15, 12, 7], [14, 12, 7], // 长江水道
-    [20, 18, 9], [18, 17, 5], [17, 19, 6], [19, 14, 10], // 剑阁、三峡水道
-  ] as const;
-  return links.map(([from, to, transitLoss], index) => ({ id: id('edge', index + 1), from: id('city', from), to: id('city', to), transitLoss }));
+    [1, 2, 4, 'road', '豫洛官道'],
+    [2, 3, 6, 'mountain', '函谷潼关'],
+    [1, 4, 5, 'road', '许兖官道'],
+    [2, 4, 6, 'road', '河洛东道'],
+    [1, 16, 5, 'road', '颍叶官道'],
+    [1, 22, 4, 'road', '颍汝官道'],
+    [3, 20, 10, 'mountain', '秦岭栈道'],
+    [4, 5, 6, 'road', '官渡要道'],
+    [5, 6, 5, 'road', '冀州官道'],
+    [6, 7, 8, 'road', '幽州官道'],
+    [5, 8, 7, 'mountain', '太行井陉'],
+    [2, 8, 8, 'mountain', '河东山道'],
+    [6, 21, 9, 'road', '冀鲁官道'],
+    [4, 21, 6, 'road', '兖徐官道'],
+    [21, 22, 5, 'road', '汝沛官道'],
+    [21, 23, 4, 'road', '泗水驿道'],
+    [22, 23, 6, 'road', '汝泗官道'],
+    [21, 24, 6, 'road', '淮沛官道'],
+    [22, 24, 5, 'road', '颍淮官道'],
+    [23, 24, 6, 'road', '淮泗官道'],
+    [24, 9, 7, 'water', '江淮渡口'],
+    [23, 9, 8, 'water', '广陵渡江'],
+    [9, 10, 4, 'road', '江东官道'],
+    [10, 11, 6, 'mountain', '浙东山道'],
+    [9, 12, 7, 'water', '大江下游'],
+    [24, 12, 8, 'water', '巢湖水道'],
+    [16, 13, 4, 'road', '襄新官道'],
+    [22, 16, 5, 'road', '汝宛官道'],
+    [13, 14, 5, 'water', '汉江水道'],
+    [14, 15, 6, 'water', '湘江水道'],
+    [15, 12, 7, 'water', '洞庭鄱阳'],
+    [14, 12, 7, 'water', '赤壁水道'],
+    [20, 18, 9, 'mountain', '剑阁蜀道'],
+    [18, 17, 5, 'road', '金牛南道'],
+    [17, 19, 6, 'road', '巴蜀官道'],
+    [19, 14, 10, 'water', '三峡水道'],
+  ] as const satisfies readonly (readonly [from: number, to: number, transitLoss: number, routeKind: RouteKind, corridor: string])[];
+  return links.map(([from, to, transitLoss, routeKind, corridor], index) => ({
+    id: id('edge', index + 1), from: id('city', from), to: id('city', to), transitLoss, routeKind, corridor,
+  }));
 }
 
 function makeTactics(): Tactic[] {
@@ -58,7 +90,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
   const edges = makeEdges();
   const tactics = makeTactics();
   const playerFactionId = options.playerFactionId ?? 'faction-001';
-  const cities: City[] = citySites.map(([name, x, y], index) => {
+  const cities: City[] = citySites.map(([name, x, y, rank], index) => {
     const group = Math.floor(index / 4);
     const slot = index % 4;
     const cityId = id('city', index + 1);
@@ -68,7 +100,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
     const garrison = factionId ? 225 - group * 12 - slot * 13 : cityId === 'city-024' ? 42 : 28 + group * 7;
     return {
       id: cityId, name, factionId, defense, fortified: defense > 0, stationedOfficers: [],
-      x, y,
+      x, y, rank,
       region: regions[group]!, population: 670 + 43 * ((index * 7) % 11),
       farm: 40 + (index * 7) % 36, commerce: 38 + (index * 11) % 38,
       food: factionId ? 920 - group * 30 : 410, gold: factionId ? 430 - group * 22 : 180,

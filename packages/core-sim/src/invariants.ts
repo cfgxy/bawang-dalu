@@ -4,6 +4,8 @@ import type { State } from './types.js';
 const nonNegativeInteger = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const mapCoordinate = (value: number | undefined) => typeof value === 'number' && value >= 0 && value <= 1;
 const nonBlankString = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+const cityRanks = ['capital', 'commandery', 'pass', 'neutral'];
+const routeKinds = ['road', 'water', 'mountain'];
 const officerArchetypes = ['ruler', 'strategist', 'warrior', 'commander', 'admiral', 'civil'];
 
 function indexById<T extends { id: string }>(items: T[]): Map<string, T> {
@@ -46,6 +48,8 @@ export function validateStateInvariants(state: State) {
   for (const edge of state.edges) {
     if (edgeIds.has(edge.id) || edge.from === edge.to || !nonNegativeInteger(edge.transitLoss)
       || !cities.get(edge.from)?.edges.includes(edge.id) || !cities.get(edge.to)?.edges.includes(edge.id)) errors.push(`invalid edge ${edge.id}`);
+    if ((edge.routeKind !== undefined && !routeKinds.includes(edge.routeKind))
+      || (edge.corridor !== undefined && !nonBlankString(edge.corridor))) errors.push(`invalid edge metadata ${edge.id}`);
     edgeIds.add(edge.id);
   }
   const cityOwners = new Set<string>();
@@ -55,6 +59,7 @@ export function validateStateInvariants(state: State) {
       if (!factions.has(city.factionId)) errors.push(`city faction ${city.id}`);
     }
     if (state.scenarioId === 'national-campaign' && (!mapCoordinate(city.x) || !mapCoordinate(city.y) || !city.region)) errors.push(`invalid city map position ${city.id}`);
+    if (city.rank !== undefined && !cityRanks.includes(city.rank)) errors.push(`invalid city rank ${city.id}`);
     if (city.delegation != null && (!city.factionId || !['balanced', 'farm', 'commerce', 'defense'].includes(city.delegation))) errors.push(`invalid delegation ${city.id}`);
     for (const [index, officerId] of city.stationedOfficers.entries()) {
       if (city.stationedOfficers.indexOf(officerId) !== index) errors.push(`duplicate city officer ${officerId}`);
