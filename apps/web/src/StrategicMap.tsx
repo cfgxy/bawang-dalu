@@ -3,7 +3,7 @@ import type { CSSProperties, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { City, State } from '@bawang-dalu/core-sim';
 import { GameCanvas } from './GameCanvas.js';
-import { cityPosition, cityRank, neighborId, rankLabel } from './strategicMap.js';
+import { cityFrontStatus, cityPosition, cityRank, rankLabel } from './strategicMap.js';
 import { factionName } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
@@ -12,17 +12,14 @@ function CitySummary({ state, city, id, cardRef, position }: {
   state: State; city: City; id: string; cardRef?: RefObject<HTMLElement | null>; position?: readonly [number, number];
 }) {
   const stationed = city.stationedOfficers.flatMap((id) => state.officers.find((officer) => officer.id === id) ?? []);
-  const neighbors = new Set(state.edges.map((edge) => neighborId(edge, city.id)).filter(Boolean));
-  const approaching = state.cities.some((other) => neighbors.has(other.id) && other.factionId && other.factionId !== city.factionId
-    && !state.diplomacy.some((relation) => relation.status === 'truce' && city.factionId && relation.factionIds.includes(city.factionId) && relation.factionIds.includes(other.factionId!)));
-  const supplies = state.cities.some((other) => neighbors.has(other.id) && city.factionId && other.factionId === city.factionId);
+  const front = cityFrontStatus(state, city);
   return <article ref={cardRef} id={id} className={`city-summary${cardRef ? ' city-hover-card' : ''}`} data-testid={!cardRef || position ? 'city-hover-card' : undefined}
     style={cardRef ? { left: position?.[0], top: position?.[1], visibility: position ? 'visible' : 'hidden' } : undefined}>
     <strong>{city.name} · {rankLabel[cityRank(city)]} · {factionName(state, city.factionId)}</strong>
     <div className="city-summary-facts"><span>守军 <b>{city.garrison}</b></span><span>粮草 <b>{city.food}</b></span><span>金帛 <b>{city.gold}</b></span></div>
     <div className="city-summary-footer"><div className="city-summary-roster" aria-label="驻将">{stationed.slice(0, 3).map((officer) => <span key={officer.id} title={officer.name}><OfficerPortrait officer={officer} size={20} /></span>)}
       {stationed.length > 3 && <span>+{stationed.length - 3}</span>}{!stationed.length && <span>无驻将</span>}</div>
-      <p className="front-status" data-front={approaching ? 'enemy' : supplies ? 'friendly' : 'safe'}>{approaching ? '敌军逼近' : supplies ? '补给中' : '安全'}</p></div>
+      <p className="front-status" data-front={front.kind}>{front.label}</p></div>
   </article>;
 }
 

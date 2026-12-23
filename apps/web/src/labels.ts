@@ -92,7 +92,7 @@ export function officerName(state: State, id: string | null) {
 export function narrate(entry: SimEvent, state: State): string {
   const text = (key: string) => typeof entry[key] === 'string' ? entry[key] : undefined;
   const metric = (key: string) => typeof entry[key] === 'number' && Number.isFinite(entry[key]) ? entry[key] as number : undefined;
-  const target = state.cities.find(({ id }) => id === text('targetCityId'))?.name ?? '敌城';
+  const target = state.cities.find(({ id }) => id === text('targetCityId'))?.name;
   const actor = text('officerId') ? officerName(state, text('officerId')!) : '阵前将士';
   const tactic = state.tactics.find(({ id }) => id === text('tacticId'))?.name ?? '此计';
   switch (entry.type) {
@@ -104,8 +104,10 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-undo-sealed': return '无法撤销，记录已封口。';
     case 'event-turn-handoff': return `${factionName(state, text('factionId') ?? null)}结束战略回合。`;
     case 'event-month-open': return metric('month') === undefined ? '月度结算完成。' : `月度结算完成，${metric('month')! + 1}月开始。`;
-    case 'event-dispatch-departure': return `鼓角齐鸣，出征队伍已离城，直趋${target}。`;
-    case 'event-battle-encounter': return entry.battleType === 'siege' ? `${target}城头旌旗相望，攻城战开始。` : '两军阵列相接，野战开始。';
+    case 'event-dispatch-departure': return `鼓角齐鸣，出征队伍已离城，直趋${target ?? '敌城'}。`;
+    case 'event-battle-encounter': return entry.battleType === 'siege'
+      ? (target ? `${target}城头旌旗相望，攻城战开始。` : '城头旌旗相望，攻城战开始。')
+      : '两军阵列相接，野战开始。';
     case 'event-move-commit': return '号旗一展，部队已移动。';
     case 'event-attack-resolve': return metric('damage') === undefined ? `${actor}冲阵，交锋已结束。` : `${actor}奋勇突进；交锋结束，目标受到 ${metric('damage')} 点伤害。`;
     case 'event-legal-attempt-failed': return '军令已发，虚耗一番行动，未能得手。';

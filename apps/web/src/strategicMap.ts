@@ -14,7 +14,26 @@ export function neighborId(edge: Edge, id: string) { return edge.from === id ? e
 export const rankLabel = { capital: '都城', commandery: '郡治', pass: '关隘', neutral: '无主城' } as const;
 export const routeLabel = { road: '官道', water: '水路', mountain: '山隘' } as const;
 
-const shore = new Path2D('M0 0H.86L.88 .08 .96 .14 .94 .19 .89 .2 .86 .25 .89 .28 .98 .25 1 .27 .97 .35 .93 .39 .96 .47 .91 .52 .955 .62 .93 .67 .95 .72 .912 .8 .92 .85 .88 .89 .85 .96 .78 .985 .7 .975 .64 1H0Z');
+type RouteRelation = 'supply' | 'hostile' | 'truce' | 'neutral';
+export function routeRelation(state: State, a: City, b: City): RouteRelation {
+  const { factionId: from } = a, { factionId: to } = b;
+  if (from === null || to === null) return 'neutral';
+  if (from === to) return 'supply';
+  return state.diplomacy.some(({ factionIds, status }) => status === 'truce' && factionIds.includes(from) && factionIds.includes(to)) ? 'truce' : 'hostile';
+}
+
+export function cityFrontStatus(state: State, city: City) {
+  if (!city.factionId) return { kind: 'neutral', label: '无主待占' } as const;
+  const neighbors = new Set(state.edges.map((edge) => neighborId(edge, city.id)));
+  const relations = new Set(state.cities.filter(({ id }) => neighbors.has(id)).map((other) => routeRelation(state, city, other)));
+  if (relations.has('hostile')) return { kind: 'enemy', label: '敌境相邻' } as const;
+  if (relations.has('truce')) return { kind: 'truce', label: '停战边界' } as const;
+  if (relations.has('neutral')) return { kind: 'neutral', label: '通往无主城' } as const;
+  if (relations.has('supply')) return { kind: 'friendly', label: '可补给' } as const;
+  return { kind: 'safe', label: '安全' } as const;
+}
+
+const shore = 'M0 0H.86L.88 .08 .96 .14 .94 .19 .89 .2 .86 .25 .89 .28 .98 .25 1 .27 .97 .35 .93 .39 .96 .47 .91 .52 .955 .62 .93 .67 .95 .72 .912 .8 .92 .85 .88 .89 .85 .96 .78 .985 .7 .975 .64 1H0Z';
 const rivers = [
   ['黄河', '#C5A96A', 3, 'M0 .36C.09 .45 .12 .27 .21 .31S.29 .36 .31 .29 .28 .13 .36 .14 .37 .33 .45 .34 .52 .35 .58 .29 .66 .23 .76 .23 .83 .27 .87 .25', .48, .315],
   ['长江', '#619F97', 3, 'M0 .64C.11 .72 .05 .9 .2 .87S.35 .79 .42 .78 .52 .8 .58 .74 .65 .67 .72 .69 .82 .56 .91 .52', .75, .654],
@@ -31,7 +50,7 @@ function landscape(ctx: Ctx, w: number, h: number, national: boolean) {
   ctx.fillStyle = land;
   if (!national) { ctx.fillRect(0, 0, w, h); return; }
   const scaled = (path: Path2D) => { const p = new Path2D(); p.addPath(path, new DOMMatrix([w, 0, 0, h, 0, 0])); return p; };
-  const coast = scaled(shore);
+  const coast = scaled(new Path2D(shore));
   ctx.save(); ctx.strokeStyle = '#72999734'; ctx.lineWidth = 1;
   for (let y = 18; y < h; y += 12) for (let x = w * .65 + (y % 24); x < w; x += 24) {
     ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 4, y - 3, x + 10, y); ctx.stroke();
@@ -50,31 +69,35 @@ function landscape(ctx: Ctx, w: number, h: number, national: boolean) {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(curve); ctx.fillStyle = color; ctx.fillText(name, x * w, y * h);
   }
   const ranges = [
-    ['秦岭', .105, .385, .031, .005, 7], ['太行', .47, .13, -.013, .042, 5],
-    ['剑阁', .135, .49, .019, .02, 3], ['三峡', .32, .795, .024, -.013, 3], ['燕山', .72, .074, .031, -.003, 5],
+    ['秦岭', .105, .385, .031, .005, 7, -13], ['太行', .47, .13, -.013, .042, 5, 15],
+    ['剑阁', .135, .49, .019, .02, 3, 15], ['三峡', .32, .795, .024, -.013, 3, 15], ['燕山', .72, .074, .031, -.003, 5, 15],
   ] as const;
   ctx.strokeStyle = '#B9A68579'; ctx.fillStyle = '#D1BD927F'; ctx.lineWidth = 1;
-  for (const [name, x, y, dx, dy, n] of ranges) {
+  for (const [name, x, y, dx, dy, n, labelDy] of ranges) {
     for (let i = 0; i < n; i++) {
       const px = (x + i * dx) * w, py = (y + i * dy) * h;
       const height = 7 + (i % 3) * 4;
       ctx.beginPath(); ctx.moveTo(px - 10, py + 3); ctx.lineTo(px, py - height); ctx.lineTo(px + 10, py + 3);
       ctx.moveTo(px - 7, py + 4); ctx.lineTo(px, py - height / 2); ctx.lineTo(px + 3, py - 1); ctx.stroke();
     }
-    ctx.fillText(name, (x + dx * (n - 1) / 2) * w, (y + dy * (n - 1) / 2) * h + 15);
+    ctx.fillText(name, (x + dx * (n - 1) / 2) * w, (y + dy * (n - 1) / 2) * h + labelDy);
   }
   ctx.restore();
 }
 
-function paintRoute(ctx: Ctx, ax: number, ay: number, bx: number, by: number, kind: NonNullable<Edge['routeKind']>, highlight: boolean, friendly: boolean) {
+const relationInk: Record<RouteRelation, { color: string; dash: number[] }> = {
+  supply: { color: '#82C8C0', dash: [] }, hostile: { color: '#D0785E', dash: [6, 5] },
+  truce: { color: '#C1B497', dash: [4, 4] }, neutral: { color: '#D7CDB8', dash: [5, 4] },
+};
+function paintRoute(ctx: Ctx, ax: number, ay: number, bx: number, by: number, kind: NonNullable<Edge['routeKind']>, highlight: boolean, relation: RouteRelation) {
   const dx = bx - ax, dy = by - ay;
   const cx = (ax + bx) / 2 - dy * .12, cy = (ay + by) / 2 + dx * .12;
   const midpoint = (t: number): Point => [(1 - t) ** 2 * ax + 2 * t * (1 - t) * cx + t ** 2 * bx, (1 - t) ** 2 * ay + 2 * t * (1 - t) * cy + t ** 2 * by];
   const line = new Path2D(); line.moveTo(ax, ay); line.quadraticCurveTo(cx, cy, bx, by);
-  const color = highlight ? (friendly ? '#82C8C0' : '#D0785E') : kind === 'water' ? '#82C8C0' : '#C5A96A';
+  const color = highlight ? relationInk[relation].color : kind === 'water' ? '#82C8C0' : '#C5A96A';
   ctx.save(); ctx.globalAlpha = highlight ? 1 : .25;
-  ctx.setLineDash(highlight && !friendly ? [6, 5] : kind === 'water' && !highlight ? [7, 3, 1, 3] : []);
-  ctx.strokeStyle = highlight && friendly ? '#C6A15B' : '#172220'; ctx.lineWidth = kind === 'mountain' ? 6 : 4; ctx.stroke(line);
+  ctx.setLineDash(highlight ? relationInk[relation].dash : kind === 'water' ? [7, 3, 1, 3] : []);
+  ctx.strokeStyle = highlight && relation === 'supply' ? '#C6A15B' : '#172220'; ctx.lineWidth = kind === 'mountain' ? 6 : 4; ctx.stroke(line);
   ctx.strokeStyle = color; ctx.lineWidth = kind === 'mountain' ? 4.4 : highlight ? 2.35 : 1.6; ctx.stroke(line);
   if (kind === 'mountain') {
     ctx.strokeStyle = '#242D28'; ctx.lineWidth = highlight ? 1.65 : 1.3; ctx.stroke(line);
@@ -85,7 +108,7 @@ function paintRoute(ctx: Ctx, ax: number, ay: number, bx: number, by: number, ki
       ctx.beginPath(); ctx.moveTo(x - nx, y - ny); ctx.lineTo(x + nx, y + ny); ctx.stroke();
     }
   }
-  if (highlight) {
+  if (highlight && (relation === 'supply' || relation === 'hostile')) {
     const [x, y] = midpoint(.7), [px, py] = midpoint(.68);
     ctx.translate(x, y); ctx.rotate(Math.atan2(y - py, x - px));
     ctx.fillStyle = color; ctx.fill(new Path2D('M5 0L-5-3.5L-3 0L-5 3.5Z'));
@@ -119,7 +142,7 @@ export function drawMap(ctx: Ctx, state: State, w: number, h: number, selectedCi
     const a = places.get(start), b = places.get(end);
     if (!a || !b) continue;
     const [x, y] = paintRoute(ctx, a.position[0] * w, a.position[1] * h, b.position[0] * w, b.position[1] * h,
-      edge.routeKind ?? 'road', highlight, Boolean(a.city.factionId && a.city.factionId === b.city.factionId));
+      edge.routeKind ?? 'road', highlight, routeRelation(state, a.city, b.city));
     if (highlight && edge.corridor) labels.push({ x, y, name: edge.corridor });
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '600 10px system-ui, sans-serif';

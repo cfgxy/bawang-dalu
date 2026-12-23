@@ -20,7 +20,8 @@ export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onSce
   return <main className="intro" data-testid="screen-new-game">
     <section className="intro-card" aria-labelledby="new-title">
       <div className="intro-heading"><div><span className="eyebrow">汉末风云 · 三国策略</span><h1 id="new-title">{scenarioTitle[scenario]}</h1></div><span className="campaign-seal" aria-label="离线战役">汉末<br />战图</span></div>
-      {scenario === 'national-campaign' && <h2 className="chapter-title">建安五年 · 官渡风云</h2>}
+      {scenario === 'national-campaign' && <><h2 className="chapter-title">建安五年 · 官渡风云</h2>
+        <p className="historical-note">以建安五年为背景；开局势力与驻地为剧本编排，旗印、肖像与舆图为原创示意。</p></>}
       <p>{scenario === 'national-campaign' ? '河北旌旗南下，中原隔河相持。江东、荆襄与巴蜀各据其地，徐淮又成争途。择一方帅旗，经营城池，整编将领。' : '以五城演练经营与行军。相同规则、种子与指令序列将复现同一战局。'}</p>
       <form onSubmit={(event) => {
         event.preventDefault();

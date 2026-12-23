@@ -50,8 +50,8 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
       {state.factions.filter(({ ended }) => !ended).map(({ id, name }) => <span key={id}><FactionEmblem factionId={id} name={name} size={19} />{name}</span>)}
       <span><FactionEmblem factionId={null} name="中立" size={19} />中立</span>
     </div>
-    <div className="map-grammar" aria-label="舆图标记"><span>■ 都城　● 郡治　◇ 关隘　□ 无主</span><span><i />补给　<i />进军　<i />山隘</span></div>
-  </>} panel={<><div className="city-summary-host" ref={setSummaryHost} /><StrategicPanel {...props} city={city} /></>} />;
+    <div className="map-grammar" aria-label="舆图标记"><span>■ 都城　● 郡治　◇ 关隘　□ 无主</span><span><i className="supply" />可补给　<i className="hostile" />敌境　<i className="truce" />停战　<i className="neutral" />无主　<i className="pass" />山隘</span></div>
+  </>} panel={<StrategicPanel {...props} city={city} summaryHostRef={setSummaryHost} />} />;
 }
 
 function BattleScreen({ speed, feedback, ...props }: CommandsProps & { speed: ReactNode; feedback: CombatFeedback | null }) {
@@ -230,7 +230,7 @@ export function App() {
     {pending && state?.battle && <Dialog testId="modal-pending-duel" label="单挑等待回应" placement="duel-dialog">
       <span className="eyebrow">两军阵前 · 单挑擂台</span><h2>单挑等待回应</h2>
       <DuelMatchup state={state} pending={pending} />
-      <p>两将已至阵前。接受后当场较量，避战则应战方损兵十人；回应前战局暂停。</p>
+      <p>两将已至阵前。武力之外，体力与防御亦影响胜负；接受后当场较量，避战则应战方损兵十人；回应前战局暂停。</p>
       <div className="actions two duel-actions"><button className="primary" data-testid="duel-accept" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'accept' })}>接受单挑</button>
         <button data-testid="duel-decline" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'decline' })}>拒绝单挑</button></div>
     </Dialog>}

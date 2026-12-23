@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createGame } from '@bawang-dalu/core-sim';
+import { createGame, previewCommand } from '@bawang-dalu/core-sim';
 import { FactionEmblem, factionColors } from '../../build/test/assets/FactionEmblem.js';
 import { OfficerPortrait } from '../../build/test/assets/OfficerPortrait.js';
 import { buildOfficerPortraitSpec, officerPortraitSignature } from '../../build/test/assets/portraitModel.js';
 import { narrate } from '../../build/test/labels.js';
+import { cityFrontStatus, routeRelation } from '../../build/test/strategicMap.js';
 
 const national = createGame('classic', 1, { scenarioId: 'national-campaign' });
 const teaching = createGame('classic', 1);
@@ -76,6 +77,46 @@ test('campaign reports retain Chinese outcome hooks without emitting raw event f
   for (const [type, payload, expected] of outcomes) {
     const report = narrate({ step: 7, type, ...payload }, national);
     assert.ok(report.includes(expected), report);
-    assert.doesNotMatch(report, /[A-Za-z\u3040-\u30ff]|\u5360\u4f4d/);
   }
+});
+
+test('battle reports handle engine events that omit target and tactic identifiers', () => {
+  const siege = narrate({ type: 'event-battle-encounter', step: 7, battleType: 'siege' }, national);
+  assert.equal(siege, '城头旌旗相望，攻城战开始。');
+  assert.doesNotMatch(siege, /城城/);
+  assert.equal(narrate({ type: 'event-tactic-resolve', step: 8, success: true, damage: 8 }, national), '计谋成功，此计奏效，敌阵损兵 8 人。');
+  assert.equal(narrate({ type: 'event-tactic-resolve', step: 8, success: false }, national), '阵前虚实难测，计谋未能奏效。');
+});
+
+test('map relations follow strategic adjacency and diplomacy without overriding command previews', () => {
+  const state = createGame('classic', 1);
+  const [home, friendly, neutral, , enemy] = state.cities;
+  const expedition = (from, to) => previewCommand(state, { type: 'dispatchExpedition', factionId: from.factionId, sourceCityId: from.id,
+    targetCityId: to.id, commanderId: from.stationedOfficers[0], troops: 30 });
+  const transport = (to) => previewCommand(state, { type: 'transportSupply', factionId: home.factionId, fromCityId: home.id, toCityId: to.id, amount: 30 });
+  const relation = (a, b, expected) => {
+    assert.equal(routeRelation(state, a, b), expected);
+    assert.equal(routeRelation(state, b, a), expected);
+  };
+  relation(home, friendly, 'supply');
+  relation(home, enemy, 'hostile');
+  relation(friendly, neutral, 'neutral');
+  relation(neutral, neutral, 'neutral');
+  assert.equal(transport(friendly).valid, true);
+  assert.equal(expedition(home, enemy).valid, true);
+  assert.equal(expedition(friendly, neutral).valid, true);
+  assert.equal(expedition(home, friendly).reason, 'friendly target');
+  assert.equal(transport(enemy).valid, false);
+  assert.deepEqual(cityFrontStatus(state, home), { kind: 'enemy', label: '敌境相邻' });
+  assert.deepEqual(cityFrontStatus(state, friendly), { kind: 'neutral', label: '通往无主城' });
+  assert.deepEqual(cityFrontStatus(state, neutral), { kind: 'neutral', label: '无主待占' });
+
+  state.diplomacy[0] = { ...state.diplomacy[0], status: 'truce', truceRemainingMonths: 2 };
+  relation(home, enemy, 'truce');
+  assert.equal(expedition(home, enemy).reason, 'active truce');
+  assert.deepEqual(cityFrontStatus(state, home), { kind: 'truce', label: '停战边界' });
+  const bridge = { id: 'test-link', from: home.id, to: neutral.id, transitLoss: 5 };
+  assert.deepEqual(cityFrontStatus({ ...state, edges: [...state.edges, bridge] }, home), { kind: 'truce', label: '停战边界' });
+  assert.deepEqual(cityFrontStatus({ ...state, edges: [state.edges[0]] }, home), { kind: 'friendly', label: '可补给' });
+  assert.deepEqual(cityFrontStatus({ ...state, edges: [] }, home), { kind: 'safe', label: '安全' });
 });

@@ -1,24 +1,29 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { join } from 'node:path';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { LARGE, SMALL, startHarness } from './browser-harness.mjs';
 
 let harness;
 before(async () => { harness = await startHarness(); });
 after(async () => { await harness?.close(); });
 
+const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 async function screenshot(g, name) {
   if (process.env.M42_SCREENSHOT_DIR && harness.browserName === 'chromium') {
-    await g.page.screenshot({ path: join(process.env.M42_SCREENSHOT_DIR, `${name}.png`), animations: 'disabled' });
+    await g.page.screenshot({ path: resolve(repoRoot, process.env.M42_SCREENSHOT_DIR, `${name}.png`), animations: 'disabled' });
   }
 }
 
 for (const viewport of [SMALL, LARGE]) test(`M4.2 safe city cards and officer shortcut at ${viewport.width}×${viewport.height}`, async (t) => {
   await harness.run(t, viewport, async (g) => {
+    assert.match(await g.page.locator('.historical-note').innerText(), /剧本编排.*原创示意/);
     if (viewport === LARGE) await screenshot(g, '01-campaign');
     await g.start('modernized', 8, { scenarioId: 'national-campaign' });
     if (viewport === LARGE) await screenshot(g, '02-strategic-map');
     const card = g.get('city-hover-card');
+    const cityHeading = g.get('inspector-city');
+    const headingTop = await cityHeading.evaluate((node) => node.getBoundingClientRect().top);
     let floated = 0;
     const fallback = [];
     for (const city of g.state.cities) {
@@ -26,6 +31,7 @@ for (const viewport of [SMALL, LARGE]) test(`M4.2 safe city cards and officer sh
       await button.hover();
       assert.equal(await card.isVisible(), true, city.name);
       assert.ok((await card.textContent()).includes(city.name));
+      if (!city.factionId) assert.equal(await card.locator('[data-front="neutral"]').innerText(), '无主待占');
       const geometry = await card.evaluate((element) => {
         const map = document.querySelector('.map-art').getBoundingClientRect();
         const rect = element.getBoundingClientRect();
@@ -45,6 +51,16 @@ for (const viewport of [SMALL, LARGE]) test(`M4.2 safe city cards and officer sh
         assert.ok(geometry.inset >= 11.99 && geometry.width <= 248 && !geometry.collision && !geometry.center, JSON.stringify(geometry));
       } else {
         assert.equal(await g.get('inspector-panel').getByTestId('city-hover-card').count(), 1);
+        assert.equal(await cityHeading.evaluate((node) => node.getBoundingClientRect().top), headingTop, 'fallback must not shift the inspector');
+        const overlap = await card.evaluate((element) => {
+          const card = element.getBoundingClientRect();
+          return [...element.closest('.inspector').querySelectorAll('button[data-testid^="action-"]')].some((button) => {
+            const b = button.getBoundingClientRect();
+            return card.left < b.right && card.right > b.left && card.top < b.bottom && card.bottom > b.top;
+          });
+        });
+        assert.equal(overlap, false, 'fallback must not overlay command buttons');
+        if (viewport === SMALL && fallback.length === 0) await screenshot(g, '05-hover-1280x720');
         fallback.push(city.name);
       }
       await button.click();
@@ -56,6 +72,7 @@ for (const viewport of [SMALL, LARGE]) test(`M4.2 safe city cards and officer sh
     await g.get('city-btn-city-001').focus();
     assert.equal(await card.isVisible(), true);
     assert.match(await card.innerText(), /许昌.*都城/);
+    if (viewport === SMALL && fallback.length === 0) await screenshot(g, '05-hover-1280x720');
     await g.page.keyboard.press('Enter');
     assert.equal(await g.text('inspector-city'), '许昌');
     const select = g.get('input-officer');
@@ -107,6 +124,7 @@ for (const mode of ['classic', 'modernized']) test(`M4.2 direct movement, duel t
     const duel = g.get('modal-pending-duel');
     assert.equal(await duel.locator('svg.officer-portrait[width="64"]').count(), 2);
     assert.match(await duel.innerText(), /孟德/);
+    assert.match(await duel.innerText(), /体力与防御亦影响胜负/);
     for (const index of [0, 1]) assert.ok(Number(await g.attr(`duel-martial-${index}`, 'value')) > 0);
     await g.page.keyboard.press('Escape');
     assert.equal(await duel.isVisible(), true);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefCallback } from 'react';
 import type { City, Command, DelegationPolicy, DomesticCommand, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, playerPreview, PreviewReason, SelectField } from './controls.js';
@@ -9,8 +9,8 @@ import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 type Action = { id: string; label: string; command: Command };
 
-export function StrategicPanel({ session, city, onCommand, onAi }: {
-  session: Session; city: City; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void;
+export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef }: {
+  session: Session; city: City; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; summaryHostRef: RefCallback<HTMLDivElement>;
 }) {
   const { state } = session;
   const factionId = state.activeFactionId;
@@ -98,8 +98,11 @@ export function StrategicPanel({ session, city, onCommand, onAi }: {
   }
 
   return <>
-    <div className="panel-heading"><div><span className="eyebrow">城池军简 · {rankLabel[cityRank(city)]}</span><h2 data-testid="inspector-city">{city.name}</h2></div><span className="tag emblem-label"><FactionEmblem factionId={city.factionId} name={owner} size={24} />{owner}</span></div>
-    <div className="city-facts" data-testid="inspector-city-stats"><div className="city-metrics"><span>粮 <b>{city.food}</b></span><span>金 <b>{city.gold}</b></span><span>守军 <b>{city.garrison}</b></span><span>城防 <b>{city.defense}</b></span></div><small>农田 {city.farm} · 商贸 {city.commerce} · 人口 {city.population}</small></div>
+    <div className="city-overview">
+      <div className="city-summary-host" ref={summaryHostRef} />
+      <div className="panel-heading"><div><span className="eyebrow">城池军简 · {rankLabel[cityRank(city)]}</span><h2 data-testid="inspector-city">{city.name}</h2></div><span className="tag emblem-label"><FactionEmblem factionId={city.factionId} name={owner} size={24} />{owner}</span></div>
+      <div className="city-facts" data-testid="inspector-city-stats"><div className="city-metrics"><span>粮 <b>{city.food}</b></span><span>金 <b>{city.gold}</b></span><span>守军 <b>{city.garrison}</b></span><span>城防 <b>{city.defense}</b></span></div><small>农田 {city.farm} · 商贸 {city.commerce} · 人口 {city.population}</small></div>
+    </div>
     <h3 className="section-caption">驻城将领</h3>
     <div className="city-roster" data-testid="inspector-city-roster" aria-label="驻守将领">{city.stationedOfficers.length === 0 ? '驻将：无' : city.stationedOfficers.map((id) => {
       const item = state.officers.find((entry) => entry.id === id);
