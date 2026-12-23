@@ -45,7 +45,8 @@ function successionSnapshot() {
   const weak = 'faction-006';
   const former = state.cities.find(({ id }) => id === 'city-021');
   const isolated = state.cities.find(({ id }) => id === 'city-022');
-  const distant = state.cities.find(({ id }) => id === 'city-024');
+  // Jinyang is not adjacent to Runan, so the ruler cannot withdraw there.
+  const distant = state.cities.find(({ id }) => id === 'city-008');
   const ruler = state.factions.find(({ id }) => id === weak).rulerOfficerId;
   former.factionId = null;
   distant.factionId = weak;
@@ -193,7 +194,7 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
         await g.command('action-develop-farm', { type: 'developFarm', factionId: playerFactionId, cityId: own.id });
         await advanceMonth(g);
         assert.ok(await g.events('event-month-open').count() >= 1);
-        assert.equal(await g.text('hud-date'), '189 年 2 月');
+        assert.equal(await g.text('hud-date'), '200 年 2 月');
         const digest = await g.digest();
         await g.click('btn-save-load');
         await g.click('btn-save-local');
@@ -201,7 +202,7 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
         await g.click('btn-open-load');
         await g.click('btn-load-local');
         assert.equal(await g.digest(), digest);
-        assert.equal(await g.text('hud-date'), '189 年 2 月');
+        assert.equal(await g.text('hud-date'), '200 年 2 月');
         t.diagnostic(`${harness.browserName} ${mode}/${playerFactionId} digest=${digest}`);
       });
     }
@@ -345,7 +346,8 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
     await harness.run(t, SMALL, async (g) => {
       await g.start('modernized', 8, { scenarioId: 'national-campaign', playerFactionId: HUMAN });
       await g.click('btn-dashboard');
-      const city = g.state.cities.find(({ factionId }) => factionId === HUMAN);
+      // The new front can take Xuchang before month two; use Chang'an to test explicit revocation.
+      const city = g.state.cities.find(({ id }) => id === 'city-003');
       const setDelegation = { type: 'setDelegation', factionId: HUMAN, cityId: city.id, policy: 'farm' };
       await g.select(`dashboard-delegation-${city.id}`, 'farm');
       const setResult = dispatchCommand(g.state, setDelegation);
@@ -409,7 +411,7 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
     await harness.run(t, SMALL, async (g) => {
       await g.start('modernized', 8);
       for (let month = 0; month < 3; month++) await advanceMonth(g);
-      assert.equal(await g.text('hud-date'), '189 年 4 月');
+      assert.equal(await g.text('hud-date'), '200 年 4 月');
       await g.click('btn-save-load');
       const slots = await g.page.evaluate(() => [0, 1, 2].map((index) => JSON.parse(localStorage.getItem(`bawang-dalu:autosave:slot-${index + 1}`))));
       assert.deepEqual(slots.map(({ state }) => state.month + 1), [4, 2, 3]);

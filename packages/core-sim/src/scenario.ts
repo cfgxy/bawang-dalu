@@ -1,9 +1,10 @@
+import { historicalMetadata, historicalRoster } from './historicalOfficers.js';
 import { seedPrng } from './prng.js';
 import { tacticTierForIntellect } from './m1Formulas.js';
 import { createNationalGame, SCENARIO_START_YEAR } from './nationalScenario.js';
 import type { City, Edge, Equipment, Faction, GameOptions, Officer, State, Tactic, RuleMode, DerivedAttributes } from './types.js';
 
-const names = ['曹操', '夏侯惇', '荀彧', '典韦', '郭嘉', '许褚', '赵云', '诸葛亮', '刘备', '关羽', '张飞', '简雍'];
+const names = ['曹操', '夏侯惇', '荀彧', '许褚', '郭嘉', '庞统', '赵云', '诸葛亮', '刘备', '关羽', '张飞', '简雍'];
 
 export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): State {
   const edges: Edge[] = [
@@ -36,15 +37,16 @@ export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): S
     const experience = id === 'officer-001' ? 95 : 0;
     const intellect = 45 + (index % 5) * 10;
     return {
-      id, name, factionId, cityId: stationedCity?.id ?? null, expeditionUnitId: null, captorFactionId: null, loyalty: 75,
+      id, name, ...historicalMetadata(historicalRoster.find(([candidate]) => candidate === name)!),
+      factionId, cityId: stationedCity?.id ?? null, expeditionUnitId: null, captorFactionId: null, loyalty: 75,
       status: stationedCity ? 'stationed' : 'inactive',
       baseAttributes: { martial: 55 + (index % 5) * 5, intellect, command: 50 + (index % 4) * 5, defense: 30 + (index % 5) * 4 },
       experience, level: 0, troopLimit: 220, troops: stationedCity ? 130 : 0, stamina: 100,
       troopType: index % 2 === 0 ? 'mobile' : 'guard', tacticIds: tacticTierForIntellect(intellect) > 0 ? ['tactic-disrupt'] : [],
       equipmentIds: id === 'officer-001' ? ['equipment-001'] : [], statusEffects: [],
-    } as Officer;
+    };
   });
-  const equipment: Equipment[] = [{ id: 'equipment-001', name: '明光铠', category: 'armor', defenseModifier: 12, holderOfficerId: 'officer-001' }];
+  const equipment: Equipment[] = [{ id: 'equipment-001', name: '玄铠', category: 'armor', defenseModifier: 12, holderOfficerId: 'officer-001' }];
   const tactics: Tactic[] = [
     { id: 'tactic-disrupt', name: '扰乱', category: 'control', range: 2, staminaCost: 12 },
     { id: 'tactic-rally', name: '鼓舞', category: 'support', range: 2, staminaCost: 10 },

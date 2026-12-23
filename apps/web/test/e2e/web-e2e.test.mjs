@@ -111,7 +111,7 @@ async function victory(g, at = async () => {}) {
   await g.end();
   await g.ai('step');
   await g.aiUntilHuman();
-  assert.equal(await g.text('hud-date'), '189 年 2 月');
+  assert.equal(await g.text('hud-date'), '200 年 2 月');
   assert.notEqual(await g.text('hud-date'), firstDate);
   await g.select('input-officer', RECRUIT);
   await g.domestic('recruitOfficer', 'recruit-officer', { officerId: RECRUIT });
@@ -126,7 +126,7 @@ async function victory(g, at = async () => {}) {
   await g.command('action-transport-supply', { type: 'transportSupply', factionId: HUMAN, fromCityId: EAST, toCityId: RIVER, amount: 100 });
   await g.end();
   await g.aiUntilHuman();
-  assert.equal(await g.text('hud-date'), '189 年 3 月');
+  assert.equal(await g.text('hud-date'), '200 年 3 月');
 
   await g.expedition(EAST, NORTH, LEADER);
   await battleLayout(g, 'siege');

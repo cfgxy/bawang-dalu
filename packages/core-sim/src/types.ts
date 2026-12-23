@@ -2,6 +2,8 @@ import type { PrngSnapshot } from './prng.js';
 
 export type RuleMode = 'classic' | 'modernized';
 export type Terrain = 'plain' | 'water' | 'mountain';
+export type CityRank = 'capital' | 'commandery' | 'pass' | 'neutral';
+export type RouteKind = 'road' | 'water' | 'mountain';
 export type TroopType = 'mobile' | 'guard' | 'naval';
 export type AiDifficulty = 'classic' | 'standard' | 'advanced';
 export type ScenarioId = 'five-city' | 'national-campaign';
@@ -10,6 +12,7 @@ export type DelegationPolicy = 'balanced' | 'farm' | 'commerce' | 'defense';
 export interface DiplomaticRelation { factionIds: [string, string]; status: 'war' | 'truce'; truceRemainingMonths: number; }
 export interface UndoAuditEntry { step: number; undoneCommandType: string; restoredStep: number; }
 export type OfficerStatus = 'stationed' | 'on-expedition' | 'inactive' | 'captured';
+export type OfficerArchetype = 'ruler' | 'strategist' | 'warrior' | 'commander' | 'admiral' | 'civil';
 export type Phase = 'strategic' | 'battle' | 'ended';
 export type BattleType = 'field' | 'siege';
 export type StatusEffect = { kind: 'disrupted' | 'rallied' | 'burning' | 'slowed' | 'fortified'; remainingRounds: number };
@@ -18,19 +21,20 @@ export interface City {
   id: string; name: string; factionId: string | null; defense: number; fortified: boolean;
   stationedOfficers: string[]; population: number; farm: number; commerce: number;
   food: number; gold: number; garrison: number; edges: string[];
-  x?: number; y?: number; region?: string; delegation?: DelegationPolicy | null;
+  x?: number; y?: number; region?: string; rank?: CityRank; delegation?: DelegationPolicy | null;
 }
 export interface Faction { id: string; name: string; rulerOfficerId: string; successorOfficerId: string | null; player: boolean; endedTurn: boolean; commandsRemaining: number; ended?: boolean; }
 export interface Officer {
   id: string; name: string; factionId: string | null; cityId: string | null; expeditionUnitId: string | null; captorFactionId: string | null;
   status: OfficerStatus; baseAttributes: { martial: number; intellect: number; command: number; defense: number; politics?: number; charisma?: number };
+  courtesyName?: string; bio?: string; archetype?: OfficerArchetype;
   loyalty: number; appearance?: { silhouette: number; palette: number; accessory: number }; portraitSeed?: number;
   experience: number; level: number; troopLimit: number; troops: number; stamina: number; troopType: TroopType;
   tacticIds: string[]; equipmentIds: string[]; statusEffects: StatusEffect[];
 }
 export interface Equipment { id: string; name: string; category: 'weapon' | 'armor' | 'mount'; defenseModifier: number; martialModifier?: number; movementModifier?: number; holderOfficerId: string | null; }
 export interface Tactic { id: string; name: string; category: 'control' | 'support'; range: number; staminaCost: number; effect?: StatusEffect['kind']; }
-export interface Edge { id: string; from: string; to: string; transitLoss: number; }
+export interface Edge { id: string; from: string; to: string; transitLoss: number; routeKind?: RouteKind; corridor?: string; }
 export interface BattleTile { x: number; y: number; terrain: Terrain; }
 export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; stamina: number; acted: boolean; statusEffects: StatusEffect[]; }
 export interface PendingDuel { challengerUnitId: string; challengedUnitId: string; }

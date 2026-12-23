@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Command, GameOptions, RuleMode, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
-import { SCENARIO_START_YEAR, seedPrng, stateDigest } from '@bawang-dalu/core-sim';
+import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, listAutoSaves, loadAutoSave, loadSession, runAi, runAiAll, runCommand, saveSession, startSession } from './controller.js';
 import type { LoadResult, SaveResult, Session, StorageAdapter } from './controller.js';
 import { BattlePanel, BattleStage, useBattleView } from './BattleView.js';
@@ -239,7 +239,7 @@ export function App() {
       <div className="emblem-label"><FactionEmblem factionId={player.id} name={player.name} size={48} />
         <div><span className="eyebrow">战役终章 · {player.name}</span><h2>{ending === 'unification' ? '统一 · 战役胜利' : '败亡 · 战役结束'}</h2></div></div>
       <p>{player.name}{ending === 'unification' ? '赢得最终胜利。' : '失去最后的城池。'}</p>
-      <dl className="ending-stats"><div><dt>耗月</dt><dd>{(state.year - SCENARIO_START_YEAR) * 12 + state.month + 1}</dd></div><div><dt>执行命令数</dt><dd>{state.step}</dd></div>
+      <dl className="ending-stats"><div><dt>耗月</dt><dd>{1 + state.events.filter(({ type }) => type === 'event-month-open').length}</dd></div><div><dt>执行命令数</dt><dd>{state.step}</dd></div>
         <div><dt>控制城池</dt><dd>{state.cities.filter(({ factionId }) => factionId === player.id).length}</dd></div><div><dt>撤销审计</dt><dd>{state.undoAudit.length} 次</dd></div></dl>
       <button className="primary" data-testid="ending-new-game" onClick={() => initialize(null)}>返回新游戏</button>
     </Dialog>}
