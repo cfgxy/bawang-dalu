@@ -39,7 +39,7 @@
 | --- | --- | --- |
 | 01 新游戏 | `screen-new-game`、`scenario-national-campaign`、`scenario-five-city`、`mode-classic`、`mode-modernized`、`seed-input`、`btn-start-game`、`btn-open-load`、`btn-open-tutorial`、`btn-open-help` | 剧本和节奏切换以 `aria-pressed` 指示当前值；种子为无符号 32 位整数。 |
 | 01 全国势力／难度 | `faction-choice-{factionId}`（`faction-001` 至 `faction-006`）、`ai-diff-standard`、`ai-diff-advanced` | 势力卡仅全国；难度仅现代，可用于两个剧本；均有 `aria-pressed`。 |
-| 通用 HUD | `hud-bar`、`hud-mode`（`data-mode`）、`hud-date`、`hud-active-faction`（`data-faction`）、`hud-commands`、`hud-phase`（`data-phase`）、`hud-digest` | 摘要为核心完整摘要，战略命令显示当前行动方余量。 |
+| 通用 HUD | `hud-bar`、`hud-mode`（`data-mode`）、`hud-date`、`hud-active-faction`（`data-faction`）、`hud-commands`、`hud-phase`（`data-phase`）、`hud-digest` | 战报校验角标保留完整 16 位摘要；兵符为装饰，`hud-commands` 仍含当前行动方余量的纯数字文本。 |
 | HUD 动作 | `btn-dashboard`、`btn-audio-mute`（`aria-pressed`、`data-muted`）、`btn-tutorial`、`btn-help`、`btn-save-load`、`btn-new-game` | 单挑或终局时六个按钮均禁用。 |
 | 02 总览与筛选 | `modal-dashboard`、`dashboard-tab-cities`、`dashboard-tab-officers`、`dashboard-tab-diplomacy`、`btn-close-dashboard`、`dashboard-filter-owner`、`dashboard-filter-region`、`dashboard-filter-query` | 城池和将领支持归属／地区／查询；归属值 `all`、`own`、`enemy`、`neutral`。标签以 `aria-pressed` 表示选中。 |
 | 02 总览预警 | `dashboard-alerts`、`alert-low-food`、`alert-idle-officers`、`alert-frontline` | 仅现代；显示受影响的己方城数与名称，零城也显示。 |
@@ -49,14 +49,15 @@
 | 02 外交 | `diplomacy-truce-duration-{factionId}`、`action-propose-truce-{factionId}`、`action-demand-surrender-{factionId}` | 存续非玩家势力；停战月数 1–12。 |
 | 02 俘虏 | `prisoner-city-{officerId}`、`action-persuade-prisoner-{officerId}`、`action-release-prisoner-{officerId}`、`action-dismiss-prisoner-{officerId}` | 玩家俘虏；列表为空时不渲染动作。 |
 | 03 战略地图、侧栏 | `game-canvas`、`inspector-panel`、`city-btn-{cityId}`（`data-faction`、`aria-pressed`）、`inspector-city`、`inspector-city-stats`、`inspector-city-roster` | 城池 ID 为当前剧本的完整编号；中立 `data-faction="neutral"`。Canvas、侧栏也是战术共用 ID。 |
-| 03 战略参数 | `input-target-city`、`input-officer`、`input-amount`、`input-equipment`、`input-troop-type` | 兵种值 `mobile`、`guard`、`naval`；出征数量可留空。 |
+| 03 战略浮卡与驻将 | `city-hover-card`、`roster-officer-{officerId}`、`officer-detail-card`、`officer-detail-close` | 浮卡由城池悬停或键盘聚焦触发，不能截获点击，无法避让时显示于侧栏。驻将按钮同步 `input-officer`；收起或 Escape 归还焦点；强制模态优先。 |
+| 03 战略参数 | `input-target-city`、`input-officer`、`input-amount`、`input-equipment`、`input-troop-type` | 目标依直连、同州域、远方分组；将领依本城、在野、其他分组，值仍为原 ID。兵种值 `mobile`、`guard`、`naval`；出征数量可留空。 |
 | 03 战略动作 | `action-develop-farm`、`action-develop-commerce`、`action-build-defense`、`action-levy-troops`、`action-transport-supply`、`action-recruit-officer`、`action-transfer-equipment`、`action-change-troop-type`、`action-dispatch-expedition`、`action-end-turn`、`action-cancel` | 预检失败的动作禁用；仍直接挂载。 |
 | 03 现代动作 | `action-undo`、`undo-audit-count`、`panel-batch-domestic`、`input-batch-kind`、`batch-queue`、`action-batch-add`、`action-batch-commit`、`action-batch-clear`、`panel-delegation`、`input-delegation-policy`、`action-set-delegation`、`action-clear-delegation` | 经典不挂载；委任作用范围仅内政、城防。 |
 | 03／04 速度、电脑及预检 | `speed-controls`、`speed-1x`、`speed-2x`、`speed-skip`、`action-ai-step`、`action-ai-turn`、`action-ai-skip-all`、`preview-reason` | 速度用 `aria-pressed`；电脑动作只在电脑回合，连跳仅现代，停止于下一玩家行动、待单挑或终局。 |
-| 04 战术地图 | `battle-round`、`battle-gate-hp`（`data-hp`）、`tile-btn-{x}-{y}`（`data-reachable`、`data-terrain`） | 仅攻城有城门条；坐标零起点：列 0–6、行 0–4。 |
+| 04 战术地图 | `battle-round`、`battle-gate-hp`（`data-hp`）、`tile-btn-{x}-{y}`（`data-reachable`、`data-terrain`）、`battle-feedback` | 仅攻城有城门条；坐标零起点：列 0–6、行 0–4。可直接点可达空格，`battle-mode-move` 仍保留 `aria-pressed`；攻击与施计由规则结算驱动反馈。 |
 | 04 战术部队 | `unit-btn-{unitId}`（`data-selected="actor\|target\|false"`）、`status-{unitId}-{kind}` | 状态值 `disrupted`、`rallied`、`burning`、`slowed`、`fortified`；只有现存效果有徽标。 |
 | 04 战术控制 | `battle-input-target`、`battle-input-tactic`、`battle-tactic-description`、`battle-mode-move`、`battle-action-attack`、`battle-action-tactic`、`battle-action-duel`、`battle-action-retreat`、`battle-action-end-turn`、`battle-action-cancel` | 全国六计可选，未习得时不可施放。对守城撤退使用核心预检。 |
-| 04 现代预览／单挑 | `battle-preview-box`、`battle-preview-attack`、`battle-preview-tactic`、`battle-preview-bounds`、`battle-preview-probability`；`modal-pending-duel`、`duel-accept`、`duel-decline` | 预览仅现代，百分数两位小数；待单挑弹窗适用两模式。 |
+| 04 现代预览／单挑 | `battle-preview-box`、`battle-preview-attack`、`battle-preview-tactic`、`battle-preview-bounds`、`battle-preview-probability`；`modal-pending-duel`、`duel-matchup`、`duel-martial-0`、`duel-martial-1`、`duel-accept`、`duel-decline` | 预览仅现代，百分数两位小数；待单挑弹窗在两模式均显示双方立绘与武力条。 |
 | 05 结算和终局 | `battle-settlement-banner`、`btn-dismiss-settlement`、`modal-ending`（`data-ending="unification\|defeat"`）、`ending-new-game` | 战斗转回战略可显示结算；终局为阻断模态。 |
 | 06 手动／JSON | `modal-save-load`、`btn-close-save-load`、`btn-save-local`、`btn-load-local`、`btn-export-json`、`input-import-json`、`btn-import-json`、`save-notice`、`save-error-banner`、`load-error-banner` | 尚未开局禁保存及导出；战斗存档预检拒绝。错误带 `data-event-type`；保存错误在可用时带 `data-restore-point`。 |
 | 06 月初轮存 | `autosave-list`、`autosave-slot-{index}`、`btn-load-autosave-{index}`、`autosave-warning` | 索引 0–2，空或无效档禁用读取；写入失败才有警告。 |

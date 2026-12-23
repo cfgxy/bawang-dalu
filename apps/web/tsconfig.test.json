@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "build/test", "lib": ["ES2022", "DOM"] },
-  "include": ["src/controller.ts", "src/labels.ts", "src/audio.ts", "src/assets/portraitModel.ts"]
+  "compilerOptions": { "rootDir": "src", "outDir": "build/test", "lib": ["ES2022", "DOM"], "jsx": "react-jsx" },
+  "include": ["src/controller.ts", "src/labels.ts", "src/audio.ts", "src/strategicMap.ts", "src/assets/FactionEmblem.tsx", "src/assets/OfficerPortrait.tsx"]
 }

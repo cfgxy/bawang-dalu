@@ -19,8 +19,10 @@ export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onSce
   const [difficulty, setDifficulty] = useState<AiDifficulty>('standard');
   return <main className="intro" data-testid="screen-new-game">
     <section className="intro-card" aria-labelledby="new-title">
-      <div className="intro-heading"><div><span className="eyebrow">汉末风云 · 三国策略</span><h1 id="new-title">{scenarioTitle[scenario]}</h1></div><span className="tag">离线战役</span></div>
-      <p>经营城池、整编将领、筹划进军。相同规则、种子与指令序列将复现同一战局。</p>
+      <div className="intro-heading"><div><span className="eyebrow">汉末风云 · 三国策略</span><h1 id="new-title">{scenarioTitle[scenario]}</h1></div><span className="campaign-seal" aria-label="离线战役">汉末<br />战图</span></div>
+      {scenario === 'national-campaign' && <><h2 className="chapter-title">建安五年 · 官渡风云</h2>
+        <p className="historical-note">以建安五年为背景；开局势力与驻地为剧本编排，旗印、肖像与舆图为原创示意。</p></>}
+      <p>{scenario === 'national-campaign' ? '河北旌旗南下，中原隔河相持。江东、荆襄与巴蜀各据其地，徐淮又成争途。择一方帅旗，经营城池，整编将领。' : '以五城演练经营与行军。相同规则、种子与指令序列将复现同一战局。'}</p>
       <form onSubmit={(event) => {
         event.preventDefault();
         if (seedValid) onStart({ scenarioId: scenario, ...(scenario === 'national-campaign' ? { playerFactionId } : {}), ...(mode === 'modernized' ? { aiDifficulty: difficulty } : {}) });
@@ -29,14 +31,15 @@ export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onSce
           {scenarioOrder.map((id) => <button type="button" key={id} data-testid={`scenario-${id}`} aria-pressed={scenario === id} onClick={() => onScenario(id)}>{scenarioLabel[id]}</button>)}
         </div></fieldset>
         {scenario === 'national-campaign' && <fieldset><legend>执掌势力</legend><div className="faction-choices">
-          {lineup.factions.map(({ id, name }) => {
+          {lineup.factions.map(({ id, name }, index) => {
+            const seat = ['中原·司兖', '河北·冀并', '江东·扬州', '荆州·襄汉', '益州·巴蜀', '徐淮·沛豫'][index];
             const cities = lineup.cities.filter(({ factionId }) => factionId === id);
             const officers = lineup.officers.filter(({ factionId }) => factionId === id).length;
             const force = cities.reduce((sum, city) => sum + city.garrison, 0);
             const tier = force >= 600 ? '强' : force >= 480 ? '中' : '弱';
             return <button type="button" key={id} className="faction-choice" data-testid={`faction-choice-${id}`} aria-pressed={id === playerFactionId} onClick={() => setFaction(id)}>
-              <FactionEmblem factionId={id} name={name} size={35} />
-              <span><strong>{name}</strong><small>{cities.length} 城 · {officers} 将 · {tier}势</small></span>
+              <FactionEmblem factionId={id} name={name} size={44} />
+              <span><strong>{name}</strong><small>{seat} · {tier}势</small><small>{cities.length} 城 · {officers} 将</small></span>
             </button>;
           })}
         </div></fieldset>}
@@ -61,9 +64,9 @@ export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onSce
 }
 
 const lesson = [
-  ['选择战役', '初次游玩可从「中原初战」五城教学剧本开始。「汉末群雄」可选择六支势力；对局种子可用于重现战局。'],
-  ['经营城池', '点选己方城池，用命令发展农田、商贸、城防或征募守军。每月每方四令；结束回合后让电脑行动。'],
-  ['派兵交锋', '选驻将与相邻城池发起远征。战术地图上先选部队，再移动、攻击或施计，单挑时须回应。'],
+  ['选择战役', '初次游玩可从「中原初战」五城教学剧本开始。「汉末群雄」以建安五年官渡相持为背景，六支帅旗可择其一。对局种子可用于重现战局。'],
+  ['经营城池', '点选己方城池，查看粮、金、守军与城防。点击驻将头像可选为指令将领。每月每方四枚兵符；交权后让电脑行动。'],
+  ['派兵交锋', '选择驻将与直连城池发起远征。战术地图上先选部队，再点虚线可达格直接移动，或选择目标攻击、施计。单挑时须回应。'],
   ['谋划长局', '总览可定位城池和将领、查看停战及俘虏。月初自动轮存三份；手动存档请在战斗外进行。'],
 ] as const;
 export function Tutorial({ onClose }: { onClose: () => void }) {
@@ -71,7 +74,7 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
   const [title, text] = lesson[page]!;
   return <>
     <div className="panel-heading"><h2>入门教学</h2><button data-testid="btn-close-tutorial" onClick={onClose}>关闭</button></div>
-    <article className="guide-step" aria-live="polite"><span className="eyebrow">第 {page + 1}／{lesson.length} 步</span><h3>{title}</h3><p>{text}</p></article>
+    <article className="guide-step" aria-live="polite"><span className="eyebrow">建安行军简 · 第 {page + 1}／{lesson.length} 步</span><h3>{title}</h3><p>{text}</p></article>
     <div className="actions two"><button data-testid="tutorial-prev" disabled={page === 0} onClick={() => setPage(page - 1)}>上一步</button><button data-testid="tutorial-next" disabled={page === lesson.length - 1} onClick={() => setPage(page + 1)}>下一步</button></div>
   </>;
 }

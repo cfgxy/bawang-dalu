@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { City, Command, DelegationPolicy, DomesticCommand, Faction, Officer, State } from '@bawang-dalu/core-sim';
 import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
+import { OfficerBio, OfficerStats } from './OfficerDetails.js';
 import { type Session } from './controller.js';
 import { playerPreview, SelectField } from './controls.js';
 import { delegationDisclaimer, delegationLabel, domesticLabel, equipmentSummary, factionName, officerStatusLabel, percentage, reasonLabel, regionName, troopLabel } from './labels.js';
@@ -104,7 +105,7 @@ export function Dashboard({ session, onCommand, onClose, onJump, onReject }: Com
   const officers = state.officers.filter((officer) => {
     const location = state.cities.find(({ id }) => id === officer.cityId);
     return ownerMatches(officer.factionId) && (!region || (location && regionName(location.region) === region))
-      && search([officer.name, factionName(state, officer.factionId), officerStatusLabel[officer.status], location?.name ?? '']);
+      && search([officer.name, officer.courtesyName ?? '', factionName(state, officer.factionId), officerStatusLabel[officer.status], location?.name ?? '']);
   });
 
   return <>
@@ -169,12 +170,12 @@ export function Dashboard({ session, onCommand, onClose, onJump, onReject }: Com
     {tab === 'officers' && <>
       <div className="dashboard-grid">{officers.map((officer) => {
         const city = state.cities.find(({ id }) => id === officer.cityId);
-        const { martial, intellect, command, defense, politics, charisma } = officer.baseAttributes;
         const name = factionName(state, officer.factionId);
         return <article className="dashboard-card officer-card" key={officer.id}>
           <OfficerPortrait officer={officer} size={52} />
-          <div><strong>{officer.name}</strong><p className="emblem-label"><FactionEmblem factionId={officer.factionId} name={name} size={18} />{name} · {officerStatusLabel[officer.status]} · {city?.name ?? (officer.status === 'on-expedition' ? '战场' : '无驻地')}</p>
-            <p>武 {martial} · 智 {intellect} · 统 {command} · 防 {defense} · 政 {politics ?? '未记录'} · 魅 {charisma ?? '未记录'}</p>
+          <div><strong>{officer.name}{officer.courtesyName && <small> 字 {officer.courtesyName}</small>}</strong><p className="emblem-label"><FactionEmblem factionId={officer.factionId} name={name} size={18} />{name} · {officerStatusLabel[officer.status]} · {city?.name ?? (officer.status === 'on-expedition' ? '战场' : '无驻地')}</p>
+            <OfficerBio officer={officer} />
+            <OfficerStats officer={officer} />
             <p>忠诚 {officer.loyalty} · {troopLabel[officer.troopType]} · {equipmentSummary(state, officer.equipmentIds)}</p>
             {city && officer.status === 'stationed' && <button data-testid={`dashboard-jump-officer-${officer.id}`} disabled={Boolean(state.battle)} onClick={() => onJump(city.id)}>定位驻城</button>}
           </div>

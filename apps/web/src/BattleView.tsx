@@ -1,12 +1,43 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useState } from 'react';
-import { computeReachableTiles } from '@bawang-dalu/core-sim';
-import type { Command, CommandPreview } from '@bawang-dalu/core-sim';
+import { computeReachableTiles, derivedOfficerAttributes } from '@bawang-dalu/core-sim';
+import type { Command, CommandPreview, PendingDuel, State } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
-import { AiControls, type AiScope, CommandButton, playerPreview, PreviewReason, SelectField } from './controls.js';
+import { AiControls, type AiScope, type Speed, CommandButton, playerPreview, PreviewReason, SelectField } from './controls.js';
 import { GameCanvas, pointKey, unitName } from './GameCanvas.js';
 import { battleLabel, percentage, statusLabel, tacticEffect, terrainLabel, troopLabel } from './labels.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
+
+export type CombatFeedback = { key: number; speed: Speed; from: { x: number; y: number }; to: { x: number; y: number }; tactic: boolean; success: boolean; text: string };
+export function combatFeedback(previous: Session, next: Session, command: Command, speed: Speed): CombatFeedback | null {
+  if (command.type !== 'battleAttack' && command.type !== 'battleUseTactic') return null;
+  const tactic = command.type === 'battleUseTactic';
+  const event = next.eventLog.slice(previous.eventLog.length).find(({ type }) => type === (tactic ? 'event-tactic-resolve' : 'event-attack-resolve'));
+  const units = previous.state.battle?.units ?? [];
+  const from = units.find(({ id }) => id === (tactic ? command.unitId : command.attackerUnitId));
+  const to = units.find(({ id }) => id === (tactic ? command.targetUnitId : command.defenderUnitId));
+  if (!from || !to || !event || !next.state.battle) return null;
+  const damage = typeof event.damage === 'number' ? event.damage : 0;
+  const name = tactic ? previous.state.tactics.find(({ id }) => id === command.tacticId)?.name ?? '计谋' : '交锋';
+  const success = !tactic || event.success === true;
+  return { key: next.eventLog.length, speed, from, to, tactic, success, text: !success ? `${name} · 未成` : damage > 0 ? `${name} · −${damage} 兵` : `${name} · 得手` };
+}
+
+export function DuelMatchup({ state, pending }: { state: State; pending: PendingDuel }) {
+  return <div className="duel-matchup" data-testid="duel-matchup">
+    {[pending.challengerUnitId, pending.challengedUnitId].map((id, index) => {
+      const unit = state.battle?.units.find((item) => item.id === id);
+      const officer = state.officers.find((item) => item.id === unit?.officerId);
+      const martial = officer ? derivedOfficerAttributes(state, officer.id).martial : 0;
+      return <div className="duel-side" key={id}>
+        <span className="eyebrow">{index ? '应战' : '搦战'}</span>
+        {officer && <OfficerPortrait officer={officer} size={64} />}
+        <strong>{officer?.name ?? '守军'}{officer?.courtesyName && <small> 字 {officer.courtesyName}</small>}</strong>
+        <label className="duel-martial">武力 <progress data-testid={`duel-martial-${index}`} value={martial} max={100} /><b>{martial}</b></label>
+      </div>;
+    })}
+  </div>;
+}
 
 export function useBattleView(session: Session) {
   const { state } = session;
@@ -54,9 +85,9 @@ export function useBattleView(session: Session) {
 }
 
 type BattleView = ReturnType<typeof useBattleView>;
-export function BattleStage({ session, view, onCommand, speed }: { session: Session; view: BattleView; onCommand: (cmd: Command) => void; speed: ReactNode }) {
+export function BattleStage({ session, view, onCommand, speed, feedback }: { session: Session; view: BattleView; onCommand: (cmd: Command) => void; speed: ReactNode; feedback: CombatFeedback | null }) {
   const { state } = session;
-  const { battle, blocked, ai, reachable, actorId, targetId, intent } = view;
+  const { battle, blocked, ai, reachable, actorId, targetId } = view;
   return <>
     <div className="stage-heading"><div><span className="eyebrow">战术地图</span><h2>{state.cities.find(({ id }) => id === battle.targetCityId)?.name} · {battleLabel[battle.type]}</h2></div>
       <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span>{speed}</div></div>
@@ -69,7 +100,7 @@ export function BattleStage({ session, view, onCommand, speed }: { session: Sess
         {battle.tiles.map((tile) => {
           const key = pointKey(tile);
           const unit = battle.units.find((item) => item.x === tile.x && item.y === tile.y);
-          const canMove = intent === 'move' && reachable.has(key);
+          const canMove = reachable.has(key) && !unit;
           const description = `${tile.x + 1}列 ${tile.y + 1}行，${terrainLabel[tile.terrain]}${unit ? `，${unitName(state, unit)}` : ''}${reachable.has(key) ? '，可达' : ''}`;
           return <button type="button" key={key} data-testid={`tile-btn-${key}`} data-reachable={reachable.has(key)} data-terrain={tile.terrain}
             style={{ gridRow: tile.y + 1, gridColumn: tile.x + 1 }} aria-label={description} title={description}
@@ -79,6 +110,11 @@ export function BattleStage({ session, view, onCommand, speed }: { session: Sess
             }} />;
         })}
       </div>
+      {feedback && <div key={feedback.key} className="combat-feedback" data-speed={feedback.speed} data-success={feedback.success} style={{ '--impact-ms': feedback.speed === '1x' ? '660ms' : feedback.speed === '2x' ? '330ms' : '0ms' } as CSSProperties}>
+        {feedback.tactic && feedback.success && feedback.speed !== 'skip' && <svg className="tactic-ray" viewBox="0 0 7 5" preserveAspectRatio="none" aria-hidden="true">
+          <line x1={feedback.from.x + .5} y1={feedback.from.y + .5} x2={feedback.to.x + .5} y2={feedback.to.y + .5} vectorEffect="non-scaling-stroke" /></svg>}
+        <div className="impact-tile" style={{ left: `${feedback.to.x * 100 / 7}%`, top: `${feedback.to.y * 20}%` }}><span role="status" data-testid="battle-feedback">{feedback.text}</span></div>
+      </div>}
     </div>
     <div className="stage-key" aria-label="地形与可达标记">{Object.entries(terrainLabel).map(([kind, label]) => <span key={kind}><i className={`terrain ${kind}`} aria-hidden="true" />{label}</span>)}<span><i className="reach" aria-hidden="true" />可达</span></div>
   </>;
@@ -129,6 +165,6 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
       <div data-testid="battle-preview-bounds">伤害范围：{analysis.damageBounds ? `${analysis.damageBounds.min}–${analysis.damageBounds.max}` : '暂无'}</div>
       <div data-testid="battle-preview-probability">成功概率：{analysis.successProbability !== undefined ? percentage(analysis.successProbability) : '暂无'}</div>
     </section>}
-    <PreviewReason issues={[{ label: '移动', preview: movePreview }, ...commands]} hint={intent === 'move' ? '请选择虚线描边的可达地块。' : '选择行动部队和目标，再执行命令。'} />
+    <PreviewReason issues={[{ label: '移动', preview: movePreview }, ...commands]} hint={intent === 'move' ? '请选择虚线描边的可达地块。' : '点虚线地块移动，或选取目标后攻击、施计。'} />
   </>;
 }
