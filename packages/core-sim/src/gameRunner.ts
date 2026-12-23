@@ -2,6 +2,8 @@ import { dispatchCommand } from './index.js';
 import { validateStateInvariants } from './invariants.js';
 import { createGame } from './scenario.js';
 import { calculateCityOutput, creditCityInventory } from './m1Formulas.js';
+import { monthlyCityConsumption } from './factions.js';
+import { monthlyFoodUse, seasonalFoodIncome, seasonalGoldIncome, tradeFood as calculateTradeFood } from './nationalEconomy.js';
 import type { Command, GameOptions, RuleMode, State, Transition } from './types.js';
 
 type Range = { min: number; max: number };
@@ -24,7 +26,9 @@ export interface AiGameReport {
 const calendarMonth = (state: State) => (state.year - 1) * 12 + state.month;
 const persistentCollections = ['cities', 'factions', 'officers', 'equipment', 'tactics', 'edges'] as const;
 const resourceCaps = { food: 9999, gold: 9999, garrison: 10000 } as const;
+const nationalResourceCaps = { food: 999999, gold: 999999, garrison: 10000 } as const;
 const resources = ['food', 'gold', 'garrison'] as const;
+const capsFor = (state: State) => state.scenarioId === 'national-campaign' ? nationalResourceCaps : resourceCaps;
 const range = () => ({ min: Infinity, max: -Infinity });
 function include(bounds: Range, value: number) {
   if (value < bounds.min) bounds.min = value;
@@ -49,6 +53,61 @@ export function checkResourceGains(before: State, result: Transition, command: C
   for (let index = 0; index < before.cities.length; index += 1) {
     const city = before.cities[index]!;
     const next = after.cities[index]!;
+    const caps = capsFor(before);
+    if (before.scenarioId === 'national-campaign') {
+      let food = city.food;
+      let gold = city.gold;
+      let garrison = city.garrison;
+      if (command.type === 'levyTroops' && command.cityId === city.id) garrison += command.amount;
+      if (command.type === 'tradeFood' && command.cityId === city.id) {
+        try {
+          const detail = calculateTradeFood(city, before.month, command.amount, command.direction, monthlyCityConsumption(before, city));
+          if (detail.foodDelta > 0) food += detail.foodDelta;
+          if (detail.goldDelta > 0) gold += detail.goldDelta;
+        } catch {
+          // 非法交易会在 dispatchCommand 前被拦截。
+        }
+      }
+      if (command.type === 'assignTroops' && command.cityId === city.id && command.delta < 0) garrison += -command.delta;
+      if (command.type === 'moveOfficer' && command.toCityId !== city.id && command.withTroops === false) {
+        const officer = before.officers.find(({ id }) => id === command.officerId);
+        if (officer?.cityId === city.id) garrison += officer.troops;
+      }
+      if (command.type === 'dispatchExpedition' && command.sourceCityId === city.id && command.troops !== undefined) {
+        const ids = command.officerIds ?? [command.commanderId];
+        const total = ids.reduce((sum, id) => sum + (before.officers.find((officer) => officer.id === id)?.troops ?? 0), 0);
+        garrison += Math.max(0, total - command.troops);
+      }
+      if (command.type === 'transportSupply' && command.toCityId === city.id) {
+        const transport = eventLog.find((entry) => entry.type === 'event-command-commit' && entry.command === command.type);
+        food += command.resource === 'gold' ? 0 : Math.max(0, command.amount - Number(transport?.loss ?? 0));
+        gold += command.resource === 'gold' ? Math.max(0, command.amount - Number(transport?.loss ?? 0)) : 0;
+      }
+      if (settlement && battle) {
+        if (settlement.attackerWon && city.id === battle.targetCityId) garrison = expeditionTroops;
+        if (!settlement.attackerWon && city.id === battle.sourceCityId) garrison += expeditionTroops;
+        if (!settlement.attackerWon && city.id === battle.targetCityId) {
+          const garrisonUnit = battle.units.find((unit) => unit.factionId === battle.defenderFactionId && unit.officerId === null);
+          if (garrisonUnit) garrison = garrisonUnit.troops;
+        }
+        if (retreatCity?.id === city.id) {
+          const abandoned = before.cities.find(({ id }) => id === battle.targetCityId)!;
+          const garrisonUnit = battle.units.find((unit) => unit.factionId === battle.defenderFactionId && unit.officerId === null);
+          garrison = Math.min(caps.garrison, garrison + Math.max(0, (garrisonUnit?.troops ?? abandoned.garrison) - 15));
+        }
+      }
+      if (openedMonth) {
+        const nextMonth = (before.month + 1) % 12;
+        const stationedTroops = after.officers.reduce((sum, officer) => officer.status === 'stationed' && officer.cityId === next.id ? sum + officer.troops : sum, 0);
+        food = Math.max(0, food - monthlyFoodUse(next, stationedTroops));
+        if (nextMonth === 3) gold += seasonalGoldIncome(next.population, next.commerce, next.order ?? 50, next.cityMultiplier ?? 1);
+        if (nextMonth === 9) food += seasonalFoodIncome(next.population, next.farm, next.order ?? 50, next.cityMultiplier ?? 1);
+      }
+      if (next.food > Math.max(city.food, food) || next.gold > Math.max(city.gold, gold) || next.garrison > Math.max(city.garrison, garrison)) {
+        throw new Error(`AI illegal resource gain at step ${after.step}: ${command.type}, ${city.id}`);
+      }
+      continue;
+    }
     let { food, gold, garrison } = city;
     if (command.type === 'levyTroops' && command.cityId === city.id) garrison += command.amount;
     if (batch) for (const child of batch) if (child.type === 'levyTroops' && child.cityId === city.id) garrison += child.amount;
@@ -118,7 +177,7 @@ export function runGame(
       if (city.factionId) cityCounts[city.factionId] = (cityCounts[city.factionId] ?? 0) + 1;
       for (const key of resources) {
         const amount = city[key];
-        if (amount > resourceCaps[key]) throw new Error(`AI resource out of bounds: ${key}`);
+        if (amount > capsFor(current)[key]) throw new Error(`AI resource out of bounds: ${key}`);
         include(report.resourceBounds[key], amount);
       }
       if (city.farm > 100 || city.commerce > 100) throw new Error('AI development out of bounds');

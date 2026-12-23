@@ -4,7 +4,7 @@ import { mapTemplateForCity, generateBattleMap } from './battleMaps.js';
 import { commandQuotaForCityCount, clamp, marketFoodPrices, monthlyFoodUse, officerCarryCap, tradeFood as calculateTradeFood } from './nationalEconomy.js';
 import { monthlyCityConsumption } from './factions.js';
 import { creditCityInventory } from './m1Formulas.js';
-import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollOverMonth, settleFactions } from './factions.js';
+import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollOverMonth, settleFactions, syncEquipmentOwnership } from './factions.js';
 import type { Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile } from './types.js';
 
 export function cloneState<T>(value: T): T {
@@ -51,7 +51,12 @@ export function cloneState<T>(value: T): T {
 function strategicDraft(state: State) { return cloneState({ ...state, events: [], undoState: null }); }
 export function event(state: State, type: string, extra: Record<string, unknown> = {}): SimEvent { return { type, step: state.step + 1, ...extra }; }
 export function illegal(state: State, reason: string): Transition { return { outcome: 'invalid', state, eventLog: [{ type: 'event-illegal-command', step: state.step, reason }], reason }; }
-function applied(state: State, item: State, events: SimEvent[]): Transition { item.step += 1; item.events = state.events.concat(events); return { outcome: 'applied', state: item, eventLog: events }; }
+function applied(state: State, item: State, events: SimEvent[]): Transition {
+  syncEquipmentOwnership(item);
+  item.step += 1;
+  item.events = state.events.concat(events);
+  return { outcome: 'applied', state: item, eventLog: events };
+}
 function factionFor(state: State, factionId: string) { return state.factions.find((faction) => faction.id === factionId); }
 function cityFor(state: State, cityId: string) { return state.cities.find((city) => city.id === cityId); }
 function edgeFor(state: State, from: string, to: string) { return state.edges.find((edge) => (edge.from === from && edge.to === to) || (edge.from === to && edge.to === from)); }
@@ -111,17 +116,30 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
   if (!national) sourceNext.garrison -= troops;
   sourceNext.food -= supply;
   let remainingToAssign = troops;
+  const carriedByOfficer = new Map<string, number>();
+  if (national && command.troops !== undefined) {
+    for (const id of ids) {
+      const officer = next.officers.find((item) => item.id === id)!;
+      const carried = Math.min(officer.troops, Math.floor(troops * officer.troops / totalOfficerTroops));
+      carriedByOfficer.set(id, carried);
+      remainingToAssign -= carried;
+    }
+    for (const id of ids) {
+      if (remainingToAssign <= 0) break;
+      const officer = next.officers.find((item) => item.id === id)!;
+      const carried = carriedByOfficer.get(id) ?? 0;
+      const additional = Math.min(officer.troops - carried, remainingToAssign);
+      carriedByOfficer.set(id, carried + additional);
+      remainingToAssign -= additional;
+    }
+  }
   const units: BattleUnit[] = [];
   ids.forEach((id, index) => {
     const officer = next.officers.find((item) => item.id === id)!;
     const carried = national
-      ? command.troops === undefined
-        ? officer.troops
-        : index === ids.length - 1
-          ? remainingToAssign
-          : Math.min(officer.troops, Math.floor(troops * officer.troops / totalOfficerTroops))
+      ? command.troops === undefined ? officer.troops : carriedByOfficer.get(id) ?? 0
       : Math.floor(troops / ids.length) + (index < troops % ids.length ? 1 : 0);
-    remainingToAssign -= carried;
+    remainingToAssign -= command.troops === undefined || !national ? carried : 0;
     sourceNext.stationedOfficers = sourceNext.stationedOfficers.filter((value) => value !== id);
     officer.status = 'on-expedition';
     officer.cityId = null;

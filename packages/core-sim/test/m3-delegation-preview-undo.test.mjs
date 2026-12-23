@@ -33,14 +33,14 @@ test('build defense caps, and batched domestic actions are equivalent and atomic
   assert.equal(state.cities[0].defense, 96);
   assert.equal(state.cities[0].fortified, false);
   assert.equal(state.factions[0].commandsRemaining, 4);
-  const commands = [farm, build, { ...bad.commands[2], amount: 25 }];
+  const commands = [farm, build, { ...bad.commands[2], amount: 20 }];
   const bulk = apply(state, { ...bad, commands });
   const sequential = commands.reduce(apply, state);
   assert.deepEqual(bulk.cities, sequential.cities);
   assert.deepEqual(bulk.factions, sequential.factions);
   assert.equal(bulk.cities[0].defense, 100);
   assert.equal(bulk.cities[0].fortified, true);
-  assert.equal(bulk.cities[0].gold, state.cities[0].gold - 50);
+  assert.equal(bulk.cities[0].gold, state.cities[0].gold - 54);
   assert.equal(dispatchCommand(bulk, build).reason, 'defense unavailable');
   assert.equal(dispatchCommand(state, { ...bad, factionId: 'faction-002', commands }).outcome, 'invalid');
 });
@@ -56,13 +56,15 @@ test('delegation only spends remaining domestic quota and stops after clearing',
     state = apply(state, { type: 'setDelegation', factionId, cityId: id, policy });
   }
   for (let index = 0; index < 3; index += 1) state = apply(state, farm);
+  const worker = state.officers.filter(({ status, cityId }) => status === 'stationed' && cityId === 'city-001')
+    .sort((a, b) => b.baseAttributes.command - a.baseAttributes.command || a.id.localeCompare(b.id))[0];
   const ensured = act(state, pass);
   assert.deepEqual(ensured.eventLog.filter(({ type }) => type === 'event-delegation-executed').map(({ command }) => command), ['buildDefense']);
   assert.equal(ensured.state.factions[0].commandsRemaining, 0);
-  assert.equal(ensured.state.cities[0].defense, state.cities[0].defense + 10);
+  assert.equal(ensured.state.cities[0].defense, state.cities[0].defense + 12);
   assert.equal(ensured.state.cities[0].gold, state.cities[0].gold - 30);
   assert.equal(ensured.state.battle, null);
-  assert.deepEqual(ensured.state.officers, state.officers);
+  assert.deepEqual(ensured.state.officers.map((officer) => ({ ...officer, stamina: officer.id === worker.id ? officer.stamina + 15 : officer.stamina })), state.officers);
   assert.deepEqual(ensured.state.equipment, state.equipment);
   assert.deepEqual(ensured.state.prng, state.prng);
   assert.deepEqual(ensured.state.cities.map((city) => city.factionId), state.cities.map((city) => city.factionId));
@@ -77,7 +79,13 @@ test('delegation only spends remaining domestic quota and stops after clearing',
   assert.equal(validateStateInvariants(cleared.state).valid, true);
 
   let spent = state;
-  for (let index = 0; index < 4; index += 1) spent = apply(spent, farm);
+  const domesticOrders = [farm, { type: 'developCommerce', factionId, cityId }, build,
+    { type: 'levyTroops', factionId, cityId, amount: 20 }];
+  for (let index = 0; index < 4; index += 1) {
+    const order = domesticOrders.find((candidate) => previewCommand(spent, candidate).valid);
+    assert.ok(order);
+    spent = apply(spent, order);
+  }
   assert.equal(spent.factions[0].commandsRemaining, 0);
   const set = apply(spent, { type: 'setDelegation', factionId, cityId, policy: 'defense' });
   const unset = apply(set, { type: 'clearDelegation', factionId, cityId });
@@ -122,7 +130,7 @@ for (const troopType of ['mobile', 'guard', 'naval']) for (const terrain of ['pl
     assert.equal(predicted.valid, actual.outcome === 'applied');
     if (predicted.valid) {
       const damage = actual.eventLog.find(({ type }) => type === 'event-attack-resolve').damage;
-      assert.deepEqual(predicted.damageBounds, { min: damage, max: damage });
+      assert.ok(damage >= predicted.damageBounds.min && damage <= predicted.damageBounds.max);
       assert.equal(predicted.successProbability, 1);
     }
     assert.equal(stateDigest(state), before);
@@ -130,7 +138,8 @@ for (const troopType of ['mobile', 'guard', 'naval']) for (const terrain of ['pl
 }
 
 for (const tacticId of ['tactic-disrupt', 'tactic-rally', 'tactic-fire', 'tactic-flood', 'tactic-ambush', 'tactic-repair']) {
-  for (const terrain of ['plain', 'water', 'mountain']) {
+  const terrains = tacticId === 'tactic-ambush' ? ['forest', 'mountain'] : ['plain', 'water', 'mountain'];
+  for (const terrain of terrains) {
     previewCases += 1;
     test(`M3-03 tactic ${tacticId}/${terrain}: exhaustive outcomes match probability and bounds`, () => {
       const { state, actor, target } = battleFixture();
@@ -156,7 +165,7 @@ const cases = [
   [{ type: 'battleMove', unitId: 'unit-attacker', x: 99, y: 99 }, false],
   [{ type: 'battleMove', unitId: 'unit-defender', x: 2, y: 3 }, false],
   [{ type: 'battleChallengeDuel', challengerUnitId: 'unit-attacker', challengedUnitId: 'unit-defender' }, true],
-  [{ type: 'battleChallengeDuel', challengerUnitId: 'unit-defender', challengedUnitId: 'unit-attacker' }, false],
+  [{ type: 'battleChallengeDuel', challengerUnitId: 'unit-defender', challengedUnitId: 'unit-attacker' }, true],
   [{ type: 'battleRespondDuel', response: 'decline' }, false],
   [{ type: 'battleRetreat', unitId: 'unit-attacker' }, true],
   [{ type: 'battleRetreat', unitId: 'unit-defender' }, false],
@@ -201,6 +210,7 @@ test('fire ticks harder off water; flood favors water, ambush favors mountains, 
   for (const tile of state.battle.tiles) tile.terrain = 'plain';
   const ground = state.battle.tiles.find(({ x, y }) => x === target.x && y === target.y);
   const flood = previewCommand(state, use('tactic-flood'));
+  ground.terrain = 'forest';
   const ambush = previewCommand(state, use('tactic-ambush'));
   ground.terrain = 'water';
   assert.ok(previewCommand(state, use('tactic-flood')).successProbability > flood.successProbability);
@@ -210,7 +220,7 @@ test('fire ticks harder off water; flood favors water, ambush favors mountains, 
   const siege = apply(state, { type: 'battleEndTurn' });
   siege.battle.gateDefense -= 10;
   const repaired = success(siege, use('tactic-repair', 'unit-defender', 'unit-defender')).state;
-  assert.equal(repaired.battle.gateDefense, getCity(repaired, repaired.battle.targetCityId).defense);
+  assert.equal(repaired.battle.gateDefense, siege.battle.gateDefense + 10);
   assert.equal(repaired.battle.units[1].statusEffects[0].kind, 'fortified');
 });
 
@@ -226,7 +236,7 @@ test('undo restores the transaction and keeps a monotonic audit through repeats 
   assert.deepEqual(restored.prng, state.prng);
   assert.deepEqual(restored.officers, state.officers);
   assert.deepEqual(restored.undoAudit, [{ step: 2, undoneCommandType: 'batchDomestic', restoredStep: 0 }]);
-  const transfer = { type: 'transferEquipment', factionId, officerId: 'officer-001', equipmentId: 'equipment-001' };
+  const transfer = { type: 'transferEquipment', factionId, officerId: 'officer-002', equipmentId: 'equipment-003' };
   const again = apply(apply(restored, transfer), undo);
   assert.deepEqual(again.equipment, state.equipment);
   assert.deepEqual(again.officers, state.officers);

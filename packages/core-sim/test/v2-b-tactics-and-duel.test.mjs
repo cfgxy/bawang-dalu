@@ -341,7 +341,123 @@ test('2 one-to-five officer expeditions, fallback defenders, explicit troop spli
   assert.equal(ordinary.cities.find((city) => city.id === 'city-004').cooldownMonths ?? 0, 0);
 });
 
-test('3 movement, ranges, counters, line of sight, gates, camps and zero-garrison settlement are complete', () => {
+test('3 explicit troop allocation clamps every officer and conserves the requested force', () => {
+  const state = game(303);
+  const ids = ['officer-001', 'officer-002', 'officer-003'];
+  ids.forEach((id, index) => {
+    const officer = state.officers.find((item) => item.id === id);
+    officer.status = 'stationed';
+    officer.cityId = 'city-001';
+    officer.troops = [100, 100, 10][index];
+    officer.expeditionUnitId = null;
+    if (!state.cities[0].stationedOfficers.includes(id)) state.cities[0].stationedOfficers.push(id);
+  });
+  const beforeGarrison = state.cities.find(({ id }) => id === 'city-001').garrison;
+  const result = dispatchCommand(state, {
+    type: 'dispatchExpedition', factionId: state.activeFactionId, sourceCityId: 'city-001', targetCityId: 'city-004',
+    commanderId: ids[0], officerIds: ids, troops: 209, supplyFood: 10,
+  });
+  assert.equal(result.outcome, 'applied', result.reason);
+  const carried = result.state.battle.units.filter(({ officerId }) => ids.includes(officerId)).map(({ troops }) => troops);
+  assert.ok(carried.every((troops, index) => troops >= 0 && troops <= [100, 100, 10][index]));
+  assert.equal(carried.reduce((sum, troops) => sum + troops, 0), 209);
+  assert.equal(result.state.cities.find(({ id }) => id === 'city-001').garrison, beforeGarrison + 1);
+  assert.deepEqual(validateStateInvariants(result.state), { valid: true, errors: [] });
+});
+
+test('4 two-versus-two duel resolution applies morale to every participating unit', () => {
+  let resolved;
+  for (let seed = 1; seed <= 200 && !resolved; seed += 1) {
+    const state = makeBattle(seed, { attackerIds: ['officer-001', 'officer-002'], defenderIds: ['officer-011', 'officer-012'] });
+    const attackers = state.battle.units.filter(({ factionId }) => factionId === state.battle.attackerFactionId);
+    const defenders = state.battle.units.filter(({ factionId }) => factionId !== state.battle.attackerFactionId);
+    attackers.forEach((unit, index) => { unit.troops = 600; unit.morale = 80; unit.x = 2; unit.y = 2 + index; });
+    defenders.forEach((unit, index) => { unit.troops = 600; unit.morale = 80; unit.x = 3; unit.y = 2 + index; });
+    state.battle.activeFactionId = state.battle.attackerFactionId;
+    const offer = dispatchCommand(state, { type: 'battleChallengeDuel', challengerUnitId: attackers[0].id, challengedUnitId: defenders[0].id });
+    assert.equal(offer.outcome, 'applied', offer.reason);
+    const accepted = dispatchCommand(offer.state, { type: 'battleRespondDuel', response: 'accept' });
+    const result = dispatchCommand(accepted.state, { type: 'duelAction', factionId: state.battle.attackerFactionId, action: 'strike', skipToEnd: true });
+    const duel = result.state.battle.activeDuel;
+    if (duel.winnerUnitId) {
+      const loserFaction = result.state.battle.units.find(({ id }) => id !== duel.winnerUnitId && (id === duel.challengerId || id === duel.defenderId)).factionId;
+      const winnerFaction = result.state.battle.units.find(({ id }) => id === duel.winnerUnitId).factionId;
+      assert.ok(result.state.battle.units.filter(({ factionId }) => factionId === loserFaction).every(({ morale }) => morale === 60));
+      assert.ok(result.state.battle.units.filter(({ factionId }) => factionId === winnerFaction).every(({ morale }) => morale === 95));
+      resolved = result.state;
+    }
+  }
+  assert.ok(resolved);
+  assert.deepEqual(validateStateInvariants(resolved), { valid: true, errors: [] });
+});
+
+test('5 prisoner release synchronizes equipment ownership and preserves invariants', () => {
+  const state = game(305);
+  const active = state.activeFactionId;
+  const prisoner = state.officers.find(({ factionId, status }) => factionId !== active && status === 'stationed');
+  const from = state.cities.find(({ id }) => id === prisoner.cityId);
+  from.stationedOfficers = from.stationedOfficers.filter((id) => id !== prisoner.id);
+  prisoner.status = 'captured';
+  prisoner.captorFactionId = active;
+  prisoner.cityId = null;
+  const gear = state.equipment.find(({ holderOfficerId }) => holderOfficerId === prisoner.id);
+  if (gear) {
+    gear.ownerType = 'officer';
+    gear.ownerFactionId = prisoner.factionId;
+    gear.ownerCityId = null;
+  }
+  const result = dispatchCommand(state, { type: 'releasePrisoner', factionId: active, officerId: prisoner.id });
+  assert.equal(result.outcome, 'applied', result.reason);
+  for (const item of result.state.equipment.filter(({ holderOfficerId }) => holderOfficerId === prisoner.id)) {
+    assert.equal(item.ownerType, 'officer');
+    assert.equal(item.ownerFactionId, prisoner.factionId);
+    assert.equal(item.ownerCityId, prisoner.cityId);
+  }
+  assert.deepEqual(validateStateInvariants(result.state), { valid: true, errors: [] });
+});
+
+test('6 surrender transfers city-vault equipment and keeps ownership invariants valid', () => {
+  let success;
+  for (let seed = 1; seed <= 200 && !success; seed += 1) {
+    const state = game(seed);
+    const active = state.activeFactionId;
+    const targetFaction = 'faction-002';
+    const target = state.cities.find(({ id }) => id === 'city-004');
+    for (const city of state.cities) {
+      if (city.factionId === targetFaction) {
+        for (const officerId of city.stationedOfficers) {
+          const officer = state.officers.find(({ id }) => id === officerId);
+          officer.status = 'inactive';
+          officer.cityId = null;
+          officer.factionId = null;
+        }
+        city.factionId = null;
+        city.stationedOfficers = [];
+      }
+    }
+    target.factionId = targetFaction;
+    target.garrison = 80;
+    const ruler = state.officers.find(({ id }) => id === state.factions.find(({ id }) => id === targetFaction).rulerOfficerId);
+    ruler.status = 'stationed';
+    ruler.cityId = target.id;
+    ruler.factionId = targetFaction;
+    ruler.troops = 0;
+    target.stationedOfficers = [ruler.id];
+    const vault = state.equipment.find(({ ownerType }) => ownerType === 'cityVault');
+    vault.ownerCityId = target.id;
+    vault.ownerFactionId = targetFaction;
+    const result = dispatchCommand(state, { type: 'demandSurrender', factionId: active, targetFactionId: targetFaction });
+    if (result.outcome === 'applied' && result.eventLog.some(({ type }) => type === 'event-faction-surrendered')) success = result.state;
+  }
+  assert.ok(success);
+  const transferred = success.equipment.find(({ ownerCityId }) => ownerCityId === 'city-004');
+  assert.equal(transferred.ownerType, 'cityVault');
+  assert.equal(transferred.ownerFactionId, success.activeFactionId);
+  assert.equal(transferred.ownerCityId, 'city-004');
+  assert.deepEqual(validateStateInvariants(success), { valid: true, errors: [] });
+});
+
+test('7 movement, ranges, counters, line of sight, gates, camps and zero-garrison settlement are complete', () => {
   const movement = { mobile: 6, guard: 4, archer: 4, naval: 5 };
   const plainDistance = { mobile: 6, guard: 4, archer: 4, naval: 2 };
   const ranges = { mobile: 1, guard: 1, archer: 3, naval: 2 };

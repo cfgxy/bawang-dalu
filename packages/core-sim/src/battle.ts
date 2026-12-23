@@ -370,7 +370,10 @@ function tacticPlan(state: State, command: Extract<Command, { type: 'battleUseTa
   const bonus = data.id === 'tactic-flood' ? (nearWater ? 25 : -15)
     : data.id === 'tactic-fire' ? (terrain === 'water' ? -20 : 5)
       : data.id === 'tactic-ambush' ? (terrain === 'mountain' ? 25 : -5) : 0;
-  const terrainBonus = data.id === 'tactic-fire' && terrain === 'forest' ? 10 : data.id === 'tactic-flood' && nearWater ? 10 : data.id === 'tactic-ambush' && (terrain === 'mountain' || terrain === 'forest') ? 8 : 0;
+  const terrainBonus = data.id === 'tactic-fire' && terrain === 'forest' ? 10
+    : data.id === 'tactic-flood' && nearWater ? 10
+      : data.id === 'tactic-ambush' && terrain === 'mountain' ? 12
+        : data.id === 'tactic-ambush' && terrain === 'forest' ? 8 : 0;
   const specialistBonus = state.scenarioId === 'national-campaign'
     ? Math.min(12, (officer.equipmentIds.some((id) => (state.equipment.find((item) => item.id === id)?.intellectModifier ?? 0) !== 0) ? 8 : 0) + (officer.archetype === 'strategist' ? 4 : 0))
     : 0;
@@ -588,7 +591,18 @@ export function previewBattleCommand(state: State, command: Command): CommandPre
       ? { valid: true, damageBounds: { min: 0, max: plan.damage(5) }, successProbability: plan.chance / 100 }
       : { valid: true };
   }
-  if (command.type === 'duelAction') return battle.activeDuel?.status === 'active' ? { valid: true } : { valid: false, reason: 'invalid duel state' };
+  if (command.type === 'battleRespondDuel') {
+    return battle.pendingDuel ? { valid: true } : { valid: false, reason: 'no pending duel' };
+  }
+  if (command.type === 'duelAction') {
+    if (battle.activeDuel?.status !== 'active') return { valid: false, reason: 'invalid duel state' };
+    const duel = battle.activeDuel;
+    const challenger = battle.units.find((unit) => unit.id === duel.challengerId);
+    const defender = battle.units.find((unit) => unit.id === duel.defenderId);
+    return challenger?.factionId === command.factionId || defender?.factionId === command.factionId
+      ? { valid: true }
+      : { valid: false, reason: 'invalid duel faction' };
+  }
 
   if (command.type === 'battleChallengeDuel') {
     const challenger = getUnit(state, command.challengerUnitId); const challenged = getUnit(state, command.challengedUnitId);

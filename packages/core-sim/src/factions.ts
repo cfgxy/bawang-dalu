@@ -79,6 +79,22 @@ export function relationBetween(state: State, a: string, b: string): DiplomaticR
   return a !== b ? state.diplomacy.find(({ factionIds }) => factionIds.includes(a) && factionIds.includes(b)) : undefined;
 }
 
+export function syncEquipmentOwnership(state: State): void {
+  for (const item of state.equipment) {
+    if (item.holderOfficerId !== null) {
+      const holder = state.officers.find(({ id }) => id === item.holderOfficerId);
+      if (holder) {
+        item.ownerType = 'officer';
+        item.ownerFactionId = holder.factionId;
+        item.ownerCityId = holder.cityId;
+      }
+    } else if (item.ownerType === 'cityVault' && item.ownerCityId !== null) {
+      const city = state.cities.find(({ id }) => id === item.ownerCityId);
+      if (city) item.ownerFactionId = city.factionId;
+    }
+  }
+}
+
 export function returnPrisoner(state: State, officer: Officer, exile = false) {
   const home = exile || state.factions.find(({ id }) => id === officer.factionId)?.ended ? undefined
     : state.cities.filter((city) => city.factionId !== null && city.factionId === officer.factionId)
@@ -88,6 +104,7 @@ export function returnPrisoner(state: State, officer: Officer, exile = false) {
   officer.cityId = home?.id ?? null;
   officer.factionId = home?.factionId ?? null;
   home?.stationedOfficers.push(officer.id);
+  syncEquipmentOwnership(state);
 }
 
 // Ownership and deployments must be settled before checking leaders and endings.
@@ -128,6 +145,7 @@ export function settleFactions(state: State): SimEvent[] {
       for (const city of state.cities) city.stationedOfficers = city.stationedOfficers.filter((id) => id !== officer.id);
     }
   }
+  syncEquipmentOwnership(state);
   const player = state.factions.find((faction) => faction.player);
   if (!player || state.ended) return events;
   const defeated = !state.cities.some((city) => city.factionId === player.id);
