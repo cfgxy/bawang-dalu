@@ -18,9 +18,6 @@ const citySites = [
   ['小沛', .69, .35, 'commandery'], ['汝南', .62, .49, 'commandery'], ['下邳', .79, .39, 'commandery'], ['寿春', .74, .53, 'neutral'],
 ] as const satisfies readonly (readonly [name: string, x: number, y: number, rank: CityRank])[];
 const factionNames = ['曹操军', '袁绍军', '孙权军', '刘表军', '刘璋军', '刘备军'];
-const archerNames = new Set(['黄忠', '太史慈', '夏侯渊', '韩当', '贺齐', '李典']);
-const navalNames = new Set(['周瑜', '吕蒙', '陆逊', '甘宁', '黄盖', '程普', '蒋钦', '徐盛', '吕范', '董袭', '黄祖']);
-const mobileNames = new Set(['关羽', '张飞', '赵云', '马超', '马腾', '庞德', '张辽', '张郃', '颜良', '文丑', '曹洪', '张绣', '臧霸', '曹操']);
 
 function makeEdges(): Edge[] {
   // Route classifications describe the map, not battle terrain or transport rules.
