@@ -75,6 +75,10 @@ test('player expedition opens a spaced tactical map and produces a localized set
     assert.match(await g.attr('tile-btn-4-2', 'aria-label'), /中立守军/);
     assert.match(await g.text('battle-troop-trait'), /移动 4 格|降低 10%|射程 2 格/);
     assert.match(await g.text('battle-tactic-description'), /需习得.*消耗 \d+ 体力，持续.*轮/);
+    const targetBox = await g.get('battle-input-target').boundingBox();
+    const tacticBox = await g.get('battle-input-tactic').boundingBox();
+    assert.ok(targetBox && tacticBox && targetBox.y === tacticBox.y && targetBox.x + targetBox.width < tacticBox.x);
+    assert.ok(Math.abs(tacticBox.width / targetBox.width - 1.35) < 0.02, 'tactics should have the wider column');
     await screenshot(g, '02-battle-spacing-1280x720.png');
     await g.retreat();
     assert.equal(await g.get('battle-round').count(), 0);

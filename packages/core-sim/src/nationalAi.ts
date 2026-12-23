@@ -15,9 +15,13 @@ function officerPower(state: State, officer: Officer, troops: number): number {
 }
 
 export function evaluateCityDefensePower(state: State, city: City, routeKind?: RouteKind): number {
-  const rank = { capital: 30, pass: 20, commandery: 10, neutral: 0 } as const;
-  return stationed(state, city).reduce((sum, officer) => sum + officerPower(state, officer, officer.troops),
-    city.garrison + city.defense * 1.5 + (city.rank ? rank[city.rank] : 0) + (routeKind === 'mountain' ? 15 : 0));
+  const rank = { capital: 36, pass: 12, commandery: 5, neutral: 0 } as const;
+  const garrisonDefense = Math.min(city.garrison, 58) + Math.max(0, city.garrison - 58) * 0.15;
+  const officerDefense = stationed(state, city).reduce(
+    (sum, officer) => sum + 4 + officerPower(state, officer, officer.troops) * 0.06,
+    0,
+  );
+  return garrisonDefense + officerDefense + city.defense * 0.5 + (city.rank ? rank[city.rank] : 0) + (routeKind === 'mountain' ? 12 : 0);
 }
 
 export function chooseNationalCommand(state: State, factionId: string, difficulty: AiDifficulty): Command {
@@ -51,6 +55,7 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
   const rivals = new Map<string, number>();
   for (const source of own) {
     const commanders = stationed(state, source);
+    const sourceDefense = evaluateCityDefensePower(state, source);
     const adjacent = neighbors(source);
     const threats = adjacent.filter(({ city }) => city.factionId && city.factionId !== factionId
       && relationBetween(state, factionId, city.factionId)?.status !== 'truce');
@@ -79,8 +84,8 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
       }
     }
     for (const { city } of threats) {
-      const pressure = Math.max(0, evaluateCityDefensePower(state, city) - evaluateCityDefensePower(state, source) + 80);
-      rivals.set(city.factionId!, Math.max(pressure, rivals.get(city.factionId!) ?? 0));
+      const threatRatio = evaluateCityDefensePower(state, city) / Math.max(1, sourceDefense);
+      if (threatRatio >= 1.02) rivals.set(city.factionId!, Math.max(threatRatio, rivals.get(city.factionId!) ?? 0));
     }
     if (alreadyExpanded || cooledCities.has(source.id) || shortFood) continue;
     for (const { city: target, edge } of adjacent) {
@@ -96,13 +101,16 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
         if (ratio < 1.25 || (ratio < 1.5 && !vulnerable)) continue;
         const bonus = advanced ? (commander.baseAttributes.command - 50) / 10 : 0;
         add({ type: 'dispatchExpedition', factionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id, troops },
-          bounded(60 + (ratio - 1.25) * 30 + (target.factionId === null ? 6 : 0) + bonus, 60, 84));
+          bounded(64 + (ratio - 1.25) * 30 + (target.factionId === null ? 6 : 0) + bonus, 64, 84));
       }
     }
   }
-  const multiFront = [...rivals.values()].filter((pressure) => pressure > 0).length >= 2;
-  for (const [targetFactionId, pressure] of rivals) {
-    if (multiFront && pressure > 0) add({ type: 'proposeTruce', factionId, targetFactionId, durationMonths: advanced ? 3 : 2 }, bounded(68 + pressure / 12, 68, 84));
+  const multiFront = rivals.size >= 2;
+  const activeTruces = state.diplomacy.filter((relation) => relation.factionIds.includes(factionId) && relation.status === 'truce').length;
+  for (const [targetFactionId, threatRatio] of rivals) {
+    if (multiFront && activeTruces < 1) {
+      add({ type: 'proposeTruce', factionId, targetFactionId, durationMonths: advanced ? 3 : 2 }, bounded(68 + (threatRatio - 1) * 18, 68, 82));
+    }
     // Absorbing a faction counts toward this month's expansion as well.
     if (!firstMonth && !alreadyExpanded && state.cities.filter(({ factionId }) => factionId === targetFactionId).length === 1) {
       const command: Command = { type: 'demandSurrender', factionId, targetFactionId };

@@ -146,7 +146,7 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
     </div>
     {actingUnit && <p className="tactic-description" data-testid="battle-troop-trait">{troopLabel[actingType]} · {troopTraits[actingType]}</p>}
     <AiControls session={session} onAi={onAi} />
-    <fieldset className="command-fields" disabled={blocked || ai} aria-label="战术命令参数">
+    <fieldset className="command-fields battle-fields" disabled={blocked || ai} aria-label="战术命令参数">
       <SelectField id="battle-input-target" label="目标部队" value={targetId} change={view.setTarget}>{battle.units.map((unit) => <option key={unit.id} value={unit.id}>{unitName(state, unit)}</option>)}</SelectField>
       <SelectField id="battle-input-tactic" label="计谋" value={view.tacticId} change={(id) => { view.setTactic(id); view.setIntent('tactic'); }}>
         {view.tactics.map((item) => <option key={item.id} value={item.id}>{item.name} · 距{item.range}格／耗{item.staminaCost}体力{view.officer?.tacticIds.includes(item.id) ? '' : '（未习得）'}</option>)}

@@ -26,6 +26,8 @@ function fiveCityMonthTwo(mode) {
   for (let guard = 0; state.battle && guard < 80; guard++) state = apply(state, stepAiOnce(state).command);
   assert.equal(state.battle, null);
   assert.equal(state.cities.filter(({ factionId }) => factionId === HUMAN).length, 5);
+  // Shore up the exposed new city so the batch-efficiency journey is not interrupted by a genuine siege.
+  for (let i = 0; i < 2; i++) state = apply(state, { type: 'levyTroops', factionId: HUMAN, cityId: 'city-004', amount: 100 });
   while (!(state.month === 1 && state.activeFactionId === HUMAN)) {
     state = state.activeFactionId === HUMAN
       ? apply(state, { type: 'endFactionTurn', factionId: HUMAN })

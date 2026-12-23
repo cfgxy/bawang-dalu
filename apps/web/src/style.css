@@ -130,6 +130,7 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .strategic-fields { grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .strategic-fields .field { grid-column: span 3; }
 .strategic-fields .field:nth-child(-n+2), .strategic-fields .field:nth-child(4) { grid-column: span 6; }
+.battle-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
 .orders-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; align-items: start; }
 .order-group { --band: #8AA589; display: grid; gap: 4px; background: var(--paper-2); border: 1px solid #5A5848; border-inline-start: 3px solid var(--band); border-radius: 4px; padding: 5px; }
 .order-group[data-order=military] { --band: var(--enemy); }

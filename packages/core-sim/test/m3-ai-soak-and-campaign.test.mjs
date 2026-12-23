@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   chooseBattleAiCommand, chooseStrategicAiCommand, cloneState, createNationalGame, dispatchCommand,
-  previewCommand, runGame, runM3SoakSuite, validateStateInvariants,
+  previewCommand, runGame, runM3SoakSuite, stepAiOnce, validateStateInvariants,
 } from '@bawang-dalu/core-sim';
 import { checkResourceGains } from '../dist/gameRunner.js';
 
@@ -48,9 +48,19 @@ test('cloneState isolates mutable records and nested event payloads', () => {
   assert.deepEqual(state, original);
 });
 
-test('national strategic tiers weigh truce and a legal neutral expedition differently', () => {
-  const state = createNationalGame('modernized', 1);
-  proveDifficultyDifference(state, (s, difficulty) => chooseStrategicAiCommand(s, s.activeFactionId, difficulty), ['proposeTruce', 'dispatchExpedition']);
+test('national strategic tiers weigh commerce and equipment differently after opening preparation', () => {
+  let state = createNationalGame('modernized', 1);
+  const factionId = 'faction-006';
+  for (let guard = 0; guard < 80 && (state.battle || state.activeFactionId !== factionId
+    || state.factions.find(({ id }) => id === factionId).commandsRemaining !== 2); guard++) {
+    const result = stepAiOnce(state);
+    assert.equal(result.outcome, 'applied', result.reason);
+    state = result.state;
+  }
+  assert.equal(state.month, 0);
+  assert.equal(state.activeFactionId, factionId);
+  assert.equal(state.factions.find(({ id }) => id === factionId).commandsRemaining, 2);
+  proveDifficultyDifference(state, (s, difficulty) => chooseStrategicAiCommand(s, s.activeFactionId, difficulty), ['developCommerce', 'transferEquipment']);
 });
 
 test('national tactical tiers distinguish closing distance from an opening ambush', () => {
