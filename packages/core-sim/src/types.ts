@@ -39,7 +39,7 @@ export interface Equipment { id: string; name: string; category: 'weapon' | 'arm
 export interface Tactic { id: string; name: string; category: 'control' | 'support'; range: number; staminaCost: number; effect?: StatusEffect['kind']; }
 export interface Edge { id: string; from: string; to: string; transitLoss: number; routeKind?: RouteKind; corridor?: string; }
 export interface BattleTile { x: number; y: number; terrain: Terrain; }
-export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; stamina: number; morale?: number; acted: boolean; statusEffects: StatusEffect[]; }
+export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; stamina: number; morale?: number; initialTroops?: number; damageDealt?: number; tacticSuccesses?: number; acted: boolean; statusEffects: StatusEffect[]; }
 export interface PendingDuel { challengerUnitId: string; challengedUnitId: string; }
 export interface ActiveDuel {
   round: number; maxRounds: number; challengerId: string; defenderId: string;
@@ -47,7 +47,7 @@ export interface ActiveDuel {
   challengerMartial: number; defenderMartial: number; log: string[]; status: 'active' | 'resolved';
   winnerUnitId?: string | null; reason?: string;
 }
-export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; sourceCityId: string; targetCityId: string; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; attackerInitialTroops?: number; defenderInitialTroops?: number; }
+export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; sourceCityId: string; targetCityId: string; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
 export interface RestorePoint { kind: 'month-start' | 'pre-dispatch' | 'post-battle'; month: number; step: number; }
 export interface SimEvent { type: string; step: number; [key: string]: unknown; }
 export interface EventLog { readonly events: readonly SimEvent[]; }

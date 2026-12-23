@@ -37,7 +37,7 @@ export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): S
     const experience = id === 'officer-001' ? 95 : 0;
     const intellect = 45 + (index % 5) * 10;
     return {
-      id, name, ...historicalMetadata(historicalRoster.find((candidate) => candidate.name === name)!),
+      id, name, ...historicalMetadata(historicalRoster.find(([candidate]) => candidate === name)!),
       factionId, cityId: stationedCity?.id ?? null, expeditionUnitId: null, captorFactionId: null, loyalty: 75,
       status: stationedCity ? 'stationed' : 'inactive',
       baseAttributes: { martial: 55 + (index % 5) * 5, intellect, command: 50 + (index % 4) * 5, defense: 30 + (index % 5) * 4 },

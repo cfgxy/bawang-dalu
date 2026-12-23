@@ -3,15 +3,17 @@ import { applyExperienceGain, duelRoundResolution, duelStrikeDamage, isFourWayAd
 import { cloneState, event, illegal } from './strategic.js';
 import { derivedOfficerAttributes } from './scenario.js';
 import { settleFactions } from './factions.js';
-import { resolveDuelRound, type DuelAction } from './duel.js';
+import { resolveDuelRound, canTriggerDuel, type DuelAction } from './duel.js';
 import type { Battle, BattleTile, BattleUnit, Command, CommandPreview, Officer, SimEvent, State, Transition, TroopType, Terrain } from './types.js';
 
 export const troopProfiles: Record<TroopType, { movement: number; terrainCosts: Record<Terrain, number>; attackRange: number }> = {
-  mobile: { movement: 6, terrainCosts: { plain: 1, water: 2, mountain: 3, forest: 2, wall: 999, gate: 1, camp: 1 }, attackRange: 1 },
-  guard: { movement: 4, terrainCosts: { plain: 1, water: 3, mountain: 2, forest: 2, wall: 999, gate: 1, camp: 1 }, attackRange: 1 },
-  archer: { movement: 4, terrainCosts: { plain: 1, water: 3, mountain: 2, forest: 2, wall: 999, gate: 1, camp: 1 }, attackRange: 3 },
-  naval: { movement: 5, terrainCosts: { plain: 2, water: 1, mountain: 3, forest: 3, wall: 999, gate: 2, camp: 2 }, attackRange: 2 },
+  mobile: { movement: 4, terrainCosts: { plain: 1, water: 2, mountain: 3, forest: 2, wall: 999, gate: 1, camp: 1 }, attackRange: 1 },
+  guard: { movement: 3, terrainCosts: { plain: 1, water: 3, mountain: 2, forest: 2, wall: 999, gate: 1, camp: 1 }, attackRange: 1 },
+  archer: { movement: 3, terrainCosts: { plain: 1, water: 3, mountain: 2, forest: 2, wall: 999, gate: 1, camp: 1 }, attackRange: 3 },
+  naval: { movement: 3, terrainCosts: { plain: 2, water: 1, mountain: 3, forest: 3, wall: 999, gate: 2, camp: 2 }, attackRange: 2 },
 };
+export const nationalTroopProfiles = { ...troopProfiles, mobile: { ...troopProfiles.mobile, movement: 6, terrainCosts: { ...troopProfiles.mobile.terrainCosts, water: 3 } }, guard: { ...troopProfiles.guard, movement: 4 }, archer: { ...troopProfiles.archer, movement: 4 }, naval: { ...troopProfiles.naval, movement: 5 } };
+function profileFor(state: State, troopType: TroopType) { return state.scenarioId === 'national-campaign' ? nationalTroopProfiles[troopType] : troopProfiles[troopType]; }
 export function nationalTacticChance(actorIntellect: number, targetIntellect: number, actorLevel: number, targetLevel: number, terrainBonus = 0, specialistBonus = 0, distance = 0) {
   const raw = 50 + Math.floor((actorIntellect - targetIntellect) / 2) + 3 * (actorLevel - targetLevel) + terrainBonus + Math.min(12, specialistBonus) - distance * 4;
   return Math.max(10, Math.min(90, raw));
@@ -22,6 +24,9 @@ function getUnit(state: State, id: string): BattleUnit | undefined { return stat
 function getTile(battle: Battle, x: number, y: number): BattleTile | undefined { return battle.tiles.find((tile) => tile.x === x && tile.y === y); }
 function adjacentPoints(x: number, y: number): Point[] { return [{ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 }]; }
 function manhattan(a: Point, b: Point): number { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }
+function hasWallBetween(battle: Battle, from: Point, to: Point) { let x=from.x,y=from.y; const dx=Math.abs(to.x-from.x),dy=Math.abs(to.y-from.y),sx=x<to.x?1:-1,sy=y<to.y?1:-1; let err=dx-dy; while(x!==to.x||y!==to.y){const e2=2*err;if(e2>-dy){err-=dy;x+=sx;}if(e2<dx){err+=dx;y+=sy;}if((x!==to.x||y!==to.y)&&getTile(battle,x,y)?.terrain==='wall')return true;}return false; }
+
+
 function battleDraft(state: State) { return cloneState({ ...state, events: [] }); }
 function transitionApplied(state: State, next: State, events: SimEvent[]): Transition { next.step += 1; next.events = state.events.concat(events); return { outcome: 'applied', state: next, eventLog: events }; }
 
@@ -35,11 +40,12 @@ function shortestTileCosts(battle: Battle, actor: BattleUnit, troopType: TroopTy
     const current = queue.shift()!;
     if (current.cost !== costsSeen.get(tileKey(current.point))) continue;
     for (const point of adjacentPoints(current.point.x, current.point.y)) {
+      if (battle.gates?.some((g) => g.x === point.x && g.y === point.y && g.gateHp > 0)) continue;
       const tile = getTile(battle, point.x, point.y); if (!tile) continue;
       if (battle.units.some((unit) => unit.factionId !== actor.factionId && unit.x === point.x && unit.y === point.y)) continue;
       // A reverse search pays the cost of entering the tile it just came from.
       const terrain = reverse ? getTile(battle, current.point.x, current.point.y)!.terrain : tile.terrain;
-      const total = current.cost + troopProfiles[troopType].terrainCosts[terrain];
+      const total = current.cost + (battle.width === 9 ? nationalTroopProfiles : troopProfiles)[troopType].terrainCosts[terrain];
       const key = tileKey(point);
       if (total > budget || (costsSeen.get(key) ?? Infinity) <= total) continue;
       costsSeen.set(key, total); queue.push({ point, cost: total });
@@ -54,7 +60,7 @@ export function computeReachableTiles(state: State, unitId: string, toward?: Poi
   const officer = state.officers.find((item) => item.id === actor.officerId);
   if (!officer) return [];
   const mount = state.equipment.find((item) => item.category === 'mount' && officer.equipmentIds.includes(item.id));
-  const budget = Math.max(1, troopProfiles[officer.troopType].movement + (mount?.movementModifier ?? 0) - Number(actor.statusEffects.some(({ kind }) => kind === 'slowed')));
+  const budget = Math.max(1, profileFor(state, officer.troopType).movement + (mount?.movementModifier ?? 0) - Number(actor.statusEffects.some(({ kind }) => kind === 'slowed')));
   const steps = shortestTileCosts(battle, actor, officer.troopType, [actor], budget);
   const occupied = new Set(battle.units.map(tileKey));
   const reachable = [...steps.keys()].filter((key) => !occupied.has(key)).map((key) => {
@@ -63,7 +69,7 @@ export function computeReachableTiles(state: State, unitId: string, toward?: Poi
   });
   if (!toward) return reachable;
 
-  const range = troopProfiles[officer.troopType].attackRange;
+  const range = profileFor(state, officer.troopType).attackRange;
   const approach = battle.tiles.filter((point) => manhattan(point, toward) >= 1 && manhattan(point, toward) <= range
     && (!occupied.has(tileKey(point)) || tileKey(point) === tileKey(actor)));
   const remaining = shortestTileCosts(battle, actor, officer.troopType, approach, Infinity, true);
@@ -118,7 +124,7 @@ function settle(state: State, attackerWon: boolean, defenderRetreatId?: string):
       target.cooldownMonths = 1;
     }
     if (target.delegation) target.delegation = null;
-    target.garrison = attackers.reduce((sum, unit) => sum + Math.max(0, unit.troops), 0);
+    target.garrison = state.scenarioId === 'national-campaign' ? 0 : attackers.reduce((sum, unit) => sum + Math.max(0, unit.troops), 0);
     for (const unit of attackers) {
       if (unit.troops > 0) moveOfficer(unit, target.id, 'stationed');
       else if (source.factionId === battle.attackerFactionId) moveOfficer(unit, source.id, 'stationed');
@@ -142,7 +148,7 @@ function settle(state: State, attackerWon: boolean, defenderRetreatId?: string):
       if (state.scenarioId === 'national-campaign') unit.troops = Math.max(0, unit.troops - Math.ceil(unit.troops * .15));
       if (source.factionId === battle.attackerFactionId) moveOfficer(unit, source.id, 'stationed');
       else moveOfficer(unit, null, 'captured');
-      source.garrison += Math.max(0, unit.troops);
+      if (state.scenarioId !== 'national-campaign') source.garrison += Math.max(0, unit.troops);
     }
     for (const unit of defenders) if (unit.officerId) moveOfficer(unit, target.id, 'stationed');
     const neutral = defenders.find((item) => item.officerId === null);
@@ -201,8 +207,7 @@ function attackPlan(state: State, command: Extract<Command, { type: 'battleAttac
   if (distance < 1 || distance > attackRange(state, attacker)) return null;
   const attackerOfficer = attacker.officerId ? state.officers.find(({ id }) => id === attacker.officerId) : undefined;
   if (attackerOfficer?.troopType === 'archer' && distance > 1) {
-    const dx = Math.sign(defender.x - attacker.x); const dy = Math.sign(defender.y - attacker.y); let x = attacker.x + dx; let y = attacker.y + dy;
-    while (x !== defender.x || y !== defender.y) { if (getTile(battle, x, y)?.terrain === 'wall') return null; x += dx; y += dy; }
+    if (hasWallBetween(battle, attacker, defender)) return null;
   }
   const attrs = (unit: BattleUnit) => unit.officerId ? derivedOfficerAttributes(state, unit.officerId) : { martial: 20, intellect: 20, command: 20, defense: 10, troopLimit: 200, stamina: 100 };
   const damageAgainst = (damage: number, target: BattleUnit) => {
@@ -225,32 +230,42 @@ function attackPlan(state: State, command: Extract<Command, { type: 'battleAttac
     const attackPower = 60 + a.martial * 1.15 + a.command * .55;
     const defensePower = 30 + d.defense * .5;
     const raw = Math.floor(attackPower * factor * Math.max(.1, matrix[attackerType][defenderType]) * terrainMult * 100 / (100 + defensePower));
-    const jitter = (state.prng.state % 7) - 3;
+    const jitter = 0;
     const damage = Math.max(1, Math.min(defender.troops, raw + jitter));
     const counter = defender.troops > 0 && distance <= attackRange(state, defender) ? Math.max(1, Math.min(attacker.troops, Math.floor((30 + d.martial * 1.15 + d.command * .55) * (defender.troops <= 1 ? .03 : .05 + .95 * Math.sqrt(Math.min(1, defender.troops / 600))) * .6 * 100 / (100 + 30 + a.defense * .5)))) : 0;
     return { damage, counter };
   }
   const navalBonus = attackRange(state, attacker) === 2 && getTile(battle, attacker.x, attacker.y)?.terrain === 'water' ? 4 : 0;
-  const damage = damageAgainst(Math.floor(a.martial / 4) + 10 + navalBonus - Math.floor(d.defense / 10), defender);
+    const damage = damageAgainst(Math.floor(a.martial / 4) + 10 + navalBonus - Math.floor(d.defense / 10), defender);
   const counter = distance <= attackRange(state, defender) ? damageAgainst(Math.floor(d.martial / 5) + 5 - Math.floor(a.defense / 12), attacker) : 0;
   return { damage, counter };
 }
 
 function attackRange(state: State, unit: BattleUnit) {
-  return troopProfiles[state.officers.find(({ id }) => id === unit.officerId)?.troopType ?? 'guard'].attackRange;
+  return profileFor(state, state.officers.find(({ id }) => id === unit.officerId)?.troopType ?? 'guard').attackRange;
 }
 
 function attack(state: State, command: Extract<Command, { type: 'battleAttack' }>): Transition {
+  const next = battleDraft(state); const gateMatch = command.defenderUnitId.match(/^gate:(\d+),(\d+)$/);
+  if (gateMatch && next.scenarioId === 'national-campaign' && next.battle?.gates) {
+    const attacker = getUnit(next, command.attackerUnitId); const gate = next.battle.gates.find((g) => g.x === Number(gateMatch[1]) && g.y === Number(gateMatch[2]));
+    const defenders = next.battle.units.some((u) => u.factionId !== next.battle!.attackerFactionId && u.troops > 0);
+    if (!attacker || !gate || !defenders || attacker.factionId !== next.battle.activeFactionId || gate.gateHp <= 0 || manhattan(attacker, gate) > attackRange(next, attacker)) return illegal(state, 'invalid gate attack');
+    const roll = drawUint32(next.prng); next.prng = roll.next; const damage = Math.max(1, Math.floor((60 + (attacker.officerId ? derivedOfficerAttributes(next, attacker.officerId).martial * 1.15 : 20) * .05 * 100 / 130)) + (roll.value % 7) - 3);
+    gate.gateHp = Math.max(0, gate.gateHp - damage); if (gate.gateHp === 0) { const tile = getTile(next.battle, gate.x, gate.y); if (tile) tile.terrain = 'plain'; } next.battle.gateDefense = next.battle.gates.reduce((sum, g) => sum + g.gateHp, 0); attacker.acted = true;
+    return transitionApplied(state, next, [event(state, 'event-attack-resolve', { damage, gate: command.defenderUnitId })]);
+  }
   const plan = attackPlan(state, command); if (!plan) return illegal(state, 'invalid attack');
-  const next = battleDraft(state);
   const attacker = getUnit(next, command.attackerUnitId)!; const defender = getUnit(next, command.defenderUnitId)!;
-  defender.troops = Math.max(0, defender.troops - plan.damage); attacker.acted = true;
+  const roll = next.scenarioId === 'national-campaign' ? drawUint32(next.prng) : null; if (roll) next.prng = roll.next;
+  const damage = Math.max(1, Math.min(defender.troops, plan.damage + (roll ? (roll.value % 7) - 3 : 0)));
+  defender.troops = Math.max(0, defender.troops - damage); attacker.acted = true; attacker.damageDealt = (attacker.damageDealt ?? 0) + damage;
   // The five-city slice retains M2's gate attrition on either side's strike.
   if (next.battle!.type === 'siege' && (state.scenarioId === 'five-city' || attacker.factionId === next.battle!.attackerFactionId)) {
     next.battle!.gateDefense = Math.max(0, next.battle!.gateDefense - Math.max(1, Math.floor(plan.damage / 2)));
   }
   if (defender.troops > 0) attacker.troops = Math.max(0, attacker.troops - plan.counter);
-  const events: SimEvent[] = [event(state, 'event-attack-resolve', { damage: plan.damage })];
+  const events: SimEvent[] = [event(state, 'event-attack-resolve', { damage })];
   events.push(...maybeSettle(next).events);
   return transitionApplied(state, next, events);
 }
@@ -334,14 +349,14 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
   return transitionApplied(state, next, events);
 }
 
-function duelChallengeValid(battle: Battle, challenger?: BattleUnit, challenged?: BattleUnit) {
-  return Boolean(challenger && challenged && challenger.troops > 0 && challenged.troops > 0 && challenger.factionId === battle.activeFactionId
-    && !challenger.acted && challenged.factionId !== challenger.factionId && challenger.officerId && challenged.officerId && isFourWayAdjacent(challenger, challenged));
+function duelChallengeValid(state: State, battle: Battle, challenger?: BattleUnit, challenged?: BattleUnit) {
+  if (!challenger || !challenged || !challenger.officerId || !challenged.officerId) return false;
+  return canTriggerDuel(battle, challenger, challenged, derivedOfficerAttributes(state, challenger.officerId).martial, derivedOfficerAttributes(state, challenged.officerId).martial);
 }
 
 function duelOffer(state: State, command: Extract<Command, { type: 'battleChallengeDuel' }>): Transition {
   const battle = getBattle(state); const challenger = getUnit(state, command.challengerUnitId); const challenged = getUnit(state, command.challengedUnitId);
-  if (!battle || !duelChallengeValid(battle, challenger, challenged)) return illegal(state, 'invalid duel');
+  if (!battle || !duelChallengeValid(state, battle, challenger, challenged)) return illegal(state, 'invalid duel');
   const next = battleDraft(state); next.battle!.pendingDuel = { challengerUnitId: command.challengerUnitId, challengedUnitId: command.challengedUnitId }; return transitionApplied(state, next, [event(state, 'event-duel-offer')]);
 }
 function duelResponse(state: State, command: Extract<Command, { type: 'battleRespondDuel' }>): Transition {
@@ -414,6 +429,7 @@ function retreatPlan(state: State, command: Extract<Command, { type: 'battleRetr
 export function previewBattleCommand(state: State, command: Command): CommandPreview {
   const battle = getBattle(state);
   if (!battle) return { valid: false, reason: 'no battle' };
+  if (battle.activeDuel?.status === 'active' && command.type !== 'duelAction' && command.type !== 'cancel') return { valid: false, reason: 'active duel' };
   if (battle.pendingDuel && command.type !== 'battleRespondDuel' && command.type !== 'cancel') return { valid: false, reason: 'pending duel' };
   if (command.type === 'battleMove') {
     const actor = getUnit(state, command.unitId); const reachable = computeReachableTiles(state, command.unitId); const valid = Boolean(actor && actor.factionId === battle.activeFactionId && !actor.acted && reachable.some((point) => point.x === command.x && point.y === command.y));
@@ -435,7 +451,7 @@ export function previewBattleCommand(state: State, command: Command): CommandPre
 
   if (command.type === 'battleChallengeDuel') {
     const challenger = getUnit(state, command.challengerUnitId); const challenged = getUnit(state, command.challengedUnitId);
-    const valid = duelChallengeValid(battle, challenger, challenged);
+    const valid = duelChallengeValid(state, battle, challenger, challenged);
     return valid ? { valid: true } : { valid: false, reason: 'invalid duel' };
   }
   if (command.type === 'battleRetreat') {
@@ -448,6 +464,7 @@ export function previewBattleCommand(state: State, command: Command): CommandPre
 
 export function dispatchBattleCommand(state: State, command: Command): Transition {
   const battle = getBattle(state); if (!battle) return command.type === 'cancel' ? { outcome: 'cancelled', state, eventLog: [] } : illegal(state, 'no battle');
+  if (battle.activeDuel?.status === 'active' && command.type !== 'duelAction' && command.type !== 'cancel') return illegal(state, 'active duel');
   if (battle.pendingDuel && command.type !== 'battleRespondDuel' && command.type !== 'cancel') return illegal(state, 'pending duel');
   if (command.type === 'duelAction') return duelAction(state, command);
   if (command.type === 'battleAttack') return attack(state, command);

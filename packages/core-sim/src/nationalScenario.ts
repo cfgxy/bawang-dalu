@@ -1,4 +1,4 @@
-import { historicalMetadata, historicalRoster } from './historicalOfficers.js';
+import { historicalRosterV2 } from './historicalOfficers.js';
 import { seedPrng } from './prng.js';
 import { EQUIPMENT_CATALOG, officerCarryCap, commandQuotaForCityCount } from './nationalEconomy.js';
 import type { City, CityRank, Edge, Equipment, Faction, GameOptions, Officer, RouteKind, RuleMode, State, Tactic } from './types.js';
@@ -118,7 +118,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
   });
   // One home city per region has four officers; other owned cities have three.
   const stations = cities.flatMap((city, index) => city.factionId ? Array<City>(index % 4 === 0 ? 4 : 3).fill(city) : []);
-  const officers: Officer[] = historicalRoster.map((entry, index) => {
+  const officers: Officer[] = historicalRosterV2.map((entry, index) => {
     const [martial, intellect, command, defense, politics, charisma] = entry.attributes;
     const officerId = entry.id;
     const city = stations[index];

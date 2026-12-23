@@ -2,7 +2,7 @@ import type { Officer, OfficerArchetype, TroopType } from './types.js';
 
 export interface HistoricalOfficer { id: string; name: string; courtesyName?: string | null; archetype: OfficerArchetype; bio: string; troopType: TroopType; attributes: readonly [number, number, number, number, number, number]; availableFromYear: number; compatibility: number; discoveryCityId: string | null; nativePlace: string; sourceRef: string; tacticIds: string[]; }
 
-export const historicalRoster: readonly HistoricalOfficer[] = [
+export const historicalRosterV2: readonly HistoricalOfficer[] = [
   {
     "archetype": "ruler",
     "attributes": [
@@ -2474,4 +2474,6 @@ export const historicalRoster: readonly HistoricalOfficer[] = [
   }
 ];
 
-export function historicalMetadata(entry: HistoricalOfficer): Pick<Officer, 'courtesyName' | 'archetype' | 'bio' | 'nativePlace' | 'sourceRef'> { return { ...(entry.courtesyName ? { courtesyName: entry.courtesyName } : {}), archetype: entry.archetype, bio: entry.bio, nativePlace: entry.nativePlace, sourceRef: entry.sourceRef }; }
+export const historicalRoster = historicalRosterV2.map((entry) => [entry.name, entry.courtesyName ?? undefined, entry.archetype, entry.bio, entry.troopType, entry.attributes] as const);
+
+export function historicalMetadata([, courtesyName, archetype, bio]: readonly [string, string | undefined, OfficerArchetype, string, TroopType, readonly [number, number, number, number, number, number]]): Pick<Officer, 'courtesyName' | 'archetype' | 'bio'> { return { ...(courtesyName ? { courtesyName } : {}), archetype, bio }; }

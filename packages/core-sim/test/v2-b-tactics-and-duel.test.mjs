@@ -31,7 +31,7 @@ test('national save round trips with v2 content revision', () => {
 test('national dispatch rejects starving source and cooldown target', () => {
   const state = createGame('modernized', 9, { scenarioId: 'national-campaign' }); state.cities[0].starving = true;
   const command = { type: 'dispatchExpedition', factionId: 'faction-001', sourceCityId: 'city-001', targetCityId: 'city-004', commanderId: 'officer-001' };
-  assert.equal(dispatchCommand(state, command).outcome, 'invalid'); state.cities[0].starving = false; state.cities[3].cooldownMonths = 1; assert.equal(dispatchCommand(state, command).outcome, 'invalid');
+  assert.equal(dispatchCommand(state, command).outcome, 'invalid'); state.cities[0].starving = false; state.cities[0].cooldownMonths = 1; assert.equal(dispatchCommand(state, command).outcome, 'invalid');
 });
 test('all roster records retain exact historical fields', () => {
   const state = createGame('modernized', 10, { scenarioId: 'national-campaign' }); assert.equal(state.officers.length, 96);
