@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type RefCallback } from 'react';
+import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
 import type { City, Command, DelegationPolicy, DomesticCommand, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
-import { AiControls, type AiScope, CommandButton, playerPreview, PreviewReason, SelectField } from './controls.js';
+import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
+import type { Briefing } from './briefing.js';
+import { MonthlyBriefing } from './MonthlyBriefing.js';
 import { commandLabel, delegationDisclaimer, delegationLabel, domesticLabel, equipmentLabel, equipmentSummary, factionName, officerName, officerStatusLabel, troopLabel } from './labels.js';
 import { cityRank, neighborId, rankLabel, routeLabel } from './strategicMap.js';
 import { OfficerDetail } from './OfficerDetails.js';
@@ -9,8 +11,9 @@ import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 type Action = { id: string; label: string; command: Command };
 
-export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef }: {
+export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi }: {
   session: Session; city: City; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; summaryHostRef: RefCallback<HTMLDivElement>;
+  briefing: Briefing | null; briefingRef: Ref<HTMLDetailsElement>; manualAi: boolean; onManualAi: (enabled: boolean) => void;
 }) {
   const { state } = session;
   const factionId = state.activeFactionId;
@@ -132,6 +135,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef 
         {actions.filter(({ command }) => (types as readonly string[]).includes(command.type)).map((item) => <CommandButton key={item.id} {...item} run={() => item.command.type === 'cancel' ? cancel() : onCommand(item.command)} />)}
       </div>
     </section>)}</div>
+    {briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}
     {modernized && <section className="batch" data-testid="panel-batch-domestic" aria-label="批量内政">
       <div className="batch-title"><h3>批量内政</h3><span>按当前城市加入</span></div>
       <div className="actions two">
@@ -164,6 +168,6 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef 
       <p className="tag" data-testid="undo-audit-count">撤销审计 {state.undoAudit.length} 次{lastUndo && ` · 最近：${commandLabel(lastUndo.undoneCommandType)}`}</p>
     </>}
     <PreviewReason issues={modernized ? [...actions, { label: '加入队列', preview: addPreview }, { label: '整体提交', preview: batchPreview }] : actions} hint="军令校验 · 仅可执行的按钮可提交。" />
-    <div className="turn-footer"><span>本月剩余 <strong>{remaining}</strong> 令</span><CommandButton {...endTurn} run={() => onCommand(endTurn.command)} /></div>
+    <div className="turn-footer"><span>本月剩余 <strong>{remaining}</strong> 令</span>{briefing && <ManualAiToggle checked={manualAi} disabled={Boolean(session.ending)} onChange={onManualAi} />}<CommandButton {...endTurn} run={() => onCommand(endTurn.command)} /></div>
   </>;
 }

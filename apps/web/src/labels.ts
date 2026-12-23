@@ -2,6 +2,7 @@ import type { Command, SimEvent, State } from '@bawang-dalu/core-sim';
 
 export const modeLabel = { classic: '经典节奏', modernized: '现代改良' } as const;
 export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
+export const troopTraits = { mobile: '高机动：基础移动 4 格', guard: '固守：全国战役中所受攻击伤害降低 10%', naval: '射程 2 格，水战减伤且便于水上机动' } as const;
 export const troopLabel = { mobile: '骑兵', guard: '步兵', naval: '水师' } as const;
 export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地' } as const;
 export const statusLabel = { disrupted: '扰乱', rallied: '振奋', burning: '灼烧', slowed: '迟缓', fortified: '固守' } as const;
@@ -16,8 +17,8 @@ export const officerStatusLabel = { stationed: '驻守', 'on-expedition': '出�
 export const equipmentLabel = { weapon: '兵刃', armor: '甲胄', mount: '坐骑' } as const;
 export const tacticEffect = {
   'tactic-disrupt': '扰乱敌阵，削弱下一次攻击', 'tactic-rally': '鼓舞己方，恢复体力并使其振奋',
-  'tactic-fire': '使敌方灼烧，每轮损兵', 'tactic-flood': '近水施放，损兵并减缓敌军',
-  'tactic-ambush': '突袭敌军，损兵并扰乱', 'tactic-repair': '加固己方防御，守方可修复城门',
+  'tactic-fire': '使敌方灼烧，每轮损兵，水域削弱效果', 'tactic-flood': '目标近水时更易成功，损兵并减缓敌军',
+  'tactic-ambush': '突袭敌军，损兵并扰乱；山地效果更佳', 'tactic-repair': '加固己方防御，守方可修复城门',
 } as const;
 export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
 const commandLabels: Record<Command['type'], string> = {
@@ -93,21 +94,29 @@ export function narrate(entry: SimEvent, state: State): string {
   const text = (key: string) => typeof entry[key] === 'string' ? entry[key] : undefined;
   const metric = (key: string) => typeof entry[key] === 'number' && Number.isFinite(entry[key]) ? entry[key] as number : undefined;
   const target = state.cities.find(({ id }) => id === text('targetCityId'))?.name;
+  const city = state.cities.find(({ id }) => id === text('cityId') || id === text('sourceCityId'))?.name;
+  const attacker = text('attackerFactionId') ? factionName(state, text('attackerFactionId')!) : undefined;
+  const defender = entry.defenderFactionId === null ? '中立守军' : text('defenderFactionId') ? factionName(state, text('defenderFactionId')!) : undefined;
   const actor = text('officerId') ? officerName(state, text('officerId')!) : '阵前将士';
   const tactic = state.tactics.find(({ id }) => id === text('tacticId'))?.name ?? '此计';
   switch (entry.type) {
     case 'sampled': return '已完成随机抽取。';
-    case 'event-command-commit': return `已执行：${commandLabel(text('command') ?? '')}。`;
+    case 'event-command-commit': {
+      const prefix = [text('factionId') ? factionName(state, text('factionId')!) : '', city].filter(Boolean).join(' · ');
+      return `${prefix ? `${prefix}：` : ''}已执行${commandLabel(text('command') ?? '')}${text('officerId') ? `（${actor}）` : ''}${target ? `，目的地${target}` : ''}。`;
+    }
     case 'event-illegal-command': return `命令未执行：${reasonLabel(text('reason'))}`;
     case 'event-command-cancelled': return '已取消选择。';
     case 'event-undo-accepted': return '已撤销最近一次命令。';
     case 'event-undo-sealed': return '无法撤销，记录已封口。';
     case 'event-turn-handoff': return `${factionName(state, text('factionId') ?? null)}结束战略回合。`;
     case 'event-month-open': return metric('month') === undefined ? '月度结算完成。' : `月度结算完成，${metric('month')! + 1}月开始。`;
-    case 'event-dispatch-departure': return `鼓角齐鸣，出征队伍已离城，直趋${target ?? '敌城'}。`;
-    case 'event-battle-encounter': return entry.battleType === 'siege'
-      ? (target ? `${target}城头旌旗相望，攻城战开始。` : '城头旌旗相望，攻城战开始。')
-      : '两军阵列相接，野战开始。';
+    case 'event-dispatch-departure': return attacker && target
+      ? `${attacker}${text('commanderId') ? `遣${officerName(state, text('commanderId')!)}` : ''}自${city ?? '本阵'}出征${target}，带兵 ${metric('troops') ?? '若干'} 人。`
+      : '鼓角齐鸣，出征队伍已离城。';
+    case 'event-battle-encounter': return attacker && defender && target
+      ? `${attacker}与${defender}在${target}交兵，${entry.battleType === 'siege' ? '攻城战' : '野战'}开始。`
+      : entry.battleType === 'siege' ? '城头旌旗相望，攻城战开始。' : '两军阵列相接，野战开始。';
     case 'event-move-commit': return '号旗一展，部队已移动。';
     case 'event-attack-resolve': return metric('damage') === undefined ? `${actor}冲阵，交锋已结束。` : `${actor}奋勇突进；交锋结束，目标受到 ${metric('damage')} 点伤害。`;
     case 'event-legal-attempt-failed': return '军令已发，虚耗一番行动，未能得手。';
@@ -126,16 +135,22 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-battle-end-turn': return '战术行动权已交接。';
     case 'event-battle-withdrawal': return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
     case 'event-burning-tick': return `灼烧造成 ${metric('damage') ?? 0} 点伤害。`;
-    case 'event-delegation-executed': return `委任执行：${commandLabel(text('command') ?? '')}。`;
+    case 'event-delegation-executed': return `${city ?? '城池'}委任执行：${commandLabel(text('command') ?? '')}。`;
     case 'event-truce-agreed': return text('factionId') && text('targetFactionId') ? `${factionName(state, text('factionId')!)}与${factionName(state, text('targetFactionId')!)}遣使盟约，议停战 ${metric('durationMonths') ?? '数'} 月。` : '两方势力已达成停战协议，暂罢干戈。';
     case 'event-truce-expired': return '盟约期满，停战协议已到期。';
-    case 'event-prisoner-persuaded': return '俘虏已归顺。';
+    case 'event-prisoner-captured': return `${actor}在${city ?? '阵前'}被${factionName(state, text('factionId') ?? null)}俘获。`;
+    case 'event-prisoner-persuaded': return `${text('officerId') ? actor : '俘虏'}已归顺。`;
     case 'event-prisoner-persuade-failed': return '未能说服俘虏。';
     case 'event-prisoner-released': return '俘虏已获释。';
     case 'event-prisoner-dismissed': return '俘虏已遣散。';
     case 'event-faction-surrendered': return `${factionName(state, text('factionId') ?? null)}放下军旗，已投降。`;
     case 'event-ruler-succession': return `${officerName(state, text('officerId') ?? null)}继任领袖。`;
-    case 'event-battle-settlement': return entry.attackerWon ? '战斗结算：尘埃落定，进攻方占领目标。' : '战斗结算：守方击退来军，保住城市。';
+    case 'event-battle-settlement': {
+      const verdict = entry.attackerWon ? '进攻方获胜' : '守城方获胜';
+      if (!target || !attacker || !defender) return entry.attackerWon ? '战斗结算：尘埃落定，进攻方占领目标。' : '战斗结算：守方击退来军，保住城市。';
+      const losses = (key: string) => metric(key) === undefined ? '未记载' : `${metric(key)} 人`;
+      return `${target}战斗结算：${attacker}对${defender}，${verdict}。攻方损兵 ${losses('attackerLosses')}，守方损兵 ${losses('defenderLosses')}，剩余城防 ${metric('gateDefenseRemaining') ?? '未记载'}。`;
+    }
     case 'event-upgrade-unlock': return `${officerName(state, text('officerId') ?? null)}已升级，能力更新。`;
     case 'event-faction-eliminated': return `${factionName(state, text('factionId') ?? null)}失去所有城市。`;
     case 'event-unification-ending': return `${state.factions.find(({ player }) => player)?.name ?? '玩家'}获胜，战局结束。`;

@@ -45,7 +45,7 @@ export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onSce
         </div></fieldset>}
         <fieldset><legend>选择节奏</legend><div className="actions two">
           {modes.map((item) => <button className="mode-choice" type="button" key={item} data-testid={`mode-${item}`} aria-pressed={mode === item} onClick={() => onMode(item)}>
-            <strong>{modeLabel[item]}</strong><span>{item === 'classic' ? '精简指挥，不显示战术概率' : '批量内政、撤销及战术预览'}</span>
+            <strong>{modeLabel[item]}{item === 'modernized' ? '（推荐）' : ''}</strong><span>{item === 'classic' ? '精简指挥，不显示战术概率；全国他国交兵自动后台结算，可开启手动步进' : '批量内政、撤销及战术预览；全国默认自动交接行动权'}</span>
           </button>)}
         </div></fieldset>
         <div className="intro-settings">
@@ -84,7 +84,7 @@ export function Help({ onClose }: { onClose: () => void }) {
     <div className="panel-heading"><h2>规则速查</h2><button data-testid="btn-close-help" onClick={onClose}>关闭</button></div>
     <div className="guide-step"><h3>兵种与计谋</h3><p>{troopLabel.mobile}善于行军；{troopLabel.guard}擅长守备；{troopLabel.naval}适合水域。</p>
       <ul>{lineup.tactics.map((tactic) => <li key={tactic.id}><strong>{tactic.name}</strong> · {tacticEffect[tactic.id as keyof typeof tacticEffect]}</li>)}</ul><p>施计须满足将领习得、目标、距离和体力条件。</p></div>
-    <div className="guide-step"><h3>经典与现代</h3><p>经典节奏隐去战术概率；现代改良提供预览、批量内政、预警和撤销。撤销不能越过随机判定、交权、出征或读档。</p></div>
+    <div className="guide-step"><h3>经典与现代</h3><p>经典节奏隐去战术概率；推荐的现代改良提供预览、批量内政、预警和撤销。撤销不能越过随机判定、交权、出征或读档。全国剧本两种节奏均在后台结算他国交兵；如需逐步查看电脑军令，可开启「手动步进 AI」。</p></div>
     <div className="guide-step"><h3>外交、委任与存档</h3><p>向存续势力提议停战，或劝降明显弱小的邻敌。俘虏可安置说服、释放或遣散。委任只执行内政和城防。月初轮存三份，不覆盖手动档。</p></div>
   </>;
 }

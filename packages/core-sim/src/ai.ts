@@ -3,7 +3,7 @@ import { computeReachableTiles, troopProfiles } from './battle.js';
 import { aiShouldTriggerTacticalRetreat, tacticChancePercent, tacticDamage } from './m1Formulas.js';
 import { derivedOfficerAttributes } from './scenario.js';
 import { runGame, type AiGameReport } from './gameRunner.js';
-import { relationBetween } from './factions.js';
+import { chooseNationalCommand } from './nationalAi.js';
 import type { AiDifficulty, Battle, City, Command, GameOptions, Officer, RuleMode, SimEvent, State, Transition } from './types.js';
 
 export type { AiDifficulty } from './types.js';
@@ -51,25 +51,13 @@ export function chooseControlledCommand(state: State): Command {
     .find(({ command }) => previewCommand(state, command).valid)?.command ?? { type: 'endFactionTurn', factionId };
 }
 
-function advancedDomestic(state: State, factionId: string, source: City, commanders: Officer[], threats: City[], candidates: Candidate[]) {
-  if (!threats.length) return;
-  if (source.defense < 65 && source.gold >= 30) {
-    candidates.push({ command: { type: 'buildDefense', factionId, cityId: source.id }, score: 52 + threats.length * 4 + (65 - source.defense) / 5 });
-  }
-  for (const officer of commanders) for (const item of state.equipment) {
-    if (item.holderOfficerId || officer.equipmentIds.some((id) => state.equipment.find((gear) => gear.id === id)?.category === item.category)) continue;
-    candidates.push({ command: { type: 'transferEquipment', factionId, officerId: officer.id, equipmentId: item.id },
-      score: 55 + officer.troops / 15 + (item.martialModifier ?? 0) + item.defenseModifier / 2 + 4 * (item.movementModifier ?? 0) });
-  }
-}
-
 export function chooseStrategicAiCommand(state: State, factionId: string, difficulty: AiDifficulty = state.aiDifficulty): Command {
   const fallback: Command = { type: 'endFactionTurn', factionId };
   const faction = state.factions.find((item) => item.id === factionId);
   if (state.phase !== 'strategic' || state.activeFactionId !== factionId || !faction || faction.commandsRemaining <= 0) return fallback;
 
+  if (state.scenarioId === 'national-campaign') return chooseNationalCommand(state, factionId, difficulty);
   const advanced = difficulty === 'advanced';
-  const nationalAdvanced = advanced && state.scenarioId === 'national-campaign';
   const own = state.cities.filter((city) => city.factionId === factionId);
   const cities = new Map<string, City>();
   for (const city of state.cities) cities.set(city.id, city);
@@ -79,10 +67,8 @@ export function chooseStrategicAiCommand(state: State, factionId: string, diffic
     officers.set(officer.id, officer);
     if (officer.factionId === factionId && officer.status === 'stationed') roster.push(officer);
   }
-  const rivals = new Map<string, number>();
   const candidates = economyCandidates(state, factionId, advanced ? 100 : 60);
   const recruit = state.officers.find((officer) => officer.status === 'inactive' && officer.factionId === null);
-  const prisoner = nationalAdvanced ? state.officers.find((officer) => officer.status === 'captured' && officer.captorFactionId === factionId) : undefined;
   for (const source of own) {
     const neighbors: City[] = [];
     for (const edge of state.edges) {
@@ -91,23 +77,13 @@ export function chooseStrategicAiCommand(state: State, factionId: string, diffic
       if (city && city.factionId !== factionId) neighbors.push(city);
     }
     const commanders = roster.filter((officer) => officer.cityId === source.id);
-    const threats = nationalAdvanced ? neighbors.filter((city) => city.factionId && relationBetween(state, factionId, city.factionId)?.status !== 'truce') : [];
-    if (nationalAdvanced) {
-      advancedDomestic(state, factionId, source, commanders, threats, candidates);
-      for (const city of neighbors) if (city.factionId) rivals.set(city.factionId, (rivals.get(city.factionId) ?? 0) + (threats.includes(city) ? Math.max(0, city.garrison - source.garrison + 50) : 0));
-      if (prisoner && source.stationedOfficers.length < 4) {
-        candidates.push({ command: { type: 'persuadePrisoner', factionId, cityId: source.id, officerId: prisoner.id }, score: 66 + (threats.length && commanders.length === 0 ? 25 : 0) });
-      }
-    }
     if (recruit && source.stationedOfficers.length < 4) {
       candidates.push({ command: { type: 'recruitOfficer', factionId, cityId: source.id, officerId: recruit.id }, score: roster.length < 4 ? 75 : 12 });
     }
     for (const target of neighbors) {
       const defender = officers.get(target.stationedOfficers[0] ?? '');
-      const exposed = threats.some((threat) => threat.id !== target.id);
       for (const commander of commanders) {
-        const reserve = exposed ? Math.min(source.garrison, 35 + source.stationedOfficers.length * 5) : 0;
-        const troops = Math.min(source.garrison - reserve, commander.troops);
+        const troops = Math.min(source.garrison, commander.troops);
         if (troops < 55) continue;
         const attack = commander.baseAttributes;
         const defense = defender?.baseAttributes;
@@ -116,21 +92,11 @@ export function chooseStrategicAiCommand(state: State, factionId: string, diffic
         const force = defender?.troops ?? target.garrison;
         const advantage = troops - force + tacticEdge - target.defense / (advanced ? 2 : 3);
         if (advantage < (advanced ? 25 : 20)) continue;
-        const quality = nationalAdvanced ? (attack.martial - (defense?.martial ?? 20)) / 3 + commander.stamina / 10 - reserve / 3 : 0;
         const score = advanced
-          ? 100 + advantage + quality + (target.factionId === null ? 18 : 0) + Math.min(25, (target.food - source.garrison) / 40)
+          ? 100 + advantage + (target.factionId === null ? 18 : 0) + Math.min(25, (target.food - source.garrison) / 40)
           : 100;
         candidates.push({ command: { type: 'dispatchExpedition', factionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id, troops }, score });
       }
-    }
-  }
-  if (nationalAdvanced) {
-    const multiFront = [...rivals.values()].filter((pressure) => pressure > 0).length >= 2;
-    for (const [targetFactionId, pressure] of rivals) {
-      const surrender: Command = { type: 'demandSurrender', factionId, targetFactionId };
-      const terms = previewCommand(state, surrender);
-      if (terms.valid) candidates.push({ command: surrender, score: 100 + 80 * (terms.successProbability ?? 0) });
-      if (multiFront && pressure >= 55) candidates.push({ command: { type: 'proposeTruce', factionId, targetFactionId, durationMonths: 3 }, score: 63 + Math.min(35, pressure / 4) });
     }
   }
   return candidates.sort(byScore).find(({ command }) => previewCommand(state, command).valid)?.command ?? fallback;

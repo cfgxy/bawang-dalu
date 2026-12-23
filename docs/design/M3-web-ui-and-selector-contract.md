@@ -24,7 +24,8 @@
 └ 返回新游戏 ────────────┘   └ 独立滚动、可关闭        ↕ ┘
 ```
 
-- 新玩家默认全国剧本；五城用于入门及已有档。经典与现代共用地图和战斗控制，现代额外提供即时概率、委任配置、批量、审计与预警。教学四步；规则帮助可从主菜单或 HUD 查看。
+- 新玩家默认全国剧本及推荐的「现代改良」；五城用于入门及已有档。经典与现代共用地图和战斗控制，现代额外提供即时概率、委任配置、批量、审计与预警。教学四步；规则帮助可从主菜单或 HUD 查看。
+- 全国默认自动流转：结束战略回合或战术回合后，交还玩家行动权或停在涉及玩家的单挑、终局。他国战斗不切屏，即使在手动步进 AI 时也于同次操作结算。五城维持原手动流转。
 - `1280×720`：HUD 单行、主地图与命令侧栏双列；关键的存读档、新游戏、首城、派兵、交权都在首屏且不被覆盖。日志、侧栏、弹窗分别允许内部滚动。地图节点和按钮共享相对坐标；全国用居中紧凑按钮，五城保留环线。
 - `1920×1080`：地图扩展，命令侧栏最多 460px，日志高度封顶 154px；总览弹窗至多 980px，不拉伸可读行长。两个尺寸均以成品 Chromium 和 Firefox 测试 24 个按钮、276 对边界、点击命中及零横向溢出。
 - 窄屏会折叠 HUD；不超过 670px 的视窗改为单列，信息卡减少列数。动画速度是纯展示属性（320／120／0 毫秒），不改事件、随机状态或战果。系统偏好减少动态效果时为零。
@@ -52,13 +53,14 @@
 | 03 战略浮卡与驻将 | `city-hover-card`、`roster-officer-{officerId}`、`officer-detail-card`、`officer-detail-close` | 浮卡由城池悬停或键盘聚焦触发，不能截获点击，无法避让时显示于侧栏。驻将按钮同步 `input-officer`；收起或 Escape 归还焦点；强制模态优先。 |
 | 03 战略参数 | `input-target-city`、`input-officer`、`input-amount`、`input-equipment`、`input-troop-type` | 目标依直连、同州域、远方分组；将领依本城、在野、其他分组，值仍为原 ID。兵种值 `mobile`、`guard`、`naval`；出征数量可留空。 |
 | 03 战略动作 | `action-develop-farm`、`action-develop-commerce`、`action-build-defense`、`action-levy-troops`、`action-transport-supply`、`action-recruit-officer`、`action-transfer-equipment`、`action-change-troop-type`、`action-dispatch-expedition`、`action-end-turn`、`action-cancel` | 预检失败的动作禁用；仍直接挂载。 |
+| 03 全国军情与交权 | `monthly-briefing`、`btn-briefing-jump`、`toggle-manual-ai` | 简报在命令分组下，默认折起；地图工具区按条数跳到简报。侧栏底部的手动步进开关默认不勾选，浏览器保留选择。 |
 | 03 现代动作 | `action-undo`、`undo-audit-count`、`panel-batch-domestic`、`input-batch-kind`、`batch-queue`、`action-batch-add`、`action-batch-commit`、`action-batch-clear`、`panel-delegation`、`input-delegation-policy`、`action-set-delegation`、`action-clear-delegation` | 经典不挂载；委任作用范围仅内政、城防。 |
 | 03／04 速度、电脑及预检 | `speed-controls`、`speed-1x`、`speed-2x`、`speed-skip`、`action-ai-step`、`action-ai-turn`、`action-ai-skip-all`、`preview-reason` | 速度用 `aria-pressed`；电脑动作只在电脑回合，连跳仅现代，停止于下一玩家行动、待单挑或终局。 |
 | 04 战术地图 | `battle-round`、`battle-gate-hp`（`data-hp`）、`tile-btn-{x}-{y}`（`data-reachable`、`data-terrain`）、`battle-feedback` | 仅攻城有城门条；坐标零起点：列 0–6、行 0–4。可直接点可达空格，`battle-mode-move` 仍保留 `aria-pressed`；攻击与施计由规则结算驱动反馈。 |
 | 04 战术部队 | `unit-btn-{unitId}`（`data-selected="actor\|target\|false"`）、`status-{unitId}-{kind}` | 状态值 `disrupted`、`rallied`、`burning`、`slowed`、`fortified`；只有现存效果有徽标。 |
-| 04 战术控制 | `battle-input-target`、`battle-input-tactic`、`battle-tactic-description`、`battle-mode-move`、`battle-action-attack`、`battle-action-tactic`、`battle-action-duel`、`battle-action-retreat`、`battle-action-end-turn`、`battle-action-cancel` | 全国六计可选，未习得时不可施放。对守城撤退使用核心预检。 |
+| 04 战术控制 | `battle-input-target`、`battle-input-tactic`、`battle-tactic-description`、`battle-troop-trait`、`battle-mode-move`、`battle-action-attack`、`battle-action-tactic`、`battle-action-duel`、`battle-action-retreat`、`battle-action-end-turn`、`battle-action-cancel` | 全国六计可选，未习得时不可施放。对守城撤退使用核心预检。 |
 | 04 现代预览／单挑 | `battle-preview-box`、`battle-preview-attack`、`battle-preview-tactic`、`battle-preview-bounds`、`battle-preview-probability`；`modal-pending-duel`、`duel-matchup`、`duel-martial-0`、`duel-martial-1`、`duel-accept`、`duel-decline` | 预览仅现代，百分数两位小数；待单挑弹窗在两模式均显示双方立绘与武力条。 |
-| 05 结算和终局 | `battle-settlement-banner`、`btn-dismiss-settlement`、`modal-ending`（`data-ending="unification\|defeat"`）、`ending-new-game` | 战斗转回战略可显示结算；终局为阻断模态。 |
+| 05 结算和终局 | `battle-settlement-banner`、`btn-dismiss-settlement`、`modal-ending`（`data-ending="unification\|defeat"`）、`ending-new-game` | 战斗转回战略可显示结算；全国仅显示玩家相关战斗，包含目标、胜负、双方损兵与剩余城防。终局为阻断模态。 |
 | 06 手动／JSON | `modal-save-load`、`btn-close-save-load`、`btn-save-local`、`btn-load-local`、`btn-export-json`、`input-import-json`、`btn-import-json`、`save-notice`、`save-error-banner`、`load-error-banner` | 尚未开局禁保存及导出；战斗存档预检拒绝。错误带 `data-event-type`；保存错误在可用时带 `data-restore-point`。 |
 | 06 月初轮存 | `autosave-list`、`autosave-slot-{index}`、`btn-load-autosave-{index}`、`autosave-warning` | 索引 0–2，空或无效档禁用读取；写入失败才有警告。 |
 | 教学／速查 | `modal-tutorial`、`tutorial-prev`、`tutorial-next`、`btn-close-tutorial`、`modal-help`、`btn-close-help` | 四步教学首末页禁用无效翻页；打开入口见 01 与 HUD。 |

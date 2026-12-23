@@ -90,6 +90,7 @@ function battleFixture() {
   const outpost = getCity(state, 'city-023');
   const result = apply(state, { ...ship, sourceCityId: outpost.id, targetCityId: 'city-021', commanderId: outpost.stationedOfficers[0] });
   const [actor, target] = result.battle.units;
+  target.x = actor.x + 1; // Formula fixture starts in contact; national deployment spacing is covered separately.
   const actorOfficer = result.officers.find(({ id }) => id === actor.officerId);
   actorOfficer.tacticIds = result.tactics.map(({ id }) => id);
   const targetOfficer = result.officers.find(({ id }) => id === target.officerId);

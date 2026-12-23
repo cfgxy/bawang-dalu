@@ -1,5 +1,5 @@
 import { calculateCityOutput } from './m1Formulas.js';
-import type { DiplomaticRelation, Officer, SimEvent, State } from './types.js';
+import type { City, DiplomaticRelation, Officer, SimEvent, State } from './types.js';
 
 export function activeOfficer(officer: Officer) {
   return officer.status === 'stationed' || officer.status === 'on-expedition';
@@ -10,10 +10,14 @@ export function factionTurnOrder(state: State) {
   return [...state.factions.slice(first), ...state.factions.slice(0, first)].filter((faction) => !faction.ended);
 }
 
+export function monthlyCityConsumption(state: State, city: City): number {
+  return state.officers.reduce((sum, officer) => officer.status === 'stationed' && officer.cityId === city.id
+    ? sum + Math.max(1, Math.floor(officer.troops / 50)) : sum, city.garrison);
+}
+
 export function rollOverMonth(state: State): SimEvent[] {
   for (const city of state.cities) {
-    const stationed = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id);
-    const consumption = city.garrison + stationed.reduce((sum, officer) => sum + Math.max(1, Math.floor(officer.troops / 50)), 0);
+    const consumption = monthlyCityConsumption(state, city);
     const shortFood = city.food < consumption;
     city.food -= Math.min(city.food, consumption);
     if (shortFood) city.garrison = Math.max(0, city.garrison - 20);

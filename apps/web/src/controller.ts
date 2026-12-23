@@ -7,6 +7,7 @@ import type { Command, CommandPreview, GameOptions, RestorePoint, RuleMode, SimE
 export const SAVE_SLOT = 'bawang-dalu:five-city:save';
 export const AUTO_SAVE_SLOTS = ['bawang-dalu:autosave:slot-1', 'bawang-dalu:autosave:slot-2', 'bawang-dalu:autosave:slot-3'] as const;
 export const AUTO_SAVE_CURSOR_KEY = 'bawang-dalu:autosave:cursor';
+export const MANUAL_AI_KEY = 'bawang-dalu:manual-ai';
 export interface StorageAdapter {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -83,19 +84,30 @@ export function replayCommandLog(ruleMode: RuleMode, seed: number, commands: rea
   return { state: session.state, digest: stateDigest(session.state), eventLog: session.eventLog };
 }
 
+export function isPlayerBattle(state: State): boolean {
+  const player = state.factions.find(({ player }) => player);
+  return Boolean(player && state.battle && (state.battle.attackerFactionId === player.id || state.battle.defenderFactionId === player.id));
+}
+
+function backgroundBattle(state: State): boolean {
+  return state.scenarioId === 'national-campaign' && state.battle !== null && !isPlayerBattle(state);
+}
+
 export function canRunAi(session: Session): boolean {
-  return !session.ending && !session.state.battle?.pendingDuel &&
-    session.state.factions.some((faction) => faction.id === activeFactionId(session.state) && !faction.player);
+  return !session.ending && (backgroundBattle(session.state) || (!session.state.battle?.pendingDuel &&
+    session.state.factions.some((faction) => faction.id === activeFactionId(session.state) && !faction.player)));
 }
 
 function runAiScope(session: Session, scope: 'step' | 'turn' | 'all', storage?: StorageAdapter): Session {
   let next = session;
   while (canRunAi(next)) {
+    const hiddenBefore = backgroundBattle(next.state);
     const result = stepAiOnce(next.state);
     next = appendTransition(next, result.command, result, storage);
-    if (scope === 'step' || result.outcome !== 'applied' ||
-        (scope === 'turn' && (result.command.type === 'endFactionTurn' ||
-          result.command.type === 'battleEndTurn' || next.state.phase !== session.state.phase))) break;
+    if (result.outcome !== 'applied') break;
+    if (backgroundBattle(next.state)) continue;
+    if (scope === 'step' || (scope === 'turn' && (hiddenBefore || result.command.type === 'endFactionTurn' ||
+      result.command.type === 'battleEndTurn' || next.state.phase !== session.state.phase))) break;
   }
   return next;
 }
@@ -104,9 +116,11 @@ export function runAi(session: Session, scope: 'step' | 'turn', storage?: Storag
   return runAiScope(session, scope, storage);
 }
 
-export function runAiAll(session: Session, storage?: StorageAdapter): Session {
+export function runAiUntilPlayer(session: Session, storage?: StorageAdapter): Session {
   return runAiScope(session, 'all', storage);
 }
+
+export const runAiAll = runAiUntilPlayer;
 
 function storageLocked(session: Session | null): boolean {
   return Boolean(session?.ending || session?.state.battle?.pendingDuel);

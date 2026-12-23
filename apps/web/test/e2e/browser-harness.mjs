@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox } from 'playwright-core';
-import { createGame, dispatchCommand, stateDigest, stepAiOnce } from '@bawang-dalu/core-sim';
+import { createGame, dispatchCommand, serializeSave, stateDigest, stepAiOnce } from '@bawang-dalu/core-sim';
 
 export const HUMAN = 'faction-001';
 export const AI = 'faction-002';
@@ -14,6 +14,24 @@ export const LARGE = { width: 1920, height: 1080 };
 const SAVE_SLOT = 'bawang-dalu:five-city:save';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
+
+export function threatenedCapitalSave() {
+  let state = createGame('modernized', 70, { scenarioId: 'national-campaign' });
+  for (const _ of state.factions) state = dispatchCommand(state, { type: 'endFactionTurn', factionId: state.activeFactionId }).state;
+  // A deliberately exposed February capital with an intact friendly retreat route.
+  const capital = state.cities.find(({ id }) => id === 'city-001');
+  const source = state.cities.find(({ id }) => id === 'city-022');
+  Object.assign(capital, { garrison: 10, defense: 12, food: 15 });
+  Object.assign(source, { garrison: 290, food: 999, defense: 60 });
+  for (const [index, officer] of state.officers.filter(({ cityId }) => cityId === capital.id).entries()) officer.troops = index === 0 ? 85 : 0;
+  for (const officer of state.officers.filter(({ cityId }) => cityId === source.id)) officer.troops = 230;
+  for (const city of state.cities.filter(({ factionId, id }) => factionId === 'faction-006' && id !== source.id)) {
+    Object.assign(city, { garrison: 150, food: 900, defense: 55, gold: 0 });
+  }
+  for (const city of state.cities.filter(({ factionId }) => factionId === null)) city.garrison = 500;
+  for (const faction of state.factions.filter(({ id }) => id !== 'faction-006')) faction.commandsRemaining = 0;
+  return serializeSave(state);
+}
 
 export async function startHarness(browserName = process.env.PLAYWRIGHT_BROWSER ?? 'chromium') {
   assert.ok(browserName === 'chromium' || browserName === 'firefox', `unsupported browser: ${browserName}`);
@@ -91,11 +109,12 @@ class Game {
   events(type) { return this.page.locator(`#event-log li[data-event-type="${type}"]`); }
   get activeFaction() { return this.state.battle?.activeFactionId ?? this.state.activeFactionId; }
 
-  async start(mode, seed, options = {}) {
+  async start(mode, seed, { autoAi = false, defaultMode = false, ...options } = {}) {
     assert.equal(await this.get('screen-new-game').isVisible(), true);
     this.options = { scenarioId: 'five-city', ...options };
     await this.click(`scenario-${options.scenarioId ?? 'five-city'}`);
-    await this.click(`mode-${mode}`);
+    if (defaultMode) assert.equal(await this.attr(`mode-${mode}`, 'aria-pressed'), 'true');
+    else await this.click(`mode-${mode}`);
     if (options.playerFactionId && options.scenarioId === 'national-campaign') await this.click(`faction-choice-${options.playerFactionId}`);
     if (options.aiDifficulty && mode === 'modernized') await this.click(`ai-diff-${options.aiDifficulty}`);
     await this.fill('seed-input', seed);
@@ -105,6 +124,8 @@ class Game {
     this.state = createGame(mode, seed, this.options);
     this.playerFactionId = this.state.factions.find((faction) => faction.player)?.id ?? HUMAN;
     this.eventLog = [...this.state.events];
+    this.autoAi = this.state.scenarioId === 'national-campaign' && autoAi;
+    if (this.state.scenarioId === 'national-campaign' && !this.autoAi) await this.get('toggle-manual-ai').check();
     assert.equal(await this.attr('hud-mode', 'data-mode'), mode);
     await this.checkpoint();
   }
@@ -128,39 +149,38 @@ class Game {
     this.commandClicks++;
     const transition = dispatchCommand(this.state, command);
     this.record(command, transition, outcome);
+    if (this.autoAi && ['endFactionTurn', 'battleEndTurn', 'battleRespondDuel'].includes(command.type)) this.simulateAi('all');
     await this.checkpoint();
     return transition.eventLog;
   }
 
-  async ai(scope = 'turn') {
-    assert.notEqual(this.activeFaction, this.playerFactionId);
-    await this.click(`action-ai-${scope}`);
-    this.commandClicks++;
+  hiddenBattle() {
+    return this.state.scenarioId === 'national-campaign' && this.state.battle &&
+      ![this.state.battle.attackerFactionId, this.state.battle.defenderFactionId].includes(this.playerFactionId);
+  }
+
+  simulateAi(scope) {
     const phase = this.state.phase;
-    for (let limit = 0; limit < 20; limit++) {
+    for (let limit = 0; limit < 1500; limit++) {
+      const hidden = this.hiddenBattle();
+      if (this.state.ended || (!hidden && (this.activeFaction === this.playerFactionId || this.state.battle?.pendingDuel))) return;
       const result = stepAiOnce(this.state);
       this.record(result.command, result);
-      if (scope === 'step' || this.state.phase !== phase || this.activeFaction === this.playerFactionId ||
-          this.state.battle?.pendingDuel || ['endFactionTurn', 'battleEndTurn'].includes(result.command.type)) {
-        await this.checkpoint();
-        return;
-      }
+      if (this.hiddenBattle()) continue;
+      if (scope === 'step' || (scope === 'turn' && (hidden || this.state.phase !== phase || ['endFactionTurn', 'battleEndTurn'].includes(result.command.type)))) return;
     }
     assert.fail('AI click exceeded its command budget');
   }
 
-  async aiSkipAll() {
+  async ai(scope = 'turn') {
     assert.notEqual(this.activeFaction, this.playerFactionId);
-    await this.click('action-ai-skip-all');
+    await this.click(`action-ai-${scope === 'all' ? 'skip-all' : scope}`);
     this.commandClicks++;
-    for (let limit = 0; limit < 200 && this.activeFaction !== this.playerFactionId && !this.state.ended && !this.state.battle?.pendingDuel; limit++) {
-      const result = stepAiOnce(this.state);
-      this.commands.push(result.command);
-      this.eventLog.push(...result.eventLog);
-      this.state = result.state;
-    }
+    this.simulateAi(scope);
     await this.checkpoint();
   }
+
+  aiSkipAll() { return this.ai('all'); }
 
   async aiUntilHuman(scope = 'turn') {
     for (let i = 0; i < 100 && this.activeFaction !== this.playerFactionId && !this.state.ended; i++) await this.ai(scope);

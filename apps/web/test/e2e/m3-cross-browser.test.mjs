@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import {
   createGame, createNationalGame, dispatchCommand, previewCommand, serializeSave, settleBattle, stateDigest, stepAiOnce,
 } from '@bawang-dalu/core-sim';
-import { LARGE, SMALL, startHarness } from './browser-harness.mjs';
+import { LARGE, SMALL, startHarness, threatenedCapitalSave } from './browser-harness.mjs';
 
 const factions = ['faction-001', 'faction-002', 'faction-003', 'faction-004', 'faction-005', 'faction-006'];
 const modes = ['classic', 'modernized'];
@@ -23,13 +23,8 @@ function fiveCityMonthTwo(mode) {
   let state = createGame(mode, 96, { scenarioId: 'national-campaign', playerFactionId: HUMAN });
   state = apply(state, { type: 'levyTroops', factionId: HUMAN, cityId: 'city-001', amount: 100 });
   state = apply(state, { type: 'dispatchExpedition', factionId: HUMAN, sourceCityId: 'city-001', targetCityId: 'city-004', commanderId: 'officer-001', troops: 100 });
-  while (state.battle) {
-    const attacker = state.battle.units.find(({ id }) => id === 'unit-attacker');
-    const defender = state.battle.units.find(({ factionId, troops }) => factionId !== HUMAN && troops > 0);
-    state = state.battle.activeFactionId === HUMAN && attacker && !attacker.acted && defender
-      ? apply(state, { type: 'battleAttack', attackerUnitId: attacker.id, defenderUnitId: defender.id })
-      : apply(state, { type: 'battleEndTurn' });
-  }
+  for (let guard = 0; state.battle && guard < 80; guard++) state = apply(state, stepAiOnce(state).command);
+  assert.equal(state.battle, null);
   assert.equal(state.cities.filter(({ factionId }) => factionId === HUMAN).length, 5);
   while (!(state.month === 1 && state.activeFactionId === HUMAN)) {
     state = state.activeFactionId === HUMAN
@@ -148,8 +143,10 @@ async function settleCombat(g) {
   for (let guard = 0; guard < 80 && g.state.battle; guard++) {
     if (g.activeFaction === g.playerFactionId) {
       const attacker = g.state.battle.units.find(({ id }) => id === 'unit-attacker');
-      const defender = g.state.battle.units.find(({ factionId, troops }) => factionId !== g.playerFactionId && troops > 0);
-      if (attacker && !attacker.acted && defender) await g.attack(defender.id);
+      const defender = g.state.battle.units.find(({ factionId }) => factionId !== g.playerFactionId);
+      const attack = { type: 'battleAttack', attackerUnitId: attacker.id, defenderUnitId: defender.id };
+      if (previewCommand(g.state, attack).valid) await g.attack(defender.id);
+      else if (g.state.scenarioId === 'national-campaign' && !attacker.acted && attacker.x === 1) await g.move(3, 2);
       else await g.battleEnd();
     } else await g.ai('step');
   }
@@ -211,14 +208,9 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
   test('M3-01 defender siege retreat and ruler succession stay localized', { timeout: 90_000 }, async (t) => {
     await harness.run(t, SMALL, async (g) => {
       await g.start('modernized', 70, { scenarioId: 'national-campaign', playerFactionId: HUMAN });
-      for (let guard = 0; guard < 120; guard++) {
-        if (g.state.battle) {
-          if (g.state.battle.type === 'siege' && g.activeFaction === g.playerFactionId && await g.get('battle-action-retreat').isEnabled()) break;
-          if (g.activeFaction === g.playerFactionId) await g.battleEnd();
-          else await g.ai('step');
-        } else if (g.activeFaction === g.playerFactionId) await g.end();
-        else await g.aiSkipAll();
-      }
+      await importJson(g, threatenedCapitalSave());
+      await g.end();
+      await g.aiSkipAll();
       assert.equal(g.state.battle?.type, 'siege');
       assert.equal(g.activeFaction, g.playerFactionId);
       const targetCity = g.state.battle.targetCityId;

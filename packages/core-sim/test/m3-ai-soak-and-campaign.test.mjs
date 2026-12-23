@@ -48,18 +48,18 @@ test('cloneState isolates mutable records and nested event payloads', () => {
   assert.deepEqual(state, original);
 });
 
-test('national strategic tiers select different legal expeditions from the open starting map', () => {
+test('national strategic tiers weigh truce and a legal neutral expedition differently', () => {
   const state = createNationalGame('modernized', 1);
-  proveDifficultyDifference(state, (s, difficulty) => chooseStrategicAiCommand(s, s.activeFactionId, difficulty), ['dispatchExpedition', 'dispatchExpedition']);
+  proveDifficultyDifference(state, (s, difficulty) => chooseStrategicAiCommand(s, s.activeFactionId, difficulty), ['proposeTruce', 'dispatchExpedition']);
 });
 
-test('national tactical tiers distinguish a poor ambush from a legal normal strike', () => {
+test('national tactical tiers distinguish closing distance from an opening ambush', () => {
   const start = createNationalGame('modernized', 1);
   const encounter = dispatchCommand(start, {
     type: 'dispatchExpedition', factionId: 'faction-001', sourceCityId: 'city-002', targetCityId: 'city-004', commanderId: 'officer-005',
   });
   assert.equal(encounter.outcome, 'applied');
-  proveDifficultyDifference(encounter.state, chooseBattleAiCommand, ['battleUseTactic', 'battleAttack']);
+  proveDifficultyDifference(encounter.state, chooseBattleAiCommand, ['battleMove', 'battleUseTactic']);
 });
 
 // A scripted campaign exercises the real ending transitions, not AI-vs-AI balance.

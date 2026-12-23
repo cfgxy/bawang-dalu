@@ -5,7 +5,7 @@ import type { Command, CommandPreview, PendingDuel, State } from '@bawang-dalu/c
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, type Speed, CommandButton, playerPreview, PreviewReason, SelectField } from './controls.js';
 import { GameCanvas, pointKey, unitName } from './GameCanvas.js';
-import { battleLabel, percentage, statusLabel, tacticEffect, terrainLabel, troopLabel } from './labels.js';
+import { battleLabel, percentage, statusLabel, tacticEffect, terrainLabel, troopLabel, troopTraits } from './labels.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 
 export type CombatFeedback = { key: number; speed: Speed; from: { x: number; y: number }; to: { x: number; y: number }; tactic: boolean; success: boolean; text: string };
@@ -128,6 +128,9 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
   const modernized = state.ruleMode === 'modernized';
   const analysis = playerPreview(session, intent === 'tactic' ? view.tactic : view.attack);
   const selectedTactic = view.tactics.find(({ id }) => id === view.tacticId);
+  const actingUnit = battle.units.find(({ id, factionId }) => id === actorId && factionId === battle.activeFactionId)
+    ?? battle.units.find(({ factionId, troops }) => factionId === battle.activeFactionId && troops > 0);
+  const actingType = state.officers.find(({ id }) => id === actingUnit?.officerId)?.troopType ?? 'guard';
   return <>
     <div className="panel-heading"><div><span className="eyebrow">部队与指令</span><h2>{battleLabel[battle.type]}指挥</h2></div><span className="tag">{ai ? '电脑回合' : '手动回合'}</span></div>
     <div className="unit-list" aria-label="战场部队">
@@ -141,6 +144,7 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
         </button>;
       })}
     </div>
+    {actingUnit && <p className="tactic-description" data-testid="battle-troop-trait">{troopLabel[actingType]} · {troopTraits[actingType]}</p>}
     <AiControls session={session} onAi={onAi} />
     <fieldset className="command-fields" disabled={blocked || ai} aria-label="战术命令参数">
       <SelectField id="battle-input-target" label="目标部队" value={targetId} change={view.setTarget}>{battle.units.map((unit) => <option key={unit.id} value={unit.id}>{unitName(state, unit)}</option>)}</SelectField>
@@ -148,7 +152,9 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
         {view.tactics.map((item) => <option key={item.id} value={item.id}>{item.name} · 距{item.range}格／耗{item.staminaCost}体力{view.officer?.tacticIds.includes(item.id) ? '' : '（未习得）'}</option>)}
       </SelectField>
     </fieldset>
-    {selectedTactic && <p className="tactic-description" data-testid="battle-tactic-description">{tacticEffect[selectedTactic.id as keyof typeof tacticEffect] ?? '请依目标与施放条件使用。'}</p>}
+    {selectedTactic && <p className="tactic-description" data-testid="battle-tactic-description">
+      {tacticEffect[selectedTactic.id as keyof typeof tacticEffect] ?? '请依目标与施放条件使用。'}。需习得且本轮未行动，目标为{selectedTactic.category === 'control' ? '敌军' : '己方'}，距 {selectedTactic.range} 格以内；消耗 {selectedTactic.staminaCost} 体力，持续 {selectedTactic.id === 'tactic-ambush' ? '1 轮' : selectedTactic.id === 'tactic-flood' ? '近水 2 轮／其余 1 轮' : '2 轮'}。
+    </p>}
     <div className="actions two">
       <span className="action-wrap"><button data-testid="battle-mode-move" aria-pressed={intent === 'move'} disabled={!movePreview.valid} title={movePreview.valid ? undefined : '当前部队不能移动。'} onClick={() => view.setIntent(intent === 'move' ? 'attack' : 'move')}>移动选点</button></span>
       {commands.map((item) => <CommandButton key={item.id} {...item} run={() => {

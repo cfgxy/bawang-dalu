@@ -38,7 +38,7 @@ export interface Edge { id: string; from: string; to: string; transitLoss: numbe
 export interface BattleTile { x: number; y: number; terrain: Terrain; }
 export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; stamina: number; acted: boolean; statusEffects: StatusEffect[]; }
 export interface PendingDuel { challengerUnitId: string; challengedUnitId: string; }
-export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; sourceCityId: string; targetCityId: string; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; }
+export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; sourceCityId: string; targetCityId: string; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; attackerInitialTroops?: number; defenderInitialTroops?: number; }
 export interface RestorePoint { kind: 'month-start' | 'pre-dispatch' | 'post-battle'; month: number; step: number; }
 export interface SimEvent { type: string; step: number; [key: string]: unknown; }
 export interface EventLog { readonly events: readonly SimEvent[]; }
