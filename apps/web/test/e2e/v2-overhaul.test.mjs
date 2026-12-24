@@ -369,12 +369,21 @@ async function verifyActiveDuel(t, harness, viewport) {
     for (const id of ['duel-round', 'duel-martial-0', 'duel-martial-1', 'duel-stamina-0', 'duel-stamina-1', 'duel-hp-0', 'duel-hp-1']) {
       assert.equal(await modal.getByTestId(id).isVisible(), true, id);
     }
+    const staminaLabel = modal.locator('label:has([data-testid="duel-stamina-0"])');
+    const hpLabel = modal.locator('label:has([data-testid="duel-hp-0"])');
+    assert.equal(await staminaLabel.isVisible(), true);
+    assert.equal(await hpLabel.isVisible(), true);
+    assert.match(await staminaLabel.innerText(), /体力/);
+    assert.match(await hpLabel.innerText(), /体魄/);
     await assertDuelLock(game);
     const logBefore = await modal.locator('.duel-round-log p').count();
     const valuesBefore = await Promise.all(['duel-stamina-0', 'duel-stamina-1', 'duel-hp-0', 'duel-hp-1'].map((id) => game.attr(id, 'value')));
     await game.command('duel-action-steady', { type: 'duelAction', factionId: game.playerFactionId, action: 'steady' });
     const valuesAfter = await Promise.all(['duel-stamina-0', 'duel-stamina-1', 'duel-hp-0', 'duel-hp-1'].map((id) => game.attr(id, 'value')));
     assert.ok(await modal.locator('.duel-round-log p').count() > logBefore);
+    const duelLog = await modal.getByTestId('duel-round-log').innerText();
+    assert.match(duelLog, /沉稳交锋|奋力猛击|谨慎守御|鸣金退回/);
+    assert.doesNotMatch(duelLog, /(?<![A-Za-z])(steady|strike|guard|retreat)(?![A-Za-z])/i);
     assert.notDeepEqual(valuesAfter, valuesBefore);
     await screenshot(harness, game, viewport, '06-active-duel.png');
     await game.command('duel-action-skip', { type: 'duelAction', factionId: game.playerFactionId, action: 'steady', skipToEnd: true });

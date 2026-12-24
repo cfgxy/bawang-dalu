@@ -89,6 +89,61 @@ test('battle reports handle engine events that omit target and tactic identifier
   assert.equal(narrate({ type: 'event-tactic-resolve', step: 8, success: false }, national), '阵前虚实难测，计谋未能奏效。');
 });
 
+test('all v2.0 event reports use dedicated Chinese narratives without leaking identifiers', () => {
+  const city = national.cities[0];
+  const target = national.cities[1];
+  const officer = national.officers[0];
+  const equipment = national.equipment[0];
+  const reports = [
+    [
+      { type: 'event-duel-start' },
+      '两将策马出阵，逐轮单挑开始！',
+    ],
+    [
+      { type: 'event-market-trade', cityId: city.id, direction: 'buy', amount: 12 },
+      `${city.name}米市：买入粮草 12。`,
+    ],
+    [
+      { type: 'event-officer-discovered', cityId: city.id, officerId: officer.id },
+      `${city.name}寻访得贤：发现名士${officer.name}！`,
+    ],
+    [
+      { type: 'event-equipment-discovered', cityId: city.id, equipmentId: equipment.id },
+      `${city.name}寻访得宝：发掘名器${equipment.name}，已入城库。`,
+    ],
+    [
+      { type: 'event-search-empty', cityId: city.id, gain: 25 },
+      `${city.name}寻访未遇贤才，获乡绅捐助金钱 25。`,
+    ],
+    [
+      { type: 'event-search-empty', cityId: city.id, gain: 0 },
+      `${city.name}寻访未有所获。`,
+    ],
+    [
+      { type: 'event-officer-recruited', cityId: city.id, officerId: officer.id },
+      `${officer.name}慨然出山，已登庸入驻${city.name}。`,
+    ],
+    [
+      { type: 'event-officer-rewarded', officerId: officer.id, reward: 'food', amount: 30 },
+      `赏赐${officer.name}粮草 30，忠诚有所提升。`,
+    ],
+    [
+      { type: 'event-equipment-looted', targetCityId: target.id, equipmentId: equipment.id },
+      `${target.name}战后缴获名器${equipment.name}。`,
+    ],
+    [
+      { type: 'event-expedition-supply-consumed', amount: 15, remaining: 85 },
+      '出征军粮消耗 15，尚余 85。',
+    ],
+  ];
+  for (const [entry, expected] of reports) {
+    const report = narrate({ step: 7, ...entry }, national);
+    assert.equal(report, expected);
+    assert.notEqual(report, '战局记录已更新。');
+    assert.doesNotMatch(report, /event-[a-z-]+|faction-\\d+|city-\\d+|officer-\\d+|tactic-[a-z-]+/);
+  }
+});
+
 test('map relations follow strategic adjacency and diplomacy without overriding command previews', () => {
   const state = createGame('classic', 1);
   const [home, friendly, neutral, , enemy] = state.cities;

@@ -223,6 +223,9 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .duel-side img { display: block; border: 2px solid #B99A61; border-radius: 10px; object-fit: cover; overflow: hidden; background: #151D1A; }
 .duel-side + .duel-side img { border-color: #B96555; }
 .duel-martial { width: 100%; font-size: .8rem; }
+.duel-meter { display: grid; grid-template-columns: 2.5em minmax(0, 1fr) 2.3em; align-items: center; gap: 5px; width: 100%; color: var(--muted); font-size: .75rem; }
+.duel-meter progress { width: 100%; min-width: 0; height: .65rem; }
+.duel-meter b { color: var(--ink); font-variant-numeric: tabular-nums; text-align: end; }
 .duel-round-log { max-height: 126px; min-height: 42px; overflow: auto; padding: 7px 9px; border: 1px solid #5D5746; border-radius: 5px; background: #171F1C; color: #D9CEB5; font-size: .78rem; line-height: 1.45; scrollbar-gutter: stable; }
 .duel-round-log p + p { margin-top: 4px; padding-top: 4px; border-top: 1px solid #454438; }
 .duel-actions { position: sticky; bottom: -1px; padding-block: 4px; background: var(--paper-1); }

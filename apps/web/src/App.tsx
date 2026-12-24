@@ -100,6 +100,14 @@ function EventLog({ session }: { session: Session }) {
   </section>;
 }
 
+function formatDuelLogEntry(entry: string): string {
+  return entry
+    .replace(/(?<![A-Za-z])steady(?![A-Za-z])/g, '沉稳交锋')
+    .replace(/(?<![A-Za-z])strike(?![A-Za-z])/g, '奋力猛击')
+    .replace(/(?<![A-Za-z])guard(?![A-Za-z])/g, '谨慎守御')
+    .replace(/(?<![A-Za-z])retreat(?![A-Za-z])/g, '鸣金退回');
+}
+
 function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session['state']>; playerId: string; onCommand: (command: Command) => void }) {
   const duel = state.battle?.activeDuel;
   if (!duel || duel.status !== 'active' || !state.battle || !isPlayerBattle(state)) return null;
@@ -111,10 +119,11 @@ function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session
       const officer = state.officers.find((item) => item.id === unit?.officerId);
       return <div className="duel-side" key={unit?.id ?? index}><span className="eyebrow">{index === 0 ? '搦战' : '应战'}</span>
         {officer && <OfficerPortrait officer={officer} size={140} eager historical={state.scenarioId === 'national-campaign'} />}<strong>{officer?.name ?? '无名将领'}</strong>
-        <span data-testid={`duel-martial-${index}`}>武力 {values[index]![0]}</span><progress data-testid={`duel-stamina-${index}`} value={values[index]![1]} max={100} />
-        <progress data-testid={`duel-hp-${index}`} value={values[index]![2]} max={100} /></div>;
+        <span data-testid={`duel-martial-${index}`}>武力 {values[index]![0]}</span>
+        <label className="duel-meter"><span>体力</span><progress data-testid={`duel-stamina-${index}`} value={values[index]![1]} max={100} /><b>{values[index]![1]}</b></label>
+        <label className="duel-meter"><span>体魄</span><progress data-testid={`duel-hp-${index}`} value={values[index]![2]} max={100} /><b>{values[index]![2]}</b></label></div>;
     })}</div>
-    <div className="duel-round-log" data-testid="duel-round-log" role="log">{duel.log.map((entry, index) => <p key={index}>{entry}</p>)}</div>
+    <div className="duel-round-log" data-testid="duel-round-log" role="log">{duel.log.map((entry, index) => <p key={index}>{formatDuelLogEntry(entry)}</p>)}</div>
     <div className="actions three duel-actions"><button data-testid="duel-action-steady" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady' })}>沉稳交锋</button>
       <button data-testid="duel-action-strike" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'strike' })}>奋力猛击</button>
       <button data-testid="duel-action-guard" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'guard' })}>谨慎守御</button>

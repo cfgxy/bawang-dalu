@@ -133,6 +133,7 @@ export function narrate(entry: SimEvent, state: State): string {
   const defender = entry.defenderFactionId === null ? '中立守军' : text('defenderFactionId') ? factionName(state, text('defenderFactionId')!) : undefined;
   const actor = text('officerId') ? officerName(state, text('officerId')!) : '阵前将士';
   const tactic = state.tactics.find(({ id }) => id === text('tacticId'))?.name ?? '此计';
+  const equipmentName = state.equipment.find(({ id }) => id === text('equipmentId'))?.name ?? '名器';
   switch (entry.type) {
     case 'sampled': return '已完成随机抽取。';
     case 'event-command-commit': {
@@ -168,6 +169,15 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-legal-attempt-failed': return '军令已发，虚耗一番行动，未能得手。';
     case 'event-tactic-resolve': return entry.success ? `计谋成功，${tactic}奏效${metric('damage') ? `，敌阵损兵 ${metric('damage')} 人` : ''}。` : `阵前虚实难测，计谋未能奏效。`;
     case 'event-duel-offer': return '一将驰出阵前搦战，双方暂且收兵，等待回应。';
+    case 'event-duel-start': return '两将策马出阵，逐轮单挑开始！';
+    case 'event-market-trade': return `${city ?? '城池'}米市：${entry.direction === 'buy' ? '买入' : '卖出'}粮草 ${metric('amount') ?? 0}。`;
+    case 'event-officer-discovered': return `${city ?? '城中'}寻访得贤：发现名士${actor}！`;
+    case 'event-equipment-discovered': return `${city ?? '城中'}寻访得宝：发掘名器${equipmentName}，已入城库。`;
+    case 'event-search-empty': return metric('gain') ? `${city ?? '城中'}寻访未遇贤才，获乡绅捐助金钱 ${metric('gain')}。` : `${city ?? '城中'}寻访未有所获。`;
+    case 'event-officer-recruited': return `${actor}慨然出山，已登庸入驻${city ?? '城中'}。`;
+    case 'event-officer-rewarded': return `赏赐${actor}${entry.reward === 'food' ? '粮草' : '金钱'} ${metric('amount') ?? 0}，忠诚有所提升。`;
+    case 'event-equipment-looted': return `${target ?? '城池'}战后缴获名器${equipmentName}。`;
+    case 'event-expedition-supply-consumed': return `出征军粮消耗 ${metric('amount') ?? 0}，尚余 ${metric('remaining') ?? 0}。`;
     case 'event-duel-action': {
       const action = { steady: '沉稳交锋', strike: '奋力猛击', guard: '谨慎守御', retreat: '鸣金退回' }[text('action') ?? ''] ?? '阵前交锋';
       return `单挑第 ${metric('round') ?? '本'} 轮：${action}，战况已更新。`;
