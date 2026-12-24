@@ -69,7 +69,7 @@ test('portrait signatures stay deterministic and unique, and all twenty named po
 test('campaign reports retain Chinese outcome hooks without emitting raw event fields', () => {
   const outcomes = [
     ['event-dispatch-departure', {}, '鼓角齐鸣'], ['event-battle-encounter', { battleType: 'siege' }, '攻城战开始'],
-    ['event-attack-resolve', { damage: 18 }, '18 点伤害'], ['event-tactic-resolve', { success: true, tacticId: 'tactic-fire', damage: 8 }, '火计奏效'],
+    ['event-attack-resolve', { damage: 18 }, '敌军损兵 18 人'], ['event-tactic-resolve', { success: true, tacticId: 'tactic-fire', damage: 8 }, '火计奏效'],
     ['event-tactic-resolve', { success: false }, '计谋未能奏效'], ['event-duel-offer', {}, '搦战'],
     ['event-duel-outcome', { result: 'declined' }, '已拒绝单挑'], ['event-battle-settlement', { attackerWon: true }, '进攻方占领目标'],
     ['event-truce-agreed', { factionId: 'faction-001', targetFactionId: 'faction-002', durationMonths: 3 }, '停战 3 月'],

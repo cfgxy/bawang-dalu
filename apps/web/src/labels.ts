@@ -7,6 +7,12 @@ export const troopLabel = { mobile: '骑兵', guard: '步兵', naval: '水师', 
 export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地', forest: '林地', wall: '城垣', gate: '城门', camp: '营寨' } as const;
 export const statusLabel = { disrupted: '扰乱', rallied: '振奋', burning: '灼烧', slowed: '迟缓', fortified: '固守' } as const;
 export const battleLabel = { field: '野战', siege: '攻城' } as const;
+export const mapTemplateLabel = {
+  'central-citadel': '中原城关',
+  'jiangdong-waterfront': '江东水寨',
+  'bashu-mountain-pass': '巴蜀山隘',
+  'northern-plains': '河朔平原',
+} as const;
 export const restoreLabel = { 'month-start': '月初', 'pre-dispatch': '出征前', 'post-battle': '战后' } as const;
 export const scenarioTitle = { 'five-city': '中原初战', 'national-campaign': '汉末群雄' } as const;
 export const scenarioLabel = { 'five-city': '中原初战 · 五城教学剧本', 'national-campaign': '汉末群雄 · 200年官渡风云' } as const;
@@ -16,9 +22,15 @@ export const delegationDisclaimer = '委任仅限内政与城防，不自动出�
 export const officerStatusLabel = { stationed: '驻守', 'on-expedition': '出征', inactive: '在野', captured: '俘虏' } as const;
 export const equipmentLabel = { weapon: '兵刃', armor: '甲胄', mount: '坐骑', book: '兵书', aid: '医护' } as const;
 export const tacticEffect = {
-  'tactic-disrupt': '扰乱敌阵，削弱下一次攻击', 'tactic-rally': '鼓舞己方，恢复体力并使其振奋',
-  'tactic-fire': '使敌方灼烧，每轮损兵，水域削弱效果', 'tactic-flood': '目标近水时更易成功，损兵并减缓敌军',
-  'tactic-ambush': '突袭敌军，损兵并扰乱；山地效果更佳', 'tactic-rockfall': '借山势落石，扰乱敌阵', 'tactic-feint': '伪报惑敌，扰乱其阵脚', 'tactic-heal': '急救伤兵，稳定阵脚', 'tactic-repair': '加固己方防御，守方可修复城门',
+  'tactic-fire': '火攻敌军并附加灼烧；林地增伤，水域伤害减半',
+  'tactic-flood': '水势冲击敌军并击退一格；非水域伤害减半，全局持续两轮迟缓',
+  'tactic-ambush': '仅可在山地或林地伏击，造成伤害、降低士气并扰乱一轮',
+  'tactic-rockfall': '仅可对山地敌军施放，造成较高伤害并扰乱两轮',
+  'tactic-disrupt': '扰乱敌阵，造成少量伤害并削弱其行动两轮',
+  'tactic-feint': '伪报惑敌，降低士气、击退一格并扰乱两轮',
+  'tactic-rally': '鼓舞己军，恢复三十体力、十五士气并振奋两轮',
+  'tactic-heal': '急救己军，恢复至多八十兵；医护装备可提高恢复比例',
+  'tactic-repair': '加固己军两轮；守方在城门附近可修复十点耐久',
 } as const;
 export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', pacifyCity: '安抚民心', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
 const commandLabels: Record<Command['type'], string> = {
@@ -74,6 +86,28 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'insufficient truce gold': '没有金钱足够的己方城市。', 'target not critically weaker and adjacent': '目标须相邻且兵力、城池明显弱于己方。',
   'invalid prisoner': '该将领不是本方俘虏。', 'invalid prisoner or city': '请选择本方俘虏和有驻将空位的己方城市。',
   'invalid delegation policy': '请选择有效的城市委任方针。', 'no delegation': '此城尚未委任。',
+  'cities not connected': '两座己方城池之间没有连续通路。',
+  'insufficient food for troop assignment': '城中粮草不足，无法调整兵力。',
+  'insufficient market resource': '城中金钱或粮草不足，无法完成米市交易。',
+  'insufficient movement food': '调动将领所需粮草不足。',
+  'insufficient reward resource': '赏赐所需金钱或粮草不足。',
+  'insufficient supply': '出征军粮不足，或携粮不符合最低需求。',
+  'insufficient tactic tier': '将领智略尚不足以施展此计。',
+  'invalid duel faction': '当前单挑行动方不正确。',
+  'invalid gate attack': '所选部队无法攻击这座城门。',
+  'invalid market city': '只有己方城池可以进行米市交易。',
+  'invalid market trade': '米市交易数量或方向无效。',
+  'invalid officer group': '出征编队须有一至五名将领，且包含主将。',
+  'invalid officer movement': '将领必须驻守己方城池，目标城还需有空位。',
+  'invalid reward': '请选择己方驻守将领及有效赏赐数量。',
+  'invalid search': '寻访需要合资格的驻将及足够金粮。',
+  'invalid tactic terrain': '当前地形不适合施展此计。',
+  'invalid troop assignment': '请选择本城驻将并输入非零整数兵力。',
+  'invalid troop return': '将领兵力不足，或城中守军已满。',
+  'monthly market limit': '本月米市交易额度已用尽。',
+  'no stationed recruiter': '城中没有可主持招募的驻守将领。',
+  'starving or city cooldown': '城池正在缺粮或整军，本月不能出征。',
+  'troop carry cap': '守军不足，或将领带兵已达上限。',
   'ai turn': '敌方势力行动中，请使用电脑行动按钮。',
   'choose unit': '请先选择一支当前回合的未行动部队。',
   'invalid duel state': '待单挑的部队已不在当前战场。', 'missing unit': '未找到该部队。',
@@ -110,6 +144,14 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-undo-accepted': return '已撤销最近一次命令。';
     case 'event-undo-sealed': return '无法撤销，记录已封口。';
     case 'event-turn-handoff': return `${factionName(state, text('factionId') ?? null)}结束战略回合。`;
+    case 'event-seasonal-harvest': {
+      const kind = entry.kind === 'gold' ? '金钱' : '粮草';
+      const cityCount = Array.isArray(entry.cities) ? entry.cities.length : 0;
+      return `${metric('month') === undefined ? '本季' : `${metric('month')! + 1}月`}季收完成，${cityCount} 座城池共收${kind} ${metric('totalGain') ?? 0}。`;
+    }
+    case 'event-food-shortage': return `${city ?? '一座城池'}粮草短缺 ${metric('shortage') ?? 0}，守军、秩序与将领体力受到影响。`;
+    case 'event-loyalty-unrest': return `${actor}忠心动摇，本月需留意安抚与赏赐。`;
+    case 'event-save-migrated': return `旧版全国战役存档已迁移至新版规则（版本 ${metric('fromVersion') ?? 1} → ${metric('toVersion') ?? 2}）。`;
     case 'event-month-open': return metric('month') === undefined ? '月度结算完成。' : `月度结算完成，${metric('month')! + 1}月开始。`;
     case 'event-dispatch-departure': return attacker && target
       ? `${attacker}${text('commanderId') ? `遣${officerName(state, text('commanderId')!)}` : ''}自${city ?? '本阵'}出征${target}，带兵 ${metric('troops') ?? '若干'} 人。`
@@ -118,10 +160,18 @@ export function narrate(entry: SimEvent, state: State): string {
       ? `${attacker}与${defender}在${target}交兵，${entry.battleType === 'siege' ? '攻城战' : '野战'}开始。`
       : entry.battleType === 'siege' ? '城头旌旗相望，攻城战开始。' : '两军阵列相接，野战开始。';
     case 'event-move-commit': return '号旗一展，部队已移动。';
-    case 'event-attack-resolve': return metric('damage') === undefined ? `${actor}冲阵，交锋已结束。` : `${actor}奋勇突进；交锋结束，目标受到 ${metric('damage')} 点伤害。`;
+    case 'event-attack-resolve': return metric('damage') === undefined
+      ? `${actor}冲阵，交锋已结束。`
+      : text('gate')
+        ? `${actor}猛攻城门，削减 ${metric('damage')} 点耐久。`
+        : `${actor}奋勇突进；交锋结束，敌军损兵 ${metric('damage')} 人。`;
     case 'event-legal-attempt-failed': return '军令已发，虚耗一番行动，未能得手。';
     case 'event-tactic-resolve': return entry.success ? `计谋成功，${tactic}奏效${metric('damage') ? `，敌阵损兵 ${metric('damage')} 人` : ''}。` : `阵前虚实难测，计谋未能奏效。`;
     case 'event-duel-offer': return '一将驰出阵前搦战，双方暂且收兵，等待回应。';
+    case 'event-duel-action': {
+      const action = { steady: '沉稳交锋', strike: '奋力猛击', guard: '谨慎守御', retreat: '鸣金退回' }[text('action') ?? ''] ?? '阵前交锋';
+      return `单挑第 ${metric('round') ?? '本'} 轮：${action}，战况已更新。`;
+    }
     case 'event-duel-outcome': {
       switch (entry.result) {
         case 'declined': return '应战方拨马回阵，已拒绝单挑。';

@@ -12,13 +12,18 @@ export function paintTerrain(ctx: Brush, terrain: Terrain, x: number, y: number,
   const tint = ctx.createLinearGradient(0, 0, w, h);
   tint.addColorStop(0, mid); tint.addColorStop(1, base);
   ctx.fillStyle = tint; ctx.fillRect(0, 0, w, h);
-  ctx.lineWidth = 1; ctx.strokeStyle = light; ctx.globalAlpha = .5;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = light;
+  ctx.globalAlpha = .58;
   ctx.beginPath();
   if (terrain === 'plain') {
     for (let row = 8; row < h; row += 13) for (let col = row % 9; col < w; col += 19) {
-      ctx.moveTo(col, row + 2); ctx.quadraticCurveTo(col + 3, row - 4, col + 7, row);
-      ctx.moveTo(col + 2, row + 2); ctx.lineTo(col + 6, row + 4);
+      ctx.moveTo(col, row + 2);
+      ctx.quadraticCurveTo(col + 3, row - 4, col + 7, row);
+      ctx.moveTo(col + 2, row + 2);
+      ctx.lineTo(col + 6, row + 4);
     }
+    ctx.stroke();
   } else if (terrain === 'water') {
     for (let row = 6; row < h; row += 12) {
       ctx.moveTo(-8, row);
@@ -27,13 +32,102 @@ export function paintTerrain(ctx: Brush, terrain: Terrain, x: number, y: number,
         ctx.quadraticCurveTo(col + 21, row + 6, col + 28, row);
       }
     }
-  } else {
+    ctx.stroke();
+  } else if (terrain === 'mountain') {
     for (let row = 8; row < h; row += 20) for (let col = row % 11; col < w; col += 23) {
-      ctx.moveTo(col - 3, row + 9); ctx.lineTo(col + 7, row - 4); ctx.lineTo(col + 16, row + 9);
-      ctx.moveTo(col + 7, row - 4); ctx.lineTo(col + 6, row + 2); ctx.lineTo(col + 11, row + 9);
+      ctx.moveTo(col - 3, row + 9);
+      ctx.lineTo(col + 7, row - 4);
+      ctx.lineTo(col + 16, row + 9);
+      ctx.moveTo(col + 7, row - 4);
+      ctx.lineTo(col + 6, row + 2);
+      ctx.lineTo(col + 11, row + 9);
     }
+    ctx.stroke();
+  } else if (terrain === 'forest') {
+    for (let row = 11; row < h + 8; row += 22) for (let col = row % 13; col < w + 8; col += 25) {
+      ctx.fillStyle = '#513B27';
+      ctx.fillRect(col + 5, row + 5, 4, 10);
+      ctx.fillStyle = '#164A31';
+      ctx.beginPath();
+      ctx.arc(col + 7, row + 3, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3D8351';
+      ctx.beginPath();
+      ctx.arc(col + 2, row + 1, 5, 0, Math.PI * 2);
+      ctx.arc(col + 11, row - 1, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#82B779';
+      ctx.stroke();
+    }
+  } else if (terrain === 'wall') {
+    ctx.fillStyle = '#899095';
+    ctx.fillRect(0, h * .24, w, h * .76);
+    ctx.fillStyle = '#BCC2C3';
+    for (let col = 0; col < w; col += 18) ctx.fillRect(col, h * .12, 11, h * .18);
+    ctx.strokeStyle = '#3D464C';
+    ctx.globalAlpha = .8;
+    for (let row = h * .34; row < h; row += 12) {
+      ctx.beginPath();
+      ctx.moveTo(0, row);
+      ctx.lineTo(w, row);
+      for (let col = row % 24 ? 12 : 0; col < w; col += 24) {
+        ctx.moveTo(col, row);
+        ctx.lineTo(col, Math.min(h, row + 12));
+      }
+      ctx.stroke();
+    }
+  } else if (terrain === 'gate') {
+    ctx.fillStyle = '#4A3324';
+    ctx.beginPath();
+    ctx.moveTo(w * .18, h);
+    ctx.lineTo(w * .18, h * .46);
+    ctx.arc(w * .5, h * .46, w * .32, Math.PI, 0);
+    ctx.lineTo(w * .82, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#D2A55D';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = '#291D17';
+    ctx.lineWidth = 1;
+    for (let col = w * .28; col < w * .8; col += w * .12) {
+      ctx.beginPath();
+      ctx.moveTo(col, h * .42);
+      ctx.lineTo(col, h);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#D8B05F';
+    for (const row of [.58, .76]) for (const col of [.30, .42, .58, .70]) {
+      ctx.beginPath();
+      ctx.arc(w * col, h * row, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#A67B43';
+    ctx.fillRect(w * .14, h * .68, w * .72, 5);
+  } else if (terrain === 'camp') {
+    ctx.fillStyle = '#D7B48A';
+    ctx.beginPath();
+    ctx.moveTo(w * .18, h * .78);
+    ctx.lineTo(w * .5, h * .28);
+    ctx.lineTo(w * .82, h * .78);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#6C4B3B';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(w * .5, h * .28);
+    ctx.lineTo(w * .5, h * .82);
+    ctx.stroke();
+    ctx.fillStyle = '#B3473C';
+    ctx.beginPath();
+    ctx.moveTo(w * .5, h * .18);
+    ctx.lineTo(w * .78, h * .25);
+    ctx.lineTo(w * .5, h * .36);
+    ctx.closePath();
+    ctx.fill();
   }
-  ctx.stroke(); ctx.restore();
+  ctx.restore();
 }
 
 // Silhouettes are drawn around a common origin so they scale with any tactical tile.

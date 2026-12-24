@@ -106,7 +106,7 @@ function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session
   const units = [duel.challengerId, duel.defenderId].map((id) => state.battle!.units.find((unit) => unit.id === id));
   const values = [[duel.challengerMartial, duel.challengerStamina, duel.challengerHp], [duel.defenderMartial, duel.defenderStamina, duel.defenderHp]] as const;
   return <Dialog testId="modal-active-duel" label="逐轮单挑" placement="duel-dialog">
-    <span className="eyebrow">两军阵前 · 逐轮单挑</span><h2>第 {duel.round} 轮／最多 {duel.maxRounds} 轮</h2>
+    <span className="eyebrow">两军阵前 · 逐轮单挑</span><h2 data-testid="duel-round">第 {duel.round} 轮／最多 {duel.maxRounds} 轮</h2>
     <div className="duel-matchup" data-testid="duel-matchup">{units.map((unit, index) => {
       const officer = state.officers.find((item) => item.id === unit?.officerId);
       return <div className="duel-side" key={unit?.id ?? index}><span className="eyebrow">{index === 0 ? '搦战' : '应战'}</span>
@@ -199,7 +199,8 @@ export function App() {
     if (!session) return;
     const next = runCommand(session, command, browserStorage);
     setFeedback(combatFeedback(session, next, command, speed));
-    const auto = next.state.scenarioId === 'national-campaign' && !manualAi && !next.state.battle?.activeDuel?.status
+    const auto = next.state.scenarioId === 'national-campaign' && !manualAi
+      && (!next.state.battle?.activeDuel || next.state.battle.activeDuel.status !== 'active')
       && (command.type === 'endFactionTurn' || command.type === 'battleEndTurn' || command.type === 'battleRespondDuel');
     commit(auto ? runAiUntilPlayer(next, browserStorage) : next);
   }
@@ -230,11 +231,21 @@ export function App() {
           <div><dt>规则</dt><dd data-testid="hud-mode" data-mode={state.ruleMode}>{modeLabel[state.ruleMode]}</dd></div>
           <div><dt>日期</dt><dd data-testid="hud-date">{state.year} 年 {state.month + 1} 月</dd></div>
           <div><dt>行动方</dt><dd data-testid="hud-active-faction" data-faction={active?.id}>{active?.name ?? '中立'}</dd></div>
-          <div><dt>战略命令</dt><dd data-testid="hud-commands" className="command-tally"><span className="command-tokens" aria-hidden="true">{Array.from({ length: state.scenarioId === 'national-campaign' ? commandQuotaForCityCount(state.cities.filter(({ factionId }) => factionId === player?.id).length) : 4 }, (_, n) => <i key={n} data-testid={`command-token-${n}`} data-ready={n < remaining} />)}</span><span data-testid="command-count">{remaining}</span></dd></div>
+          <div><dt>战略命令</dt><dd data-testid="hud-commands" className="command-tally"><span className="command-tokens" data-testid="command-tokens" aria-hidden="true">{Array.from({ length: state.scenarioId === 'national-campaign' ? commandQuotaForCityCount(state.cities.filter(({ factionId }) => factionId === player?.id).length) : 4 }, (_, n) => <i key={n} data-testid={`command-token-${n}`} data-ready={n < remaining} />)}</span><span data-testid="command-count">{remaining}</span></dd></div>
           <div><dt>阶段</dt><dd data-testid="hud-phase" data-phase={state.phase}>{phaseLabel[state.phase]}</dd></div>
         </dl>
         {state.scenarioId === 'national-campaign' && <div className="season-income-bar" data-testid="season-income-bar">
-          {(() => { const owned = state.cities.filter(({ factionId }) => factionId === player?.id); const gold = owned.reduce((sum, city) => sum + seasonalGoldIncome(city.population, city.commerce, city.order ?? 50, city.cityMultiplier ?? 1), 0); const food = owned.reduce((sum, city) => sum + seasonalFoodIncome(city.population, city.farm, city.order ?? 50, city.cityMultiplier ?? 1), 0); return <><span>季收金 <b data-testid="season-gold-forecast">{gold}</b><small data-testid="season-gold-months">距 4 月 {((3 - state.month + 12) % 12)} 月</small></span><span>季收粮 <b data-testid="season-food-forecast">{food}</b><small data-testid="season-food-months">距 10 月 {((9 - state.month + 12) % 12)} 月</small></span></>; })()}
+          {(() => {
+            const owned = state.cities.filter(({ factionId }) => factionId === player?.id);
+            const gold = owned.reduce((sum, city) => sum + seasonalGoldIncome(city.population, city.commerce, city.order ?? 50, city.cityMultiplier ?? 1), 0);
+            const food = owned.reduce((sum, city) => sum + seasonalFoodIncome(city.population, city.farm, city.order ?? 50, city.cityMultiplier ?? 1), 0);
+            const goldMonths = (3 - state.month + 12) % 12;
+            const foodMonths = (9 - state.month + 12) % 12;
+            return <>
+              <span>季收金 <b data-testid="season-gold-forecast">{gold}</b><small data-testid="season-gold-months">{goldMonths === 0 ? '本月收金' : `距 4 月 ${goldMonths} 月`}</small></span>
+              <span>季收粮 <b data-testid="season-food-forecast">{food}</b><small data-testid="season-food-months">{foodMonths === 0 ? '本月收粮' : `距 10 月 ${foodMonths} 月`}</small></span>
+            </>;
+          })()}
         </div>}
         <div className="hud-actions">
           <button data-testid="btn-dashboard" disabled={locked} onClick={() => openDrawer('dashboard')}>总览</button>

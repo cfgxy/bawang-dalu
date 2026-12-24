@@ -115,7 +115,15 @@ def read_regular_file(root_fd, relative, hits):
             if not stat.S_ISREG(os.fstat(file_fd).st_mode):
                 hits.append(f'{str(relative)!r}: not a regular file')
                 return None
-            return os.read(file_fd, PORTRAITS_MAX_BYTES + 1)
+            chunks = []
+            remaining = PORTRAITS_MAX_BYTES + 1
+            while remaining > 0:
+                chunk = os.read(file_fd, min(65_536, remaining))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            return b''.join(chunks)
         finally:
             os.close(file_fd)
     except OSError:
@@ -180,9 +188,10 @@ def validate_portraits(root_fd, files, hits):
         identifier = entry['id']
         prefix = f"'portraits/{identifier}.webp'"
         valid = (entry.get('source') in {'original-generated-illustration', 'original-revised-illustration'}
-                 and entry.get('width') == 256 and entry.get('height') == 256
+                 and type(entry.get('width')) is int and entry['width'] == 256
+                 and type(entry.get('height')) is int and entry['height'] == 256
                  and isinstance(entry.get('sha256'), str) and bool(re.fullmatch(r'[0-9a-f]{64}', entry['sha256']))
-                 and isinstance(entry.get('sizeBytes'), int) and entry['sizeBytes'] > 0
+                 and type(entry.get('sizeBytes')) is int and entry['sizeBytes'] > 0
                  and isinstance(entry.get('alt'), str) and bool(entry['alt'].strip()))
         if not valid:
             hits.append(f"'portraits/portrait-manifest.json': invalid record {identifier}")

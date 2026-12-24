@@ -22,11 +22,12 @@ export function threatenedCapitalSave() {
   const capital = state.cities.find(({ id }) => id === 'city-001');
   const source = state.cities.find(({ id }) => id === 'city-022');
   Object.assign(capital, { garrison: 10, defense: 12, food: 15 });
-  Object.assign(source, { garrison: 290, food: 999, defense: 60 });
+  Object.assign(source, { garrison: 290, food: 999, defense: 60, order: 80, cooldownMonths: 0, starving: false });
   for (const [index, officer] of state.officers.filter(({ cityId }) => cityId === capital.id).entries()) officer.troops = index === 0 ? 85 : 0;
   for (const officer of state.officers.filter(({ cityId }) => cityId === source.id)) officer.troops = 230;
   for (const city of state.cities.filter(({ factionId, id }) => factionId === 'faction-006' && id !== source.id)) {
-    Object.assign(city, { garrison: 150, food: 900, defense: 55, gold: 0 });
+    Object.assign(city, { garrison: 0, food: 900, defense: 55, gold: 0, cooldownMonths: 1 });
+    for (const officer of state.officers.filter(({ cityId }) => cityId === city.id)) officer.troops = 0;
   }
   for (const city of state.cities.filter(({ factionId }) => factionId === null)) city.garrison = 500;
   for (const faction of state.factions.filter(({ id }) => id !== 'faction-006')) faction.commandsRemaining = 0;
@@ -67,11 +68,12 @@ export async function startHarness(browserName = process.env.PLAYWRIGHT_BROWSER 
       async close() { try { await browser.close(); } finally { await closeServer(); } },
       async run(t, viewport, scenario) {
         const context = await browser.newContext({ viewport, acceptDownloads: true, serviceWorkers: 'block' });
-        const health = { consoleErrors: [], pageErrors: [], externalRequests: [] };
+        const health = { consoleErrors: [], pageErrors: [], externalRequests: [], httpErrors: [] };
         const allowed = (target) => target.startsWith(url) || /^(blob|data):/.test(target);
         context.on('console', (message) => { if (message.type() === 'error') health.consoleErrors.push(message.text()); });
         context.on('page', (page) => page.on('pageerror', (error) => health.pageErrors.push(error.message)));
         context.on('request', (request) => { if (!allowed(request.url())) health.externalRequests.push(request.url()); });
+        context.on('response', (response) => { if (response.status() >= 400) health.httpErrors.push(`${response.status()} ${response.url()}`); });
         try {
           await context.route('**/*', (route) => allowed(route.request().url()) ? route.continue() : route.abort());
           const page = await context.newPage();
@@ -81,7 +83,7 @@ export async function startHarness(browserName = process.env.PLAYWRIGHT_BROWSER 
         } finally {
           await context.close();
           for (const [metric, values] of Object.entries(health)) t.diagnostic(`${metric}=${values.length}`);
-          assert.deepEqual(health, { consoleErrors: [], pageErrors: [], externalRequests: [] });
+          assert.deepEqual(health, { consoleErrors: [], pageErrors: [], externalRequests: [], httpErrors: [] });
         }
       },
     };

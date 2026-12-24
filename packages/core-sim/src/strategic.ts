@@ -148,7 +148,15 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
     officer.troops = carried;
     units.push({ id: unitId, officerId: officer.id, factionId: command.factionId, x: national ? 0 : 1, y: national ? Math.min(5, index + 1) : 2, troops: carried, stamina: officer.stamina, acted: false, statusEffects: [] });
   });
-  const defenders = targetNext.stationedOfficers.map((id) => next.officers.find((officer) => officer.id === id)).filter((officer): officer is NonNullable<typeof officer> => Boolean(officer && officer.troops > 0)).sort((a, b) => (b.baseAttributes.command + b.baseAttributes.martial) - (a.baseAttributes.command + a.baseAttributes.martial)).slice(0, state.scenarioId === 'national-campaign' ? 5 : 1);
+  const defenders = national
+    ? targetNext.stationedOfficers
+      .map((id) => next.officers.find((officer) => officer.id === id))
+      .filter((officer): officer is NonNullable<typeof officer> => Boolean(officer && officer.troops > 0))
+      .sort((a, b) => (b.baseAttributes.command + b.baseAttributes.martial) - (a.baseAttributes.command + a.baseAttributes.martial))
+      .slice(0, 5)
+    : targetNext.stationedOfficers.length > 0
+      ? [next.officers.find((officer) => officer.id === targetNext.stationedOfficers[0])].filter((officer): officer is NonNullable<typeof officer> => Boolean(officer))
+      : [];
   const defenderIds = new Set(defenders.map((officer) => officer.id));
   targetNext.stationedOfficers = targetNext.stationedOfficers.filter((id) => !defenderIds.has(id));
   defenders.forEach((officer, index) => { const unitId = index === 0 ? 'unit-defender' : `unit-defender-${index + 1}`; officer.status = 'on-expedition'; officer.cityId = null; officer.expeditionUnitId = unitId; units.push({ id: unitId, officerId: officer.id, factionId: officer.factionId, x: national ? 7 : 2, y: national ? Math.min(5, index + 1) : 2, troops: officer.troops, stamina: officer.stamina, acted: false, statusEffects: [] }); });
@@ -165,8 +173,13 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
     tiles = battleMap.tiles.map((item) => ({ ...item }));
     mapTemplate = battleMap.template;
     gateDefense = battleMap.gates.reduce((sum, gate) => sum + gate.gateHp, 0);
-    units.filter((u) => u.factionId === command.factionId).forEach((u, i) => Object.assign(u, battleMap!.attackerSpawn[i] ?? battleMap!.attackerSpawn[0]));
-    units.filter((u) => u.factionId !== command.factionId).forEach((u, i) => Object.assign(u, battleMap!.defenderSpawn[i] ?? battleMap!.defenderSpawn[0]));
+    units.filter((unit) => unit.factionId === command.factionId).forEach((unit, index) => {
+      Object.assign(unit, battleMap!.attackerSpawn[index] ?? battleMap!.attackerSpawn[0]);
+    });
+    units.filter((unit) => unit.factionId !== command.factionId).forEach((unit, index) => {
+      const neutralSpawn = command.officerIds === undefined ? battleMap!.defenderCamp : battleMap!.defenderSpawn[index] ?? battleMap!.defenderSpawn[0];
+      Object.assign(unit, unit.officerId ? battleMap!.defenderSpawn[index] ?? battleMap!.defenderSpawn[0] : neutralSpawn);
+    });
   }
   if (national && troops < totalOfficerTroops) sourceNext.garrison = Math.min(10000, sourceNext.garrison + totalOfficerTroops - troops);
   next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides, activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense, maxGateHp: gateDefense, width: national ? 9 : 7, height: national ? 7 : 5, ...(mapTemplate ? { mapTemplate } : {}), attackerSupply: supply, tiles, units, pendingDuel: null, activeDuel: null, ...(national && battleMap ? { gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [] } : {}), attackerInitialTroops: troops, defenderInitialTroops: defenderTroops };

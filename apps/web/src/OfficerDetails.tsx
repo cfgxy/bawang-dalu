@@ -23,12 +23,12 @@ export function OfficerDetail({ state, officer, onClose }: { state: State; offic
   const city = state.cities.find(({ id }) => id === officer.cityId);
   const carryCap = officerCarryCap(officer);
   return <section className="officer-detail" data-testid="officer-detail-card" aria-label={`${officer.name}详情`}>
-    <div className="panel-heading"><div className="emblem-label"><div className="officer-detail-portrait"><OfficerPortrait officer={officer} size={80} eager historical={state.scenarioId === 'national-campaign'} /></div>
-      <div><h3>{officer.name}{officer.courtesyName && <small className="officer-detail-courtesy"> 字 {officer.courtesyName}</small>}</h3>
+    <div className="panel-heading"><div className="emblem-label"><div className="officer-detail-portrait" data-testid="officer-detail-portrait"><OfficerPortrait officer={officer} size={80} eager historical={state.scenarioId === 'national-campaign'} /></div>
+      <div><h3>{officer.name}{officer.courtesyName && <small className="officer-detail-courtesy" data-testid="officer-detail-courtesy"> 字 {officer.courtesyName}</small>}</h3>
         <p>{factionName(state, officer.factionId)} · {costumes[officer.archetype ?? buildOfficerPortraitSpec(officer).archetype]} · {city?.name} {officerStatusLabel[officer.status]}</p></div></div>
       <button type="button" data-testid="officer-detail-close" onClick={onClose}>收起</button></div>
-    <div className="officer-detail-bio"><OfficerBio officer={officer} /></div>
-    <p className="officer-detail-source">史源：{officer.sourceRef ?? '《三国志·本传》'}</p>
+    <div className="officer-detail-bio" data-testid="officer-detail-bio"><OfficerBio officer={officer} /></div>
+    <p className="officer-detail-source" data-testid="officer-detail-source">史源：{officer.sourceRef ?? '《三国志·本传》'}</p>
     <OfficerStats officer={officer} />
     <p>兵种：{troopLabel[officer.troopType]} · 兵力 {officer.troops}／{carryCap} · 忠诚 {officer.loyalty} · 体力 {officer.stamina}</p>
     <div className="officer-detail-skills" aria-label="计谋"><span>计谋</span>{officer.tacticIds.map((id) => <span className="skill-chip" data-testid={`officer-skill-${id}`} key={id}>{state.tactics.find((tactic) => tactic.id === id)?.name ?? '计谋'}</span>)}</div>

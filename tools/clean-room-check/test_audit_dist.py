@@ -82,6 +82,28 @@ class DistAuditTest(unittest.TestCase):
         result = subprocess.run([sys.executable, str(Path(__file__).with_name('audit_dist.py')), '--dist-dir', str(self.dist), '--require-portraits'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_missing_portrait_file_is_rejected(self):
+        self.portrait_bundle()
+        (self.dist / 'portraits/officer-096.webp').unlink()
+        self.assertIn("'portraits/officer-096.webp': missing portrait", scan(self.dist))
+
+    def test_required_portraits_directory_missing_cli_failure(self):
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name('audit_dist.py')),
+                                 '--dist-dir', str(self.dist), '--require-portraits'], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('missing or unreadable portrait manifest', result.stderr)
+
+    def test_portrait_boolean_numeric_fields_are_rejected(self):
+        self.portrait_bundle()
+        manifest_path = self.dist / 'portraits/portrait-manifest.json'
+        original = json.loads(manifest_path.read_text(encoding='utf-8'))
+        for field in ('width', 'height', 'sizeBytes'):
+            with self.subTest(field=field):
+                manifest = json.loads(json.dumps(original))
+                manifest['portraits'][0][field] = True
+                manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
+                self.assertIn("'portraits/portrait-manifest.json': invalid record officer-001", scan(self.dist))
+
     def test_portrait_sha_size_and_dimension_failures(self):
         self.portrait_bundle()
         portrait = self.dist / 'portraits/officer-001.webp'

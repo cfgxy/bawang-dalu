@@ -39,8 +39,17 @@ for (const mode of ['modernized', 'classic']) test(`A1–A5: ${mode} seed 1 reac
     await g.layout(['action-dispatch-expedition', 'action-end-turn', 'btn-briefing-jump']);
     assert.equal(await g.get('action-develop-farm').isEnabled(), true);
     await g.city('city-002');
-    const free = g.state.officers.find(({ status }) => status === 'inactive');
-    await g.select('input-officer', free.id);
+    await g.click('city-tab-personnel');
+    const candidate = g.state.officers.find(({ status, discoveryCityId, availableFromYear }) => status === 'inactive'
+      && discoveryCityId === 'city-002' && (availableFromYear ?? 200) <= g.state.year);
+    assert.ok(candidate && !candidate.discovered);
+    await g.select('input-officer', candidate.id);
+    assert.equal(await g.get('action-recruit-officer').isEnabled(), false);
+    const recruiterId = g.state.cities.find(({ id }) => id === 'city-002').stationedOfficers[0];
+    await g.select('input-officer', recruiterId);
+    await g.command('action-search-city', { type: 'searchCity', factionId: g.playerFactionId, cityId: 'city-002', officerId: recruiterId });
+    assert.equal(g.state.officers.find(({ id }) => id === candidate.id).discovered, true);
+    await g.select('input-officer', candidate.id);
     assert.equal(await g.get('action-recruit-officer').isEnabled(), true);
     await g.city('city-001');
     const height = (await g.get('game-canvas').boundingBox()).height;
@@ -71,8 +80,9 @@ test('player expedition opens a spaced tactical map and produces a localized set
     await g.start('modernized', 1, { scenarioId, autoAi: true });
     await g.expedition('city-001', 'city-004', 'officer-001');
     assert.equal(await g.get('battle-round').isVisible(), true);
-    assert.match(await g.attr('tile-btn-1-2', 'aria-label'), /曹操/);
-    assert.match(await g.attr('tile-btn-4-2', 'aria-label'), /中立守军/);
+    assert.equal(await g.get('battle-board-9x7').locator('button').count(), 63);
+    assert.match(await g.attr('tile-btn-0-1', 'aria-label'), /曹操/);
+    assert.match(await g.attr('tile-btn-7-3', 'aria-label'), /中立守军/);
     assert.match(await g.text('battle-troop-trait'), /移动 4 格|降低 10%|射程 2 格/);
     assert.match(await g.text('battle-tactic-description'), /需习得.*消耗 \d+ 体力，持续.*轮/);
     const targetBox = await g.get('battle-input-target').boundingBox();
@@ -82,7 +92,10 @@ test('player expedition opens a spaced tactical map and produces a localized set
     await screenshot(g, '02-battle-spacing-1280x720.png');
     await g.retreat();
     assert.equal(await g.get('battle-round').count(), 0);
-    assert.match(await g.text('battle-settlement-banner'), /濮阳.*守城方获胜.*攻方损兵 15 人.*守方损兵 0 人.*剩余城防 12/);
+    const settlement = await g.text('battle-settlement-banner');
+    const playerName = g.state.factions.find(({ id }) => id === g.playerFactionId).name;
+    assert.equal(settlement, `濮阳战斗结算：${playerName}对中立守军，守城方获胜。攻方损兵 15 人，守方损兵 0 人，剩余城防 0。\n收起`);
+    assert.doesNotMatch(settlement, rawKeys);
   });
 });
 

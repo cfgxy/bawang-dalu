@@ -248,7 +248,7 @@ export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = s
       if (!officer || target.troops === 0) continue;
       for (const tactic of state.tactics) {
         if (tactic.category !== 'control' || !officer.tacticIds.includes(tactic.id) || actor.stamina < tactic.staminaCost
-          || gap > tactic.range || sideUsedTactic || actor.stamina < officer.stamina) continue;
+          || gap > tactic.range || national && (sideUsedTactic || actor.stamina < officer.stamina)) continue;
         const chance = tacticChancePercent(gap, officer.baseAttributes.intellect, opposing?.baseAttributes.intellect ?? 0, officer.level, opposing?.level ?? 0, 0, state.ruleMode);
         const damage = tacticDamage(officer.baseAttributes.intellect, target.troops, 2, 0, state.ruleMode);
         const command: Command = { type: 'battleUseTactic', unitId: actor.id, targetUnitId: target.id, tacticId: tactic.id };

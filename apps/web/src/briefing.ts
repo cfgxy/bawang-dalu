@@ -5,7 +5,8 @@ import { neighborId } from './strategicMap.js';
 
 const diplomacyAndPersonnel = new Set(['event-prisoner-captured', 'event-prisoner-persuaded', 'event-prisoner-persuade-failed',
   'event-prisoner-released', 'event-prisoner-dismissed', 'event-truce-agreed', 'event-truce-expired',
-  'event-ruler-succession', 'event-faction-surrendered', 'event-faction-eliminated']);
+  'event-ruler-succession', 'event-faction-surrendered', 'event-faction-eliminated', 'event-loyalty-unrest']);
+const economyEvents = new Set(['event-seasonal-harvest', 'event-food-shortage']);
 
 export function buildMonthlyBriefing(state: State, eventLog: readonly SimEvent[]) {
   const player = state.factions.find(({ player }) => player);
@@ -36,7 +37,9 @@ export function buildMonthlyBriefing(state: State, eventLog: readonly SimEvent[]
     return cities.length ? cities.map((city) => `${name}接掌${city.name}。`) : [narrate(entry, state)];
   });
   const background = settlements.filter((entry) => knownBattle(entry) && !involvesPlayer(entry));
-  const peopleAndDiplomacy = events.filter((entry) => diplomacyAndPersonnel.has(entry.type) || (entry.type === 'event-command-commit' && entry.command === 'recruitOfficer'))
+  const peopleAndDiplomacy = events.filter((entry) => diplomacyAndPersonnel.has(entry.type)
+    || economyEvents.has(entry.type)
+    || (entry.type === 'event-command-commit' && entry.command === 'recruitOfficer'))
     .sort(byPlayer);
   const local = (id: string) => state.cities.find((city) => city.id === id);
   const border = owned.flatMap((city) => state.edges.flatMap((edge) => {
@@ -59,9 +62,15 @@ export function buildMonthlyBriefing(state: State, eventLog: readonly SimEvent[]
   const recent = eventLog.slice((opening < 0 ? -1 : previousOpening) + 1).filter((entry) => !undone.has(entry.step));
   const recruited = recent.some((entry) => entry.type === 'event-command-commit' && entry.command === 'recruitOfficer' && entry.factionId === playerId);
   const expansion = recent.some((entry) => entry.type === 'event-dispatch-departure' && entry.defenderFactionId === null && entry.attackerFactionId === playerId);
+  const seasonal = events.filter(({ type }) => type === 'event-seasonal-harvest').length;
+  const shortages = events.filter(({ type }) => type === 'event-food-shortage').length;
+  const unrest = events.filter(({ type }) => type === 'event-loyalty-unrest').length;
+  const economySummary = seasonal || shortages || unrest
+    ? `季收 ${seasonal} 次，缺粮 ${shortages} 城次，忠心动荡 ${unrest} 人次。`
+    : '本期无季收、缺粮或忠心动荡。';
   return {
     count: new Set([...changes, ...background, ...peopleAndDiplomacy]).size,
-    conclusion: `${state.year} 年 ${state.month + 1} 月 · ${player?.name ?? '玩家'}掌 ${owned.length} 城、领 ${officers.length} 将。${playerBattle ? '本期经历了本方战斗。' : '本期未见本方战斗。'}`,
+    conclusion: `${state.year} 年 ${state.month + 1} 月 · ${player?.name ?? '玩家'}掌 ${owned.length} 城、领 ${officers.length} 将。${playerBattle ? '本期经历了本方战斗。' : '本期未见本方战斗。'}${economySummary}`,
     territory, battles: background.map((entry) => narrate(entry, state)), politics: peopleAndDiplomacy.map((entry) => narrate(entry, state)),
     risks: [
       hungry.length ? `粮草不足两月：${names(hungry)}。` : '己方暂无缺粮城。',

@@ -80,13 +80,13 @@ for (const viewport of [SMALL, LARGE]) test(`M4.2 safe city cards and officer sh
     const target = g.get('input-target-city');
     assert.deepEqual(await target.locator('optgroup').evaluateAll((nodes) => nodes.map((node) => node.label)), ['直连相邻城池', '同州域城池', '远方城池']);
     assert.match(await target.locator('optgroup option').first().textContent(), /官道/);
-    assert.match(await g.get('input-equipment').locator('option').first().textContent(), /甲胄.*防＋6/);
+    assert.equal(await g.get('input-equipment').locator('option').first().textContent(), '青龙偃月刀 · 兵刃 · 武＋8 · 随身·关羽');
     const chip = g.get('roster-officer-officer-003');
     await chip.click();
     assert.equal(await select.inputValue(), 'officer-003');
     const detail = g.get('officer-detail-card');
     assert.match(await detail.innerText(), /荀彧.*文若/);
-    assert.match(await detail.getByTestId('officer-bio').innerText(), /尚书令/);
+    assert.match(await detail.getByTestId('officer-bio').innerText(), /吾之子房.*王佐之风/);
     assert.equal(await detail.locator('progress').count(), 6);
     assert.equal(await detail.locator('.officer-detail-portrait .officer-portrait').getAttribute('width'), '80');
     if (viewport === LARGE) await screenshot(g, '03-officer-detail');
