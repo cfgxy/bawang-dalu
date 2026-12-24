@@ -59,8 +59,9 @@ test('portrait signatures stay deterministic and unique, and all twenty named po
     const spec = buildOfficerPortraitSpec(officer);
     archetypes.add(spec.archetype);
     const full = render(OfficerPortrait, { officer, size: 48 });
-    assert.ok(full.includes(`data-portrait-motif="${motif}"`), name);
-    assert.doesNotMatch(render(OfficerPortrait, { officer, size: 28 }), /data-portrait-motif/);
+    assert.ok(full.includes(`data-portrait-motif="${motif}"`) || full.includes(`data-portrait-src="./portraits/${officer.id}.webp"`), name);
+    if (full.includes('data-portrait-src=')) assert.match(full, /width="48" height="48"/);
+    else assert.doesNotMatch(render(OfficerPortrait, { officer, size: 28 }), /data-portrait-motif/);
   }
   assert.equal(archetypes.size, 6);
 });
@@ -68,7 +69,7 @@ test('portrait signatures stay deterministic and unique, and all twenty named po
 test('campaign reports retain Chinese outcome hooks without emitting raw event fields', () => {
   const outcomes = [
     ['event-dispatch-departure', {}, '鼓角齐鸣'], ['event-battle-encounter', { battleType: 'siege' }, '攻城战开始'],
-    ['event-attack-resolve', { damage: 18 }, '18 点伤害'], ['event-tactic-resolve', { success: true, tacticId: 'tactic-fire', damage: 8 }, '火计奏效'],
+    ['event-attack-resolve', { damage: 18 }, '敌军损兵 18 人'], ['event-tactic-resolve', { success: true, tacticId: 'tactic-fire', damage: 8 }, '火计奏效'],
     ['event-tactic-resolve', { success: false }, '计谋未能奏效'], ['event-duel-offer', {}, '搦战'],
     ['event-duel-outcome', { result: 'declined' }, '已拒绝单挑'], ['event-battle-settlement', { attackerWon: true }, '进攻方占领目标'],
     ['event-truce-agreed', { factionId: 'faction-001', targetFactionId: 'faction-002', durationMonths: 3 }, '停战 3 月'],
@@ -86,6 +87,61 @@ test('battle reports handle engine events that omit target and tactic identifier
   assert.doesNotMatch(siege, /城城/);
   assert.equal(narrate({ type: 'event-tactic-resolve', step: 8, success: true, damage: 8 }, national), '计谋成功，此计奏效，敌阵损兵 8 人。');
   assert.equal(narrate({ type: 'event-tactic-resolve', step: 8, success: false }, national), '阵前虚实难测，计谋未能奏效。');
+});
+
+test('all v2.0 event reports use dedicated Chinese narratives without leaking identifiers', () => {
+  const city = national.cities[0];
+  const target = national.cities[1];
+  const officer = national.officers[0];
+  const equipment = national.equipment[0];
+  const reports = [
+    [
+      { type: 'event-duel-start' },
+      '两将策马出阵，逐轮单挑开始！',
+    ],
+    [
+      { type: 'event-market-trade', cityId: city.id, direction: 'buy', amount: 12 },
+      `${city.name}米市：买入粮草 12。`,
+    ],
+    [
+      { type: 'event-officer-discovered', cityId: city.id, officerId: officer.id },
+      `${city.name}寻访得贤：发现名士${officer.name}！`,
+    ],
+    [
+      { type: 'event-equipment-discovered', cityId: city.id, equipmentId: equipment.id },
+      `${city.name}寻访得宝：发掘名器${equipment.name}，已入城库。`,
+    ],
+    [
+      { type: 'event-search-empty', cityId: city.id, gain: 25 },
+      `${city.name}寻访未遇贤才，获乡绅捐助金钱 25。`,
+    ],
+    [
+      { type: 'event-search-empty', cityId: city.id, gain: 0 },
+      `${city.name}寻访未有所获。`,
+    ],
+    [
+      { type: 'event-officer-recruited', cityId: city.id, officerId: officer.id },
+      `${officer.name}慨然出山，已登庸入驻${city.name}。`,
+    ],
+    [
+      { type: 'event-officer-rewarded', officerId: officer.id, reward: 'food', amount: 30 },
+      `赏赐${officer.name}粮草 30，忠诚有所提升。`,
+    ],
+    [
+      { type: 'event-equipment-looted', targetCityId: target.id, equipmentId: equipment.id },
+      `${target.name}战后缴获名器${equipment.name}。`,
+    ],
+    [
+      { type: 'event-expedition-supply-consumed', amount: 15, remaining: 85 },
+      '出征军粮消耗 15，尚余 85。',
+    ],
+  ];
+  for (const [entry, expected] of reports) {
+    const report = narrate({ step: 7, ...entry }, national);
+    assert.equal(report, expected);
+    assert.notEqual(report, '战局记录已更新。');
+    assert.doesNotMatch(report, /event-[a-z-]+|faction-\\d+|city-\\d+|officer-\\d+|tactic-[a-z-]+/);
+  }
 });
 
 test('map relations follow strategic adjacency and diplomacy without overriding command previews', () => {

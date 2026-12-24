@@ -229,7 +229,12 @@ for (const ending of ['unification', 'defeat']) {
     assert.equal(validateStateInvariants(state).valid, true);
     const battle = runCommand(session, launch);
     assert.equal(battle.state.battle.type, 'siege');
-    const ended = runCommand(battle, strike);
+    let ended = battle;
+    for (let guard = 0; guard < 20 && ended.state.phase === 'battle'; guard++) {
+      ended = runCommand(ended, strike);
+      if (ended.state.phase === 'battle') ended = runCommand(ended, endBattleTurn);
+      if (ended.state.phase === 'battle') ended = runCommand(ended, endBattleTurn);
+    }
     const endingEvent = `event-${ending}-ending`;
     assert.equal(ended.state.phase, 'ended');
     assert.equal(ended.ending, ending);

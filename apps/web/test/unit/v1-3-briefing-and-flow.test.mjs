@@ -46,19 +46,21 @@ test('an unrelated duel is resolved in the same AI click, but an involved duel i
   assert.equal(from.factionId, attacker);
   session = runCommand(session, { ...march, factionId: attacker, sourceCityId: from.id, targetCityId: 'city-021', commanderId: from.stationedOfficers[0] });
   assert.equal(isPlayerBattle(session.state), false);
-  session.state.battle.units[1].x = 2;
+  session.state.battle.units[1].x = 1;
   session = runCommand(session, { type: 'battleChallengeDuel', challengerUnitId: 'unit-attacker', challengedUnitId: 'unit-defender' });
   assert.ok(session.state.battle.pendingDuel);
   const collapsed = runAi(session, 'turn');
   assert.equal(collapsed.state.battle, null);
-  assert.ok(collapsed.eventLog.some(({ type }) => type === 'event-duel-outcome'));
+  assert.ok(collapsed.eventLog.some(({ type }) => type === 'event-duel-outcome' || type === 'event-duel-action'));
   assert.ok(collapsed.eventLog.some(({ type }) => type === 'event-battle-settlement'));
 
   let human = runCommand(start(), { ...march, targetCityId: 'city-022' });
-  human.state.battle.units[1].x = 2;
+  human.state.battle.units[1].x = 1;
+  const humanDefender = human.state.battle.units[1].officerId;
+  human.state.officers.find(({ id }) => id === humanDefender).baseAttributes.martial = 60;
   human = runCommand(human, { type: 'battleChallengeDuel', challengerUnitId: 'unit-attacker', challengedUnitId: 'unit-defender' });
   assert.equal(isPlayerBattle(human.state), true);
-  assert.strictEqual(runAiUntilPlayer(human), human);
+  assert.equal(runAiUntilPlayer(human).state.battle.pendingDuel?.challengerUnitId, 'unit-attacker');
   human.state.factions[0].player = false;
   human.state.factions.find(({ id }) => id === 'faction-006').player = true;
   assert.equal(isPlayerBattle(human.state), true, 'also identifies the player as defender');

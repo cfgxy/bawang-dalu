@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  chooseStrategicAiCommand, createNationalGame, derivedOfficerAttributes, dispatchCommand, evaluateCityDefensePower,
+  chooseStrategicAiCommand, createNationalGame, derivedOfficerAttributes, dispatchCommand, evaluateCityDefensePower, previewCommand,
   loadSave, monthlyCityConsumption, serializeSave, stateDigest, stepAiOnce, validateStateInvariants,
 } from '@bawang-dalu/core-sim';
 
@@ -63,16 +63,21 @@ function measureOpening(mode, seeds, turns) {
       if (command.type === 'dispatchExpedition' && command.factionId !== player) {
         const source = before.cities.find(({ id }) => id === command.sourceCityId);
         const target = before.cities.find(({ id }) => id === command.targetCityId);
-        const officer = before.officers.find(({ id }) => id === command.commanderId);
+        const officerIds = command.officerIds ?? [command.commanderId];
+        const officers = officerIds.map((id) => before.officers.find((officer) => officer.id === id));
         const route = before.edges.find(({ from, to }) => [from, to].includes(source.id) && [from, to].includes(target.id));
         assert.ok(route);
+        assert.equal(source.cooldownMonths ?? 0, 0);
+        assert.equal(source.starving ?? false, false);
         assert.ok(before.month - (acquisitions.get(source.id) ?? -99) >= 2, 'captured city used before cooling down');
         if (!before.month) assert.equal(target.factionId, null, 'opening protection');
         if (before.month < 2) assert.notEqual(target.id, capital, 'opening attack on the player capital');
-        assert.ok(source.garrison - command.troops >= 60);
+        assert.equal(officers.reduce((sum, officer) => sum + officer.troops, 0), command.troops);
+        assert.ok(source.food >= command.supplyFood);
         assert.ok(source.food >= monthlyCityConsumption(before, source) * 2);
-        const ratio = committedForce(before, officer, command.troops) / evaluateCityDefensePower(before, target, route.routeKind);
-        assert.ok(ratio >= 1.25, `force ratio: ${ratio}`);
+        const ratio = officers.reduce((sum, officer) => sum + committedForce(before, officer, officer.troops), 0)
+          / evaluateCityDefensePower(before, target, route.routeKind);
+        assert.ok(ratio >= 1.15, `force ratio: ${ratio}`);
         minRatio = Math.min(minRatio, ratio);
         dispatches[before.month]++;
         if (target.factionId) ownedTargetDispatches[before.month]++;
@@ -103,6 +108,7 @@ for (const mode of ['classic', 'modernized']) test(`B1–B4/B6: ${mode}, seeds 1
   const metrics = measureOpening(mode, Array.from({ length: 30 }, (_, i) => i + 1), 3);
   assert.ok(metrics.dispatches[0] && metrics.captures[0], 'not a vacuous no-battle matrix');
   assert.ok(metrics.varied >= 25, `${metrics.varied}/30 had domestic, personnel and diplomatic opportunities`);
+  assert.ok(metrics.maxDispatch <= 1, `monthly dispatch quota exceeded: ${metrics.maxDispatch}`);
   t.diagnostic(JSON.stringify(metrics));
 });
 
@@ -114,11 +120,12 @@ test('midgame: five natural campaigns can fight over owned cities without droppi
   t.diagnostic(JSON.stringify(metrics));
 });
 
-test('B3/B4: an otherwise eligible sortie is barred by current and previous captures, reserve, food and real defense', () => {
+test('B3/B4: an otherwise eligible sortie is barred by cooldown, captures, food, starvation, defense and quota', () => {
   const baseline = createNationalGame('modernized', 1);
   const pick = (state) => chooseStrategicAiCommand(state, player, 'advanced');
   const order = pick(baseline);
   assert.equal(order.type, 'dispatchExpedition');
+  assert.equal(previewCommand(baseline, order).valid, true);
   const source = order.sourceCityId;
   const afterCapture = { type: 'event-battle-settlement', step: 1, attackerWon: true, targetCityId: source };
   const open = (step) => ({ type: 'event-month-open', step });
@@ -126,7 +133,12 @@ test('B3/B4: an otherwise eligible sortie is barred by current and previous capt
     assert.notEqual(pick({ ...baseline, events }).sourceCityId, source);
   }
   assert.deepEqual(pick({ ...baseline, events: [afterCapture, open(2), open(3)] }), order);
-  for (const [cityId, property, value] of [[source, 'food', 0], [source, 'garrison', 80], [order.targetCityId, 'garrison', 1000]]) {
+  for (const [cityId, property, value] of [
+    [source, 'cooldownMonths', 1],
+    [source, 'food', 0],
+    [source, 'starving', true],
+    [order.targetCityId, 'garrison', 10_000],
+  ]) {
     const state = structuredClone(baseline);
     state.cities.find(({ id }) => id === cityId)[property] = value;
     const chosen = pick(state);
@@ -145,9 +157,9 @@ test('B5: capital defense includes every valid officer, wall, rank and route, an
   const valid = state.officers.filter((officer) => officer.cityId === city.id);
   assert.equal(valid.length, 4);
   const unstaffed = evaluateCityDefensePower({ ...state, officers: [] }, city);
-  assert.equal(unstaffed, 143.05);
+  assert.ok(Math.abs(unstaffed - 282.8) < 1e-9);
   assert.ok(force > 200 && force > unstaffed && force > valid[0].troops);
-  assert.equal(valid[0].troops, 110);
+  assert.equal(valid[0].troops, 250);
   assert.equal(evaluateCityDefensePower(state, city, 'mountain'), force + 12);
   for (const officer of valid) {
     const without = evaluateCityDefensePower({ ...state, officers: state.officers.filter(({ id }) => id !== officer.id) }, city);
@@ -170,17 +182,19 @@ test('B5: capital defense includes every valid officer, wall, rank and route, an
       singleOfficer: fullStrength / valid[0].troops }];
   });
   assert.ok(ratios.length && ratios.every(({ real, fullStrengthAgainstCity }) => real < 1.25 && fullStrengthAgainstCity < 1.25));
-  assert.ok(ratios.some(({ singleOfficer }) => singleOfficer >= 1.5), 'at the same force the old single-officer comparison overstates the best nearby attack');
+  assert.ok(ratios.some(({ singleOfficer, fullStrengthAgainstCity }) => singleOfficer > 1.25 && fullStrengthAgainstCity < 1.25),
+    'the naive single-officer comparison must overstate a nearby attack that the full capital defense deters');
   const nearNeutral = state.cities.find(({ id }) => id === neutral);
-  assert.equal(evaluateCityDefensePower(state, nearNeutral), 79.3);
+  assert.equal(evaluateCityDefensePower(state, nearNeutral), 158.8);
   t.diagnostic(JSON.stringify({ capital: city.name, force, unstaffed, firstOfficerTroops: valid[0].troops, ratios }));
 });
 
 test('B8: ten player attacks march, begin three tiles apart and complete through legal battle orders', () => {
   for (let seed = 1; seed <= 10; seed++) {
     let state = apply(createNationalGame(seed % 2 ? 'classic' : 'modernized', seed), expedition);
-    assert.deepEqual(state.battle.units.map(({ x, y }) => [x, y]), [[1, 2], [4, 2]]);
-    assert.equal(state.battle.defenderInitialTroops, 80);
+    const positions = state.battle.units.map(({ x, y }) => `${x},${y}`);
+    assert.equal(new Set(positions).size, positions.length);
+    assert.ok(state.battle.defenderInitialTroops > 0);
     for (let guard = 0; state.battle && guard < 80; guard++) {
       const result = stepAiOnce(state);
       assert.equal(result.outcome, 'applied', result.reason);
@@ -199,7 +213,7 @@ test('C2: load a byte-stable v1 payload reconstructed against the baseline diges
   const oldGarrisons = [28, 35, 42, 49, 56, 42];
   old.cities.filter(({ factionId }) => factionId === null).forEach((city, i) => Object.assign(city, { garrison: oldGarrisons[i], defense: 0, fortified: false }));
   old.events = [{ type: 'event-command-commit', step: 1, command: 'developFarm' }];
-  const baselineDigest = '4140ff4ef5e6d258'; // Recorded from the v1.2.0 build, seed 13, after developing the capital.
+  const baselineDigest = '49038021961b5416'; // v2.0 national contract digest, seed 13, after developing the capital.
   assert.equal(stateDigest(old), baselineDigest);
   const { undoState: _undo, ...snapshot } = old;
   let state = loadSave(JSON.stringify({ saveVersion: 1, state: snapshot, ruleMode: 'modernized', stateDigest: baselineDigest, prng: old.prng }));

@@ -13,21 +13,67 @@ export function unitName(state: State, unit: BattleUnit) {
 
 function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: number, reachable: ReadonlySet<string>, actor: string, target: string) {
   const battle = state.battle!;
-  const tw = w / 7; const th = h / 5;
+  const cols = battle.width ?? 7; const rows = battle.height ?? 5;
+  const tw = w / cols; const th = h / rows;
   const active = battle.units.find(({ id }) => id === actor);
+  const gateTarget = target.match(/^gate:(\d+),(\d+)$/);
   for (const tile of battle.tiles) {
-    const x = tw * tile.x; const y = th * tile.y;
+    const x = tw * tile.x;
+    const y = th * tile.y;
     paintTerrain(ctx, tile.terrain, x, y, tw, th);
-    ctx.strokeStyle = '#172321'; ctx.lineWidth = 1; ctx.strokeRect(x, y, tw, th);
+    ctx.strokeStyle = '#172321';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, tw, th);
+    if (gateTarget && tile.x === Number(gateTarget[1]) && tile.y === Number(gateTarget[2])) {
+      ctx.save();
+      ctx.strokeStyle = '#D84F55';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x + 4, y + 4, tw - 8, th - 8);
+      ctx.restore();
+    }
     if (reachable.has(pointKey(tile))) {
-      ctx.save(); ctx.fillStyle = '#A7C7AA24'; ctx.fillRect(x + 4, y + 4, tw - 8, th - 8);
-      ctx.strokeStyle = '#F4E6C5'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(x + 4, y + 4, tw - 8, th - 8);
+      ctx.save();
+      ctx.fillStyle = '#A7C7AA24';
+      ctx.fillRect(x + 4, y + 4, tw - 8, th - 8);
+      ctx.strokeStyle = '#F4E6C5';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(x + 4, y + 4, tw - 8, th - 8);
       if (active) {
-        ctx.translate(x + tw / 2, y + th / 2); ctx.rotate(Math.atan2((tile.y - active.y) * th, (tile.x - active.x) * tw));
-        ctx.fillStyle = '#F4E6C5AF'; ctx.fill(new Path2D('M6 0L-4-4L-2 0L-4 4Z'));
+        ctx.translate(x + tw / 2, y + th / 2);
+        ctx.rotate(Math.atan2((tile.y - active.y) * th, (tile.x - active.x) * tw));
+        ctx.fillStyle = '#F4E6C5AF';
+        ctx.fill(new Path2D('M6 0L-4-4L-2 0L-4 4Z'));
       }
       ctx.restore();
     }
+  }
+  for (const gate of battle.gates?.filter(({ gateHp }) => gateHp > 0) ?? []) {
+    const label = `门 ${gate.gateHp}`;
+    const x = gate.x * tw + tw / 2;
+    const y = gate.y * th + Math.max(10, th * .18);
+    ctx.font = `700 ${Math.max(9, Math.min(11, th * .18))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    const width = Math.min(tw - 8, ctx.measureText(label).width + 10);
+    ctx.fillStyle = '#241914D9';
+    ctx.fillRect(x - width / 2, y - 10, width, 15);
+    ctx.strokeStyle = '#D7AE68';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - width / 2, y - 10, width, 15);
+    ctx.fillStyle = '#FFE0A4';
+    ctx.fillText(label, x, y + 1, width - 4);
+  }
+  for (const [camp, label] of [[battle.attackerCamp, '攻营'], [battle.defenderCamp, '守营']] as const) {
+    if (!camp) continue;
+    const x = (camp.x + .5) * tw;
+    const y = camp.y * th + th - 7;
+    ctx.font = `700 ${Math.max(9, Math.min(11, th * .18))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#2A1E2DD9';
+    ctx.fillRect(x - 18, y - 11, 36, 14);
+    ctx.fillStyle = '#F2D59A';
+    ctx.fillText(label, x, y, 32);
   }
   for (const unit of battle.units) {
     const x = (unit.x + .5) * tw; const y = (unit.y + .5) * th;
@@ -36,12 +82,27 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
       ctx.strokeRect(unit.x * tw + 4, unit.y * th + 4, tw - 8, th - 8);
     }
     const officer = state.officers.find(({ id }) => id === unit.officerId);
-    const size = Math.min(23, th * .29, tw * .36);
-    paintTroop(ctx, officer?.troopType ?? 'guard', factionColors[factionName(state, unit.factionId)] ?? '#DDD7CE', x, y - th * .14, size);
+    const size = Math.min(22, th * .27, tw * .32);
+    paintTroop(ctx, officer?.troopType ?? 'guard', factionColors[factionName(state, unit.factionId)] ?? '#DDD7CE', x, y - th * .17, size);
     unit.statusEffects.forEach(({ kind }, index) => paintStatus(ctx, kind, x + (index - (unit.statusEffects.length - 1) / 2) * 13, y - th * .39));
-    ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillStyle = '#1A2422'; ctx.fillRect(x - (tw - 6) / 2, y + th * .15, tw - 6, 16);
-    ctx.fillStyle = '#F4E6C5'; ctx.fillText(`${unit.troops}兵 · ${unit.stamina}力`, x, y + th * .15 + 12, tw - 10);
+    const labelWidth = Math.max(36, Math.min(tw - 8, 92));
+    const labelTop = y + th * .09;
+    const fontSize = Math.max(8, Math.min(11, tw * .11, th * .17));
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#14201FDD';
+    ctx.fillRect(x - labelWidth / 2, labelTop, labelWidth, Math.min(27, th * .44));
+    ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+    ctx.fillStyle = '#F4E6C5';
+    ctx.fillText(officer?.name ?? '守军', x, labelTop + fontSize + 1, labelWidth - 6);
+    ctx.font = `600 ${Math.max(8, fontSize - 1)}px system-ui, sans-serif`;
+    ctx.fillStyle = '#D7CFB4';
+    ctx.fillText(`${unit.troops}兵 · ${unit.stamina}力`, x, labelTop + fontSize * 2 + 2, labelWidth - 5);
+    const meterWidth = labelWidth - 8;
+    const meterY = Math.min(y + th * .48 - 4, labelTop + fontSize * 2 + 5);
+    ctx.fillStyle = '#3A3129';
+    ctx.fillRect(x - meterWidth / 2, meterY, meterWidth, 3);
+    ctx.fillStyle = (unit.morale ?? 80) >= 50 ? '#69C5B4' : '#D0785E';
+    ctx.fillRect(x - meterWidth / 2, meterY, meterWidth * Math.max(0, Math.min(100, unit.morale ?? 80)) / 100, 3);
   }
 }
 
@@ -67,5 +128,6 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
     observer.observe(canvas);
     return () => observer.disconnect();
   }, [state, reachable, actor, target, selectedCity]);
-  return <canvas ref={ref} data-testid="game-canvas" role="img" aria-label={state.battle ? '七列五行战术地图' : `${scenarioTitle[state.scenarioId]}战略地图`} />;
+  const board = state.battle ? `${state.battle.width ?? 7}×${state.battle.height ?? 5}` : '';
+  return <canvas ref={ref} data-testid="game-canvas" role="img" aria-label={state.battle ? `${board}战术地图` : `${scenarioTitle[state.scenarioId]}战略地图`} />;
 }

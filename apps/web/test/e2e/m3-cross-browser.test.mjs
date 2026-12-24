@@ -21,18 +21,26 @@ function apply(state, command) {
 // injection or a test-only hook.
 function fiveCityMonthTwo(mode) {
   let state = createGame(mode, 96, { scenarioId: 'national-campaign', playerFactionId: HUMAN });
-  state = apply(state, { type: 'levyTroops', factionId: HUMAN, cityId: 'city-001', amount: 100 });
-  state = apply(state, { type: 'dispatchExpedition', factionId: HUMAN, sourceCityId: 'city-001', targetCityId: 'city-004', commanderId: 'officer-001', troops: 100 });
+  state = apply(state, {
+    type: 'dispatchExpedition',
+    factionId: HUMAN,
+    sourceCityId: 'city-001',
+    targetCityId: 'city-004',
+    commanderId: 'officer-001',
+    officerIds: ['officer-001', 'officer-002', 'officer-003'],
+  });
   for (let guard = 0; state.battle && guard < 80; guard++) state = apply(state, stepAiOnce(state).command);
   assert.equal(state.battle, null);
   assert.equal(state.cities.filter(({ factionId }) => factionId === HUMAN).length, 5);
   // Shore up the exposed new city so the batch-efficiency journey is not interrupted by a genuine siege.
-  for (let i = 0; i < 2; i++) state = apply(state, { type: 'levyTroops', factionId: HUMAN, cityId: 'city-004', amount: 100 });
+  state = apply(state, { type: 'levyTroops', factionId: HUMAN, cityId: 'city-004', amount: 500 });
+  state = apply(state, { type: 'levyTroops', factionId: HUMAN, cityId: 'city-004', amount: 500 });
   while (!(state.month === 1 && state.activeFactionId === HUMAN)) {
     state = state.activeFactionId === HUMAN
       ? apply(state, { type: 'endFactionTurn', factionId: HUMAN })
       : apply(state, stepAiOnce(state).command);
   }
+  state = apply(state, { type: 'developCommerce', factionId: HUMAN, cityId: 'city-001' });
   assert.equal(state.factions.find(({ id }) => id === HUMAN).commandsRemaining, 4);
   return serializeSave(state);
 }

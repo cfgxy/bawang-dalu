@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
+import { derivedOfficerAttributes, evaluateCityDefensePower, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
 import type { City, Command, DelegationPolicy, DomesticCommand, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
@@ -26,6 +27,12 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
   const [batchKind, setBatchKind] = useState<DomesticCommand['type']>('developFarm');
   const [policy, setPolicy] = useState<DelegationPolicy | ''>('');
   const [detailId, setDetail] = useState('');
+  const [cityTab, setCityTab] = useState<'domestic' | 'military' | 'personnel'>('domestic');
+  const [formationOpen, setFormationOpen] = useState(false);
+  const [formation, setFormation] = useState<string[]>([]);
+  const [formationCommander, setFormationCommander] = useState('');
+  const [withTroops, setWithTroops] = useState(true);
+  const [transportResource, setTransportResource] = useState<'food' | 'gold'>('food');
   const openingChip = useRef<HTMLButtonElement>(null);
   const detail = city.stationedOfficers.includes(detailId) ? state.officers.find(({ id }) => id === detailId) : undefined;
   const closeDetail = () => { setDetail(''); openingChip.current?.focus(); };
@@ -38,6 +45,11 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [detail]);
+  useEffect(() => {
+    setFormationOpen(false);
+    setFormation([]);
+    setFormationCommander('');
+  }, [city.id]);
   const targets = state.cities.filter((item) => item.id !== city.id);
   const routes = new Map(state.edges.flatMap((edge) => {
     const neighbor = neighborId(edge, city.id); return neighbor ? [[neighbor, edge] as const] : [];
@@ -53,8 +65,14 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
     ['在野名贤', state.officers.filter(({ status }) => status === 'inactive')],
     ['他城驻将／出征中', state.officers.filter(({ id, status }) => !city.stationedOfficers.includes(id) && status !== 'inactive')],
   ] as const;
-  const officerId = officer || city.stationedOfficers[0] || '';
-  const equipmentId = equipment || state.equipment[0]?.id || '';
+  const stationed = state.officers.filter(({ id }) => city.stationedOfficers.includes(id));
+  const formationCandidates = stationed.filter(({ troops }) => troops > 0);
+  const officerId = officer || stationed.find(({ stamina }) => stamina >= 15)?.id || city.stationedOfficers[0] || '';
+  const equipmentOptions = state.equipment;
+  const equipmentId = equipment || equipmentOptions[0]?.id || '';
+  const prices = marketFoodPrices(state.month, city.order ?? 50, city.commerce);
+  const consumption = monthlyCityConsumption(state, city);
+  const cityFoodShort = city.food < consumption * 2;
   const cityId = city.id;
   const quantity = amount === '' ? 0 : Number(amount);
   const shared = { factionId, cityId };
@@ -69,9 +87,16 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
   const definitions: Action[] = [
     { id: 'action-develop-farm', label: '发展农田', command: { type: 'developFarm', ...shared } },
     { id: 'action-develop-commerce', label: '发展商贸', command: { type: 'developCommerce', ...shared } },
+    { id: 'action-pacify-city', label: '安抚城池', command: { type: 'pacifyCity', ...shared } },
     { id: 'action-build-defense', label: '修筑城防', command: { type: 'buildDefense', ...shared } },
+    { id: 'action-buy-food', label: '买入粮草', command: { type: 'tradeFood', ...shared, amount: quantity, direction: 'buy' } },
+    { id: 'action-sell-food', label: '卖出粮草', command: { type: 'tradeFood', ...shared, amount: quantity, direction: 'sell' } },
+    { id: 'action-assign-troops', label: '编兵补兵', command: { type: 'assignTroops', ...shared, officerId, delta: quantity } },
+    { id: 'action-move-officer', label: '调动将领', command: { type: 'moveOfficer', factionId, officerId, toCityId, withTroops } },
+    { id: 'action-search-city', label: '寻访名士', command: { type: 'searchCity', ...shared, officerId } },
+    { id: 'action-reward-officer', label: '赏赐将领', command: { type: 'rewardOfficer', factionId, officerId, reward: 'gold', amount: quantity } },
     { id: 'action-levy-troops', label: '征募守军', command: { type: 'levyTroops', ...shared, amount: quantity } },
-    { id: 'action-transport-supply', label: '运输粮草', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity } },
+    { id: 'action-transport-supply', label: transportResource === 'food' ? '运输粮草' : '运输金钱', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity, resource: transportResource } },
     { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId } },
     { id: 'action-transfer-equipment', label: '调配装备', command: { type: 'transferEquipment', factionId, officerId, equipmentId } },
     { id: 'action-change-troop-type', label: '更换兵种', command: { type: 'changeTroopType', factionId, officerId, troopType } },
@@ -94,10 +119,36 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
   const batch: Command = { type: 'batchDomestic', factionId, commands: queue };
   const batchPreview = playerPreview(session, batch);
   const addPreview = playerPreview(session, queuedItem);
+  const selectedFormation = formation.filter((id) => formationCandidates.some((item) => item.id === id)).slice(0, 5);
+  const formationIds = selectedFormation.length ? selectedFormation : [formationCandidates[0]?.id].filter((id): id is string => Boolean(id));
+  const formationLeader = formationIds.includes(formationCommander) ? formationCommander : formationIds[0] ?? '';
+  const formationCommand: Command = {
+    type: 'dispatchExpedition',
+    factionId,
+    sourceCityId: cityId,
+    targetCityId: toCityId,
+    commanderId: formationLeader,
+    officerIds: formationIds,
+    supplyFood: quantity,
+  };
+  const formationPreview = playerPreview(session, formationCommand);
+  const formationTroops = formationIds.reduce((sum, id) => sum + (state.officers.find((item) => item.id === id)?.troops ?? 0), 0);
+  const formationPower = Math.round(formationIds.reduce((sum, id) => {
+    const member = state.officers.find((item) => item.id === id);
+    if (!member) return sum;
+    const attributes = derivedOfficerAttributes(state, member.id);
+    return sum + member.troops * (1 + (attributes.martial + attributes.command) / 400);
+  }, 0));
+  const formationTarget = state.cities.find((item) => item.id === toCityId);
+  const targetPower = formationTarget
+    ? Math.round(evaluateCityDefensePower(state, formationTarget, routes.get(formationTarget.id)?.routeKind))
+    : 0;
+  const discovered = state.officers.filter(({ discoveryCityId, discovered: isDiscovered, status }) => discoveryCityId === city.id && isDiscovered && status === 'inactive');
 
   function cancel() {
     onCommand({ type: 'cancel' });
     setTarget(''); setOfficer(''); setAmount('100'); setEquipment(''); setTroopType('mobile'); setDetail('');
+    setWithTroops(true); setTransportResource('food'); setFormationOpen(false); setFormation([]); setFormationCommander('');
   }
 
   return <>
@@ -110,10 +161,107 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
     <div className="city-roster" data-testid="inspector-city-roster" aria-label="驻守将领">{city.stationedOfficers.length === 0 ? '驻将：无' : city.stationedOfficers.map((id) => {
       const item = state.officers.find((entry) => entry.id === id);
       return item && <button type="button" key={id} className="roster-chip" data-testid={`roster-officer-${id}`} aria-expanded={detail?.id === id} aria-pressed={officerId === id}
-        disabled={Boolean(session.ending)} onClick={(event) => { openingChip.current = event.currentTarget; setOfficer(id); setDetail(id); }}><OfficerPortrait officer={item} size={28} />
+        disabled={Boolean(session.ending)} onClick={(event) => { openingChip.current = event.currentTarget; setOfficer(id); setDetail(id); }}><OfficerPortrait officer={item} size={28} historical={state.scenarioId === 'national-campaign'} />
         <span>{item.name}<small>{troopLabel[item.troopType]} · {equipmentSummary(state, item.equipmentIds)}</small></span></button>;
     })}</div>
     {detail && <OfficerDetail state={state} officer={detail} onClose={closeDetail} />}
+    <div className="city-facts-detail" aria-label="城池指标"><span data-testid="city-population">人口 {city.population}</span><span data-testid="city-loyalty">秩序 {city.order ?? 50}</span><span data-testid="city-reserve-troops">守军 {city.garrison}</span><span data-testid="city-monthly-food-cost">月耗粮 {consumption}{cityFoodShort && <b className="error"> · 预计不足</b>}</span></div>
+    {state.scenarioId === 'national-campaign' && <>
+      <div className={`actions ${modernized ? 'three' : 'two'} national-quick-dispatch`}>
+        {['action-dispatch-expedition', 'action-cancel', ...(modernized ? ['action-undo'] : [])].map((id) => {
+          const item = actions.find((entry) => entry.id === id)!;
+          return <CommandButton key={id} {...item} run={() => item.command.type === 'cancel' ? cancel() : onCommand(item.command)} />;
+        })}
+      </div>
+      <div className="city-tabs" role="tablist" aria-label="城池分区">
+        <button type="button" role="tab" data-testid="city-tab-domestic" aria-selected={cityTab === 'domestic'} aria-controls="city-tabpanel-domestic" onClick={() => setCityTab('domestic')}>内政·米市</button>
+        <button type="button" role="tab" data-testid="city-tab-military" aria-selected={cityTab === 'military'} aria-controls="city-tabpanel-military" onClick={() => setCityTab('military')}>军备·出征</button>
+        <button type="button" role="tab" data-testid="city-tab-personnel" aria-selected={cityTab === 'personnel'} aria-controls="city-tabpanel-personnel" onClick={() => setCityTab('personnel')}>人事·寻访</button>
+      </div>
+      {cityTab === 'domestic' && <section id="city-tabpanel-domestic" role="tabpanel" data-testid="city-tabpanel-domestic" className="city-tabpanel">
+        <div className="actions two">
+          {['action-develop-farm', 'action-develop-commerce', 'action-pacify-city', 'action-build-defense', 'action-levy-troops'].map((id) => {
+            const item = actions.find((entry) => entry.id === id)!;
+            return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
+          })}
+        </div>
+        <p>米市：买入 {prices.buyPrice} 金／十粮，卖出 {prices.sellPrice} 金／十粮，本月额度 {Math.floor(city.population / 100)}</p>
+        <label className="field">米市数量<input type="number" data-testid="input-market-amount" min={10} step={10} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
+        <div className="actions two">
+          {['action-buy-food', 'action-sell-food'].map((id) => {
+            const item = actions.find((entry) => entry.id === id)!;
+            return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
+          })}
+        </div>
+      </section>}
+      {cityTab === 'military' && <section id="city-tabpanel-military" role="tabpanel" data-testid="city-tabpanel-military" className="city-tabpanel">
+        <label className="check-field">
+          <input type="checkbox" data-testid="input-with-troops" checked={withTroops} onChange={(event) => setWithTroops(event.currentTarget.checked)} />
+          随身带兵调动
+        </label>
+        <label className="field">运输资源
+          <select data-testid="input-transport-resource" value={transportResource} onChange={(event) => setTransportResource(event.currentTarget.value as 'food' | 'gold')}>
+            <option value="food">粮草</option>
+            <option value="gold">金钱</option>
+          </select>
+        </label>
+        <div className="actions two">
+          {['action-assign-troops', 'action-move-officer', 'action-transport-supply'].map((id) => {
+            const item = actions.find((entry) => entry.id === id)!;
+            return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
+          })}
+        </div>
+        <button type="button" data-testid="btn-open-formation" onClick={() => setFormationOpen(true)}>开启多将编队</button>
+        {formationOpen && <div className="formation-drawer" data-testid="formation-drawer">
+          <div className="formation-heading">
+            <h3>多将编队</h3>
+            <button type="button" data-testid="btn-close-formation" onClick={() => setFormationOpen(false)}>关闭</button>
+          </div>
+          <div className="formation-slots">
+            {formationCandidates.map((item, index) => {
+              const checked = selectedFormation.includes(item.id);
+              return <label key={item.id} data-testid={`formation-slot-${index}`} className="check-field">
+                <input type="checkbox" checked={checked} disabled={!checked && selectedFormation.length >= 5} onChange={(event) => {
+                  if (event.currentTarget.checked) setFormation([...selectedFormation, item.id].slice(0, 5));
+                  else {
+                    setFormation(selectedFormation.filter((id) => id !== item.id));
+                    if (formationCommander === item.id) setFormationCommander('');
+                  }
+                }} />
+                {item.name} · {item.troops} 兵
+              </label>;
+            })}
+          </div>
+          <div className="formation-commanders" aria-label="主将选择">
+            {formationIds.map((id) => <button type="button" className="commander-star" data-testid={`formation-commander-${id}`} key={id} aria-pressed={formationLeader === id} onClick={() => setFormationCommander(id)}>
+              ★ {state.officers.find((item) => item.id === id)?.name}
+            </button>)}
+          </div>
+          <div className="formation-power-grid">
+            <p data-testid="formation-power-player">己方兵力 {formationTroops} · 战力 {formationPower}</p>
+            <p data-testid="formation-power-target">目标守军 {formationTarget?.garrison ?? 0} · 战力 {targetPower}</p>
+          </div>
+          <label className="field">编队粮草<input data-testid="formation-supply" type="number" min={1} value={quantity} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
+          <div className="formation-actions">
+            <button type="button" data-testid="formation-confirm" disabled={!formationPreview.valid} onClick={() => {
+              onCommand(formationCommand);
+              setFormationOpen(false);
+            }}>确认出征</button>
+            <button type="button" data-testid="formation-cancel" onClick={() => setFormationOpen(false)}>取消</button>
+          </div>
+        </div>}
+      </section>}
+      {cityTab === 'personnel' && <section id="city-tabpanel-personnel" role="tabpanel" data-testid="city-tabpanel-personnel" className="city-tabpanel">
+        <div className="actions two">
+          {['action-search-city', 'action-recruit-officer', 'action-reward-officer', 'action-transfer-equipment', 'action-change-troop-type'].map((id) => {
+            const item = actions.find((entry) => entry.id === id)!;
+            return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
+          })}
+        </div>
+        <p>已发现武将：{discovered.map((item) => <button type="button" key={item.id} onClick={() => setOfficer(item.id)}>{item.name}</button>)}</p>
+        <small>装备归属标记：随身／城库／遗失</small>
+      </section>}
+    </>}
     <AiControls session={session} onAi={onAi} />
     <fieldset className="command-fields strategic-fields" disabled={ai || Boolean(session.ending)} aria-label="战略命令参数">
       <SelectField id="input-target-city" label="行军目标" value={toCityId} change={setTarget}>{targetGroups.map(([label, group]) => <optgroup label={label} key={label}>
@@ -124,17 +272,35 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
         {officerGroups.map(([label, group]) => <optgroup key={label} label={label}>{group.map((item) => <option key={item.id} value={item.id}>{item.name}{item.courtesyName && ` 字 ${item.courtesyName}`} · {troopLabel[item.troopType]} · {officerStatusLabel[item.status]}{item.cityId && `／${state.cities.find((place) => place.id === item.cityId)?.name ?? '无驻地'}`}</option>)}</optgroup>)}
       </SelectField>
       <label className="field">数量（出征可留空）<input type="number" data-testid="input-amount" min={1} step={1} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
-      <SelectField id="input-equipment" label="调配装备" value={equipmentId} change={setEquipment}>{state.equipment.map((item) => <option key={item.id} value={item.id}>{item.name} · {equipmentLabel[item.category]} · {item.martialModifier ? `武＋${item.martialModifier}` : item.movementModifier ? `移＋${item.movementModifier}` : `防＋${item.defenseModifier}`} · {item.holderOfficerId ? officerName(state, item.holderOfficerId) : '未装备'}</option>)}</SelectField>
+      <SelectField id="input-equipment" label="调配装备" value={equipmentId} change={setEquipment}>{equipmentOptions.map((item) => {
+        const ownership = item.holderOfficerId
+          ? `随身·${officerName(state, item.holderOfficerId)}`
+          : item.ownerType === 'cityVault'
+            ? `城库·${state.cities.find((place) => place.id === item.ownerCityId)?.name ?? '未知城池'}`
+            : item.ownerType === 'factionVault'
+              ? `势力库·${factionName(state, item.ownerFactionId ?? null)}`
+              : '遗失未发现';
+        const modifier = item.martialModifier
+          ? `武＋${item.martialModifier}`
+          : item.intellectModifier
+            ? `智＋${item.intellectModifier}`
+            : item.commandModifier
+              ? `统＋${item.commandModifier}`
+              : item.movementModifier
+                ? `移＋${item.movementModifier}`
+                : `防＋${item.defenseModifier}`;
+        return <option key={item.id} value={item.id}>{item.name} · {equipmentLabel[item.category]} · {modifier} · {ownership}</option>;
+      })}</SelectField>
       <SelectField id="input-troop-type" label="兵种" value={troopType} change={(value) => {
         if (Object.hasOwn(troopLabel, value)) setTroopType(value as TroopType);
       }}>{Object.entries(troopLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </SelectField>
     </fieldset>
-    <div className="orders-grid">{groups.map(([key, label, types]) => <section className="order-group" data-order={key} key={key}>
+    {state.scenarioId !== 'national-campaign' && <div className="orders-grid">{groups.map(([key, label, types]) => <section className="order-group" data-order={key} key={key}>
       <h3>{label}</h3><div className="actions two">
         {actions.filter(({ command }) => (types as readonly string[]).includes(command.type)).map((item) => <CommandButton key={item.id} {...item} run={() => item.command.type === 'cancel' ? cancel() : onCommand(item.command)} />)}
       </div>
-    </section>)}</div>
+    </section>)}</div>}
     {briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}
     {modernized && <section className="batch" data-testid="panel-batch-domestic" aria-label="批量内政">
       <div className="batch-title"><h3>批量内政</h3><span>按当前城市加入</span></div>

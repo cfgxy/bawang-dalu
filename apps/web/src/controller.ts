@@ -55,6 +55,7 @@ export function startSession(ruleMode: RuleMode, seed: number, options?: GameOpt
 function commandLock(session: Session, command: Command): string | undefined {
   if (session.ending) return 'game ended';
   if (session.state.battle?.pendingDuel && command.type !== 'battleRespondDuel') return 'pending duel';
+  if (session.state.battle?.activeDuel?.status === 'active' && command.type !== 'duelAction') return 'active duel';
   return undefined;
 }
 
@@ -94,7 +95,9 @@ function backgroundBattle(state: State): boolean {
 }
 
 export function canRunAi(session: Session): boolean {
-  return !session.ending && (backgroundBattle(session.state) || (!session.state.battle?.pendingDuel &&
+  const playerBattle = isPlayerBattle(session.state);
+  const playerDuelLocked = playerBattle && (Boolean(session.state.battle?.pendingDuel) || session.state.battle?.activeDuel?.status === 'active');
+  return !session.ending && !playerDuelLocked && (backgroundBattle(session.state) || (!session.state.battle?.pendingDuel &&
     session.state.factions.some((faction) => faction.id === activeFactionId(session.state) && !faction.player)));
 }
 
@@ -123,7 +126,7 @@ export function runAiUntilPlayer(session: Session, storage?: StorageAdapter): Se
 export const runAiAll = runAiUntilPlayer;
 
 function storageLocked(session: Session | null): boolean {
-  return Boolean(session?.ending || session?.state.battle?.pendingDuel);
+  return Boolean(session?.ending || session?.state.battle?.pendingDuel || session?.state.battle?.activeDuel?.status === 'active');
 }
 
 function saveFailure(session: Session | null, issue: SaveIssue, lastRestorePoint?: RestorePoint): SaveResult {
