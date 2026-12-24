@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { commandQuotaForCityCount, derivedOfficerAttributes, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
 import type { Command, GameOptions, RuleMode, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
 import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayer, runCommand, saveSession, startSession } from './controller.js';
@@ -10,6 +11,7 @@ import { StrategicMap } from './StrategicMap.js';
 import { factionName, loadIssueLabel, modeLabel, narrate, phaseLabel, restoreLabel, saveIssueLabel, scenarioTitle } from './labels.js';
 import { StrategicPanel } from './StrategicPanel.js';
 import { FactionEmblem } from './assets/FactionEmblem.js';
+import { OfficerPortrait } from './assets/OfficerPortrait.js';
 import { createSoundEngine, type SoundCue } from './audio.js';
 import { SpeedControls, type AiScope, type Speed } from './controls.js';
 import { Dashboard } from './Dashboard.js';
@@ -98,6 +100,29 @@ function EventLog({ session }: { session: Session }) {
   </section>;
 }
 
+function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session['state']>; playerId: string; onCommand: (command: Command) => void }) {
+  const duel = state.battle?.activeDuel;
+  if (!duel || duel.status !== 'active' || !state.battle || !isPlayerBattle(state)) return null;
+  const units = [duel.challengerId, duel.defenderId].map((id) => state.battle!.units.find((unit) => unit.id === id));
+  const values = [[duel.challengerMartial, duel.challengerStamina, duel.challengerHp], [duel.defenderMartial, duel.defenderStamina, duel.defenderHp]] as const;
+  return <Dialog testId="modal-active-duel" label="逐轮单挑" placement="duel-dialog">
+    <span className="eyebrow">两军阵前 · 逐轮单挑</span><h2>第 {duel.round} 轮／最多 {duel.maxRounds} 轮</h2>
+    <div className="duel-matchup" data-testid="duel-matchup">{units.map((unit, index) => {
+      const officer = state.officers.find((item) => item.id === unit?.officerId);
+      return <div className="duel-side" key={unit?.id ?? index}><span className="eyebrow">{index === 0 ? '搦战' : '应战'}</span>
+        {officer && <OfficerPortrait officer={officer} size={140} eager historical={state.scenarioId === 'national-campaign'} />}<strong>{officer?.name ?? '无名将领'}</strong>
+        <span data-testid={`duel-martial-${index}`}>武力 {values[index]![0]}</span><progress data-testid={`duel-stamina-${index}`} value={values[index]![1]} max={100} />
+        <progress data-testid={`duel-hp-${index}`} value={values[index]![2]} max={100} /></div>;
+    })}</div>
+    <div className="duel-round-log" data-testid="duel-round-log" role="log">{duel.log.map((entry, index) => <p key={index}>{entry}</p>)}</div>
+    <div className="actions three duel-actions"><button data-testid="duel-action-steady" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady' })}>沉稳交锋</button>
+      <button data-testid="duel-action-strike" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'strike' })}>奋力猛击</button>
+      <button data-testid="duel-action-guard" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'guard' })}>谨慎守御</button>
+      <button data-testid="duel-action-retreat" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'retreat' })}>鸣金退回</button>
+      <button data-testid="duel-action-skip" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady', skipToEnd: true })}>速战到底</button></div>
+  </Dialog>;
+}
+
 function downloadJson(payload: string, scenarioId: ScenarioId) {
   const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
   const link = document.createElement('a');
@@ -129,8 +154,9 @@ export function App() {
   const [json, setJson] = useState('');
   const state = session?.state;
   const pending = state?.battle?.pendingDuel;
+  const activeDuel = state?.battle?.activeDuel?.status === 'active' ? state.battle.activeDuel : null;
   const ending = session?.ending;
-  const locked = Boolean(pending || ending);
+  const locked = Boolean(pending || activeDuel || ending);
   const player = state?.factions.find(({ player }) => player);
   let seedValid = false;
   if (seed.trim()) {
@@ -173,7 +199,7 @@ export function App() {
     if (!session) return;
     const next = runCommand(session, command, browserStorage);
     setFeedback(combatFeedback(session, next, command, speed));
-    const auto = next.state.scenarioId === 'national-campaign' && !manualAi
+    const auto = next.state.scenarioId === 'national-campaign' && !manualAi && !next.state.battle?.activeDuel?.status
       && (command.type === 'endFactionTurn' || command.type === 'battleEndTurn' || command.type === 'battleRespondDuel');
     commit(auto ? runAiUntilPlayer(next, browserStorage) : next);
   }
@@ -204,9 +230,12 @@ export function App() {
           <div><dt>规则</dt><dd data-testid="hud-mode" data-mode={state.ruleMode}>{modeLabel[state.ruleMode]}</dd></div>
           <div><dt>日期</dt><dd data-testid="hud-date">{state.year} 年 {state.month + 1} 月</dd></div>
           <div><dt>行动方</dt><dd data-testid="hud-active-faction" data-faction={active?.id}>{active?.name ?? '中立'}</dd></div>
-          <div><dt>战略命令</dt><dd data-testid="hud-commands" className="command-tally"><span className="command-tokens" aria-hidden="true">{[0, 1, 2, 3].map((n) => <i key={n} data-ready={n < remaining} />)}</span>{remaining}</dd></div>
+          <div><dt>战略命令</dt><dd data-testid="hud-commands" className="command-tally"><span className="command-tokens" aria-hidden="true">{Array.from({ length: state.scenarioId === 'national-campaign' ? commandQuotaForCityCount(state.cities.filter(({ factionId }) => factionId === player?.id).length) : 4 }, (_, n) => <i key={n} data-testid={`command-token-${n}`} data-ready={n < remaining} />)}</span><span data-testid="command-count">{remaining}</span></dd></div>
           <div><dt>阶段</dt><dd data-testid="hud-phase" data-phase={state.phase}>{phaseLabel[state.phase]}</dd></div>
         </dl>
+        {state.scenarioId === 'national-campaign' && <div className="season-income-bar" data-testid="season-income-bar">
+          {(() => { const owned = state.cities.filter(({ factionId }) => factionId === player?.id); const gold = owned.reduce((sum, city) => sum + seasonalGoldIncome(city.population, city.commerce, city.order ?? 50, city.cityMultiplier ?? 1), 0); const food = owned.reduce((sum, city) => sum + seasonalFoodIncome(city.population, city.farm, city.order ?? 50, city.cityMultiplier ?? 1), 0); return <><span>季收金 <b data-testid="season-gold-forecast">{gold}</b><small data-testid="season-gold-months">距 4 月 {((3 - state.month + 12) % 12)} 月</small></span><span>季收粮 <b data-testid="season-food-forecast">{food}</b><small data-testid="season-food-months">距 10 月 {((9 - state.month + 12) % 12)} 月</small></span></>; })()}
+        </div>}
         <div className="hud-actions">
           <button data-testid="btn-dashboard" disabled={locked} onClick={() => openDrawer('dashboard')}>总览</button>
           <button data-testid="btn-audio-mute" disabled={locked} aria-pressed={muted} data-muted={String(muted)} onClick={() => {
@@ -253,6 +282,7 @@ export function App() {
         </article>)}
       </section>
     </Dialog>}
+    {activeDuel && state && player && <ActiveDuel state={state} playerId={player.id} onCommand={onCommand} />}
     {pending && state?.battle && (state.scenarioId === 'five-city' || isPlayerBattle(state)) && <Dialog testId="modal-pending-duel" label="单挑等待回应" placement="duel-dialog">
       <span className="eyebrow">两军阵前 · 单挑擂台</span><h2>单挑等待回应</h2>
       <DuelMatchup state={state} pending={pending} />

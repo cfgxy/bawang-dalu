@@ -31,7 +31,7 @@ export function DuelMatchup({ state, pending }: { state: State; pending: Pending
       const martial = officer ? derivedOfficerAttributes(state, officer.id).martial : 0;
       return <div className="duel-side" key={id}>
         <span className="eyebrow">{index ? '应战' : '搦战'}</span>
-        {officer && <OfficerPortrait officer={officer} size={64} />}
+        {officer && <OfficerPortrait officer={officer} size={64} historical={state.scenarioId === 'national-campaign'} />}
         <strong>{officer?.name ?? '守军'}{officer?.courtesyName && <small> 字 {officer.courtesyName}</small>}</strong>
         <label className="duel-martial">武力 <progress data-testid={`duel-martial-${index}`} value={martial} max={100} /><b>{martial}</b></label>
       </div>;
@@ -88,6 +88,8 @@ type BattleView = ReturnType<typeof useBattleView>;
 export function BattleStage({ session, view, onCommand, speed, feedback }: { session: Session; view: BattleView; onCommand: (cmd: Command) => void; speed: ReactNode; feedback: CombatFeedback | null }) {
   const { state } = session;
   const { battle, blocked, ai, reachable, actorId, targetId } = view;
+  const cols = battle.width ?? 7;
+  const rows = battle.height ?? 5;
   return <>
     <div className="stage-heading"><div><span className="eyebrow">战术地图</span><h2>{state.cities.find(({ id }) => id === battle.targetCityId)?.name} · {battleLabel[battle.type]}</h2></div>
       <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span>{speed}</div></div>
@@ -96,24 +98,26 @@ export function BattleStage({ session, view, onCommand, speed, feedback }: { ses
     </div>}
     <div className="map-art tactical-art">
       <GameCanvas state={state} reachable={reachable} actor={actorId} target={targetId} />
-      <div className="tile-overlay" role="group" aria-label="战术地块">
+      <div className="tile-overlay" data-testid={cols === 9 ? 'battle-board-9x7' : 'battle-board-7x5'} role="group" aria-label="战术地块" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${rows}, 1fr)` }}>
         {battle.tiles.map((tile) => {
           const key = pointKey(tile);
           const unit = battle.units.find((item) => item.x === tile.x && item.y === tile.y);
           const canMove = reachable.has(key) && !unit;
+          const isGate = tile.terrain === 'gate';
           const description = `${tile.x + 1}列 ${tile.y + 1}行，${terrainLabel[tile.terrain]}${unit ? `，${unitName(state, unit)}` : ''}${reachable.has(key) ? '，可达' : ''}`;
           return <button type="button" key={key} data-testid={`tile-btn-${key}`} data-reachable={reachable.has(key)} data-terrain={tile.terrain}
             style={{ gridRow: tile.y + 1, gridColumn: tile.x + 1 }} aria-label={description} title={description}
-            disabled={blocked || ai || (!canMove && !unit)} onClick={() => {
-              if (canMove) { onCommand({ type: 'battleMove', unitId: actorId, x: tile.x, y: tile.y }); view.setIntent('attack'); }
+            disabled={blocked || ai || (!canMove && !unit && !isGate)} onClick={() => {
+              if (isGate) { view.setTarget(`gate:${tile.x},${tile.y}`); onCommand({ type: 'battleAttack', attackerUnitId: actorId, defenderUnitId: `gate:${tile.x},${tile.y}` }); }
+              else if (canMove) { onCommand({ type: 'battleMove', unitId: actorId, x: tile.x, y: tile.y }); view.setIntent('attack'); }
               else if (unit) view.chooseUnit(unit.id);
             }} />;
         })}
       </div>
       {feedback && <div key={feedback.key} className="combat-feedback" data-speed={feedback.speed} data-success={feedback.success} style={{ '--impact-ms': feedback.speed === '1x' ? '660ms' : feedback.speed === '2x' ? '330ms' : '0ms' } as CSSProperties}>
-        {feedback.tactic && feedback.success && feedback.speed !== 'skip' && <svg className="tactic-ray" viewBox="0 0 7 5" preserveAspectRatio="none" aria-hidden="true">
+        {feedback.tactic && feedback.success && feedback.speed !== 'skip' && <svg className="tactic-ray" viewBox={`0 0 ${cols} ${rows}`} preserveAspectRatio="none" aria-hidden="true">
           <line x1={feedback.from.x + .5} y1={feedback.from.y + .5} x2={feedback.to.x + .5} y2={feedback.to.y + .5} vectorEffect="non-scaling-stroke" /></svg>}
-        <div className="impact-tile" style={{ left: `${feedback.to.x * 100 / 7}%`, top: `${feedback.to.y * 20}%` }}><span role="status" data-testid="battle-feedback">{feedback.text}</span></div>
+        <div className="impact-tile" style={{ left: `${feedback.to.x * 100 / cols}%`, top: `${feedback.to.y * 100 / rows}%` }}><span role="status" data-testid="battle-feedback">{feedback.text}</span></div>
       </div>}
     </div>
     <div className="stage-key" aria-label="地形与可达标记">{Object.entries(terrainLabel).map(([kind, label]) => <span key={kind}><i className={`terrain ${kind}`} aria-hidden="true" />{label}</span>)}<span><i className="reach" aria-hidden="true" />可达</span></div>
@@ -138,8 +142,8 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
         const officer = state.officers.find(({ id }) => id === unit.officerId);
         return <button key={unit.id} data-testid={`unit-btn-${unit.id}`} data-selected={actorId === unit.id ? 'actor' : targetId === unit.id ? 'target' : 'false'}
           disabled={blocked || ai} onClick={() => view.chooseUnit(unit.id)}>
-          {officer && <OfficerPortrait officer={officer} size={28} />}<strong>{unitName(state, unit)}</strong>
-          <span className="status">{troopLabel[officer?.troopType ?? 'guard']}</span><span>{unit.troops} 兵 · {unit.stamina} 体力 · {unit.acted ? '已行动' : '待行动'}</span>
+          {officer && <OfficerPortrait officer={officer} size={28} eager historical={state.scenarioId === 'national-campaign'} />}<strong>{unitName(state, unit)}</strong>
+          <span className="status">{troopLabel[officer?.troopType ?? 'guard']}</span><span>{unit.troops} 兵 · {unit.stamina} 体力 · {unit.acted ? '已行动' : '待行动'}</span><span data-testid={`unit-troops-${unit.id}`} className="unit-meter"><i style={{ width: `${Math.min(100, unit.troops / Math.max(1, unit.initialTroops ?? unit.troops) * 100)}%` }} /></span><span data-testid={`unit-morale-${unit.id}`} className="unit-meter"><i style={{ width: `${unit.morale ?? 80}%` }} /></span>
           {unit.statusEffects.map((effect) => <span className={`status ${effect.kind}`} data-testid={`status-${unit.id}-${effect.kind}`} key={effect.kind}>{statusLabel[effect.kind]} · {effect.remainingRounds} 轮</span>)}
         </button>;
       })}
@@ -147,7 +151,7 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
     {actingUnit && <p className="tactic-description" data-testid="battle-troop-trait">{troopLabel[actingType]} · {troopTraits[actingType]}</p>}
     <AiControls session={session} onAi={onAi} />
     <fieldset className="command-fields battle-fields" disabled={blocked || ai} aria-label="战术命令参数">
-      <SelectField id="battle-input-target" label="目标部队" value={targetId} change={view.setTarget}>{battle.units.map((unit) => <option key={unit.id} value={unit.id}>{unitName(state, unit)}</option>)}</SelectField>
+      <SelectField id="battle-input-target" label="目标部队" value={targetId} change={view.setTarget}>{battle.units.map((unit) => <option key={unit.id} value={unit.id}>{unitName(state, unit)}</option>)}{battle.tiles.filter((tile) => tile.terrain === 'gate').map((tile) => <option key={`gate:${tile.x},${tile.y}`} value={`gate:${tile.x},${tile.y}`}>城门 {tile.x + 1}列·{tile.y + 1}行</option>)}</SelectField>
       <SelectField id="battle-input-tactic" label="计谋" value={view.tacticId} change={(id) => { view.setTactic(id); view.setIntent('tactic'); }}>
         {view.tactics.map((item) => <option key={item.id} value={item.id}>{item.name} · 距{item.range}格／耗{item.staminaCost}体力{view.officer?.tacticIds.includes(item.id) ? '' : '（未习得）'}</option>)}
       </SelectField>

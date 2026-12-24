@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -23,6 +25,25 @@ class DistAuditTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding='utf-8')
         return path
+
+    def portrait_bytes(self, marker):
+        packed = (255 | (255 << 14)).to_bytes(4, 'little')
+        payload = b'\x2f' + packed + bytes([marker]) * 8
+        chunk = b'VP8L' + len(payload).to_bytes(4, 'little') + payload
+        return b'RIFF' + (4 + len(chunk)).to_bytes(4, 'little') + b'WEBP' + chunk
+
+    def portrait_bundle(self):
+        directory = self.dist / 'portraits'
+        directory.mkdir()
+        entries = []
+        for index in range(1, 97):
+            content = self.portrait_bytes(index)
+            path = directory / f'officer-{index:03d}.webp'
+            path.write_bytes(content)
+            entries.append({'id': f'officer-{index:03d}', 'name': f'将领{index}', 'source': 'original-generated-illustration',
+                            'width': 256, 'height': 256, 'sha256': hashlib.sha256(content).hexdigest(),
+                            'sizeBytes': len(content), 'alt': f'将领{index}肖像'})
+        (directory / 'portrait-manifest.json').write_text(json.dumps({'count': 96, 'portraits': entries}, ensure_ascii=False), encoding='utf-8')
 
     def test_clean_bundle_cli(self):
         result = subprocess.run([sys.executable, str(Path(__file__).with_name('audit_dist.py')),
@@ -54,6 +75,39 @@ class DistAuditTest(unittest.TestCase):
                 asset = self.artifact(f'assets/legacy.{extension.upper()}', 'asset')
                 self.assertIn(f"'assets/{asset.name}': prohibited ROM/emulation extension", scan(self.dist))
                 asset.unlink()
+
+    def test_valid_portrait_bundle_and_required_cli(self):
+        self.portrait_bundle()
+        self.assertEqual(scan(self.dist), [])
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name('audit_dist.py')), '--dist-dir', str(self.dist), '--require-portraits'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_portrait_sha_size_and_dimension_failures(self):
+        self.portrait_bundle()
+        portrait = self.dist / 'portraits/officer-001.webp'
+        portrait.write_bytes(portrait.read_bytes() + b'x')
+        self.assertIn("'portraits/officer-001.webp': sizeBytes mismatch", scan(self.dist))
+        portrait.write_bytes(b'not-webp')
+        self.assertIn("'portraits/officer-001.webp': portrait dimensions must be 256x256", scan(self.dist))
+
+    def test_portrait_duplicate_digest_and_extra_webp(self):
+        self.portrait_bundle()
+        first = self.dist / 'portraits/officer-001.webp'
+        second = self.dist / 'portraits/officer-002.webp'
+        second.write_bytes(first.read_bytes())
+        self.artifact('assets/extra.webp', 'not allowed')
+        hits = scan(self.dist)
+        self.assertIn("'portraits/officer-002.webp': duplicate sha256 digest", hits)
+        self.assertIn("'assets/extra.webp': prohibited binary media/font extension", hits)
+
+    def test_portrait_symlink_and_unregistered_file(self):
+        self.portrait_bundle()
+        (self.dist / 'portraits/officer-001.webp').unlink()
+        (self.dist / 'portraits/officer-001.webp').symlink_to(self.dist / 'portraits/officer-002.webp')
+        self.artifact('portraits/extra.txt', 'unexpected')
+        hits = scan(self.dist)
+        self.assertIn("'portraits/officer-001.webp': symlink prohibited", hits)
+        self.assertIn("'portraits/extra.txt': unregistered portrait artifact", hits)
 
     def test_prohibited_media_and_font_extensions(self):
         for extension in 'png jpg jpeg gif webp bmp ico mp3 wav ogg flac ttf otf woff woff2'.split():

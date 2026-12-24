@@ -62,7 +62,7 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'empty batch': '请先选择城市或将命令加入队列。', 'unsupported batch command': '批量内政只支持农田、商贸、城防及征募。',
   'batch precheck failed': '队列整体未通过预检；请检查城市归属、资源和剩余命令。',
   'undo sealed': '撤销已封口：没有可撤销命令，或已交权、进入战斗、读取存档。',
-  'game ended': '战局已结束。', 'pending duel': '请先回应单挑。', 'no pending duel': '没有待回应的单挑。',
+  'game ended': '战局已结束。', 'pending duel': '请先回应单挑。', 'active duel': '逐轮单挑进行中，请先完成当前回合。', 'no pending duel': '没有待回应的单挑。',
   'no battle': '当前不在战斗中。', 'unit acted': '这支部队本轮已行动。', 'unreachable tile': '这个格子不可达。',
   'invalid attack': '攻击需要尚未行动的本方部队和相邻敌方目标。',
   'invalid tactic': '请检查计谋目标、距离、体力和行动资格。', 'invalid tactic target': '计谋与所选目标不匹配。',

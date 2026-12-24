@@ -88,7 +88,7 @@ for (const viewport of [SMALL, LARGE]) test(`M4.2 safe city cards and officer sh
     assert.match(await detail.innerText(), /荀彧.*文若/);
     assert.match(await detail.getByTestId('officer-bio').innerText(), /尚书令/);
     assert.equal(await detail.locator('progress').count(), 6);
-    assert.equal(await detail.locator('svg.officer-portrait').getAttribute('width'), '48');
+    assert.equal(await detail.locator('.officer-detail-portrait .officer-portrait').getAttribute('width'), '80');
     if (viewport === LARGE) await screenshot(g, '03-officer-detail');
     await g.click('officer-detail-close');
     assert.equal(await detail.count(), 0);

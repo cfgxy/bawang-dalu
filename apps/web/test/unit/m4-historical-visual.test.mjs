@@ -59,8 +59,9 @@ test('portrait signatures stay deterministic and unique, and all twenty named po
     const spec = buildOfficerPortraitSpec(officer);
     archetypes.add(spec.archetype);
     const full = render(OfficerPortrait, { officer, size: 48 });
-    assert.ok(full.includes(`data-portrait-motif="${motif}"`), name);
-    assert.doesNotMatch(render(OfficerPortrait, { officer, size: 28 }), /data-portrait-motif/);
+    assert.ok(full.includes(`data-portrait-motif="${motif}"`) || full.includes(`data-portrait-src="./portraits/${officer.id}.webp"`), name);
+    if (full.includes('data-portrait-src=')) assert.match(full, /width="48" height="48"/);
+    else assert.doesNotMatch(render(OfficerPortrait, { officer, size: 28 }), /data-portrait-motif/);
   }
   assert.equal(archetypes.size, 6);
 });

@@ -13,7 +13,8 @@ export function unitName(state: State, unit: BattleUnit) {
 
 function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: number, reachable: ReadonlySet<string>, actor: string, target: string) {
   const battle = state.battle!;
-  const tw = w / 7; const th = h / 5;
+  const cols = battle.width ?? 7; const rows = battle.height ?? 5;
+  const tw = w / cols; const th = h / rows;
   const active = battle.units.find(({ id }) => id === actor);
   for (const tile of battle.tiles) {
     const x = tw * tile.x; const y = th * tile.y;
@@ -67,5 +68,6 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
     observer.observe(canvas);
     return () => observer.disconnect();
   }, [state, reachable, actor, target, selectedCity]);
-  return <canvas ref={ref} data-testid="game-canvas" role="img" aria-label={state.battle ? '七列五行战术地图' : `${scenarioTitle[state.scenarioId]}战略地图`} />;
+  const board = state.battle ? `${state.battle.width ?? 7}×${state.battle.height ?? 5}` : '';
+  return <canvas ref={ref} data-testid="game-canvas" role="img" aria-label={state.battle ? `${board}战术地图` : `${scenarioTitle[state.scenarioId]}战略地图`} />;
 }
