@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   applyExperienceGain,
+  chooseBattleAiCommand,
   computeNationalStrike,
   computeReachableTiles,
   createGame,
@@ -642,6 +643,33 @@ test('7 movement, ranges, counters, line of sight, gates, camps and zero-garriso
   assert.equal(fiveCityResult.outcome, 'applied', fiveCityResult.reason);
   assert.equal(fiveCityResult.state.scenarioId, 'five-city');
   assert.ok(fiveCityResult.state.battle);
+});
+
+test('central-citadel attacker AI breaks a real gate, crosses the wall and captures the camp', () => {
+  let state = makeBattle(78, { attackerIds: ['officer-001', 'officer-002', 'officer-003', 'officer-004'] });
+  assert.equal(state.battle.mapTemplate, 'central-citadel');
+  assert.ok(state.battle.units.filter((unit) => unit.factionId === state.battle.attackerFactionId)
+    .every((unit) => unit.x === 0));
+  const attackerFactionId = state.battle.attackerFactionId;
+  let attackedGate = false;
+  let brokeGate = false;
+  let crossedWall = false;
+  for (let guard = 0; state.battle && guard < 240; guard += 1) {
+    const command = chooseBattleAiCommand(state, 'advanced');
+    if (command.type === 'battleAttack' && command.defenderUnitId.startsWith('gate:')) attackedGate = true;
+    const result = dispatchCommand(state, command);
+    assert.equal(result.outcome, 'applied', `${command.type}: ${result.reason}`);
+    state = result.state;
+    if (state.battle) {
+      brokeGate ||= state.battle.gates.some((gate) => gate.gateHp === 0);
+      crossedWall ||= state.battle.units.some((unit) => unit.factionId === attackerFactionId && unit.x >= 4);
+    }
+  }
+  assert.equal(attackedGate, true);
+  assert.equal(brokeGate, true);
+  assert.equal(crossedWall, true);
+  assert.equal(state.battle, null);
+  assert.equal(state.cities.find((city) => city.id === 'city-004').factionId, attackerFactionId);
 });
 
 test('4 calibrated attacks cover 600 and 1 troop samples, TTK, counterattack, morale and statuses', () => {

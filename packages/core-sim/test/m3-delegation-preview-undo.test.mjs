@@ -165,7 +165,7 @@ const cases = [
   [{ type: 'battleMove', unitId: 'unit-attacker', x: 99, y: 99 }, false],
   [{ type: 'battleMove', unitId: 'unit-defender', x: 2, y: 3 }, false],
   [{ type: 'battleChallengeDuel', challengerUnitId: 'unit-attacker', challengedUnitId: 'unit-defender' }, true],
-  [{ type: 'battleChallengeDuel', challengerUnitId: 'unit-defender', challengedUnitId: 'unit-attacker' }, true],
+  [{ type: 'battleChallengeDuel', challengerUnitId: 'unit-defender', challengedUnitId: 'unit-attacker' }, false],
   [{ type: 'battleRespondDuel', response: 'decline' }, false],
   [{ type: 'battleRetreat', unitId: 'unit-attacker' }, true],
   [{ type: 'battleRetreat', unitId: 'unit-defender' }, false],

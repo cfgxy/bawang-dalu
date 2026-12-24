@@ -40,12 +40,14 @@ function shortestTileCosts(battle: Battle, actor: BattleUnit, troopType: TroopTy
     queue.sort((left, right) => left.cost - right.cost);
     const current = queue.shift()!;
     if (current.cost !== costsSeen.get(tileKey(current.point))) continue;
+    const currentTile = getTile(battle, current.point.x, current.point.y);
+    if (reverse && currentTile?.terrain === 'wall') continue;
     for (const point of adjacentPoints(current.point.x, current.point.y)) {
       if (battle.gates?.some((g) => g.x === point.x && g.y === point.y && g.gateHp > 0)) continue;
-      const tile = getTile(battle, point.x, point.y); if (!tile) continue;
+      const tile = getTile(battle, point.x, point.y); if (!tile || tile.terrain === 'wall') continue;
       if (battle.units.some((unit) => unit.factionId !== actor.factionId && unit.x === point.x && unit.y === point.y)) continue;
       // A reverse search pays the cost of entering the tile it just came from.
-      const terrain = reverse ? getTile(battle, current.point.x, current.point.y)!.terrain : tile.terrain;
+      const terrain = reverse ? currentTile!.terrain : tile.terrain;
       const total = current.cost + (battle.width === 9 ? nationalTroopProfiles : troopProfiles)[troopType].terrainCosts[terrain];
       const key = tileKey(point);
       if (total > budget || (costsSeen.get(key) ?? Infinity) <= total) continue;
@@ -71,7 +73,9 @@ export function computeReachableTiles(state: State, unitId: string, toward?: Poi
   if (!toward) return reachable;
 
   const range = profileFor(state, officer.troopType).attackRange;
-  const approach = battle.tiles.filter((point) => manhattan(point, toward) >= 1 && manhattan(point, toward) <= range
+  const approach = battle.tiles.filter((point) => point.terrain !== 'wall'
+    && !battle.gates?.some((gate) => gate.x === point.x && gate.y === point.y && gate.gateHp > 0)
+    && manhattan(point, toward) >= 1 && manhattan(point, toward) <= range
     && (!occupied.has(tileKey(point)) || tileKey(point) === tileKey(actor)));
   const remaining = shortestTileCosts(battle, actor, officer.troopType, approach, Infinity, true);
   const costToGoal = (point: Point) => remaining.get(tileKey(point)) ?? Infinity;

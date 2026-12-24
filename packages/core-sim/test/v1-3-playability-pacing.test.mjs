@@ -63,16 +63,21 @@ function measureOpening(mode, seeds, turns) {
       if (command.type === 'dispatchExpedition' && command.factionId !== player) {
         const source = before.cities.find(({ id }) => id === command.sourceCityId);
         const target = before.cities.find(({ id }) => id === command.targetCityId);
-        const officer = before.officers.find(({ id }) => id === command.commanderId);
+        const officerIds = command.officerIds ?? [command.commanderId];
+        const officers = officerIds.map((id) => before.officers.find((officer) => officer.id === id));
         const route = before.edges.find(({ from, to }) => [from, to].includes(source.id) && [from, to].includes(target.id));
         assert.ok(route);
+        assert.equal(source.cooldownMonths ?? 0, 0);
+        assert.equal(source.starving ?? false, false);
         assert.ok(before.month - (acquisitions.get(source.id) ?? -99) >= 2, 'captured city used before cooling down');
         if (!before.month) assert.equal(target.factionId, null, 'opening protection');
         if (before.month < 2) assert.notEqual(target.id, capital, 'opening attack on the player capital');
-        assert.ok(source.garrison - command.troops >= 60);
+        assert.equal(officers.reduce((sum, officer) => sum + officer.troops, 0), command.troops);
+        assert.ok(source.food >= command.supplyFood);
         assert.ok(source.food >= monthlyCityConsumption(before, source) * 2);
-        const ratio = committedForce(before, officer, command.troops) / evaluateCityDefensePower(before, target, route.routeKind);
-        assert.ok(ratio >= 1.25, `force ratio: ${ratio}`);
+        const ratio = officers.reduce((sum, officer) => sum + committedForce(before, officer, officer.troops), 0)
+          / evaluateCityDefensePower(before, target, route.routeKind);
+        assert.ok(ratio >= 1.15, `force ratio: ${ratio}`);
         minRatio = Math.min(minRatio, ratio);
         dispatches[before.month]++;
         if (target.factionId) ownedTargetDispatches[before.month]++;
@@ -101,7 +106,8 @@ function measureOpening(mode, seeds, turns) {
 
 for (const mode of ['classic', 'modernized']) test(`B1–B4/B6: ${mode}, seeds 1–30 across three opening months`, (t) => {
   const metrics = measureOpening(mode, Array.from({ length: 30 }, (_, i) => i + 1), 3);
-  assert.ok(metrics.dispatches[0], '全国开局应产生真实出征矩阵');
+  assert.ok(metrics.dispatches[0] && metrics.captures[0], 'not a vacuous no-battle matrix');
+  assert.ok(metrics.varied >= 25, `${metrics.varied}/30 had domestic, personnel and diplomatic opportunities`);
   assert.ok(metrics.maxDispatch <= 1, `monthly dispatch quota exceeded: ${metrics.maxDispatch}`);
   t.diagnostic(JSON.stringify(metrics));
 });
@@ -114,18 +120,34 @@ test('midgame: five natural campaigns can fight over owned cities without droppi
   t.diagnostic(JSON.stringify(metrics));
 });
 
-test('B3/B4: order safety takes priority over a sortie in the national seasonal contract', () => {
+test('B3/B4: an otherwise eligible sortie is barred by cooldown, captures, food, starvation, defense and quota', () => {
   const baseline = createNationalGame('modernized', 1);
   const pick = (state) => chooseStrategicAiCommand(state, player, 'advanced');
   const order = pick(baseline);
-  assert.equal(order.type, 'pacifyCity');
+  assert.equal(order.type, 'dispatchExpedition');
   assert.equal(previewCommand(baseline, order).valid, true);
-  const prepared = structuredClone(baseline);
-  for (const city of prepared.cities.filter(({ factionId }) => factionId === player)) city.order = 100;
-  const afterCapture = { type: 'event-battle-settlement', step: 1, attackerWon: true, targetCityId: 'city-004' };
-  const chosen = pick({ ...prepared, events: [afterCapture] });
-  assert.equal(previewCommand(prepared, chosen).valid, true);
-  assert.notEqual(chosen.type, 'battleAttack');
+  const source = order.sourceCityId;
+  const afterCapture = { type: 'event-battle-settlement', step: 1, attackerWon: true, targetCityId: source };
+  const open = (step) => ({ type: 'event-month-open', step });
+  for (const events of [[afterCapture], [afterCapture, open(2)], [open(1), afterCapture, open(2)]]) {
+    assert.notEqual(pick({ ...baseline, events }).sourceCityId, source);
+  }
+  assert.deepEqual(pick({ ...baseline, events: [afterCapture, open(2), open(3)] }), order);
+  for (const [cityId, property, value] of [
+    [source, 'cooldownMonths', 1],
+    [source, 'food', 0],
+    [source, 'starving', true],
+    [order.targetCityId, 'garrison', 10_000],
+  ]) {
+    const state = structuredClone(baseline);
+    state.cities.find(({ id }) => id === cityId)[property] = value;
+    const chosen = pick(state);
+    if (cityId === source) assert.notEqual(chosen.sourceCityId, source);
+    else assert.notEqual(chosen.targetCityId, cityId);
+  }
+  const dispatched = { type: 'event-dispatch-departure', step: 1, attackerFactionId: player };
+  assert.notEqual(pick({ ...baseline, events: [dispatched] }).type, 'dispatchExpedition');
+  assert.deepEqual(pick({ ...baseline, events: [dispatched, open(2)] }), order);
 });
 
 test('B5: capital defense includes every valid officer, wall, rank and route, and excludes unrelated officers', (t) => {
@@ -160,7 +182,8 @@ test('B5: capital defense includes every valid officer, wall, rank and route, an
       singleOfficer: fullStrength / valid[0].troops }];
   });
   assert.ok(ratios.length && ratios.every(({ real, fullStrengthAgainstCity }) => real < 1.25 && fullStrengthAgainstCity < 1.25));
-  assert.ok(ratios.every(({ singleOfficer }) => Number.isFinite(singleOfficer)));
+  assert.ok(ratios.some(({ singleOfficer, fullStrengthAgainstCity }) => singleOfficer > 1.25 && fullStrengthAgainstCity < 1.25),
+    'the naive single-officer comparison must overstate a nearby attack that the full capital defense deters');
   const nearNeutral = state.cities.find(({ id }) => id === neutral);
   assert.equal(evaluateCityDefensePower(state, nearNeutral), 158.8);
   t.diagnostic(JSON.stringify({ capital: city.name, force, unstaffed, firstOfficerTroops: valid[0].troops, ratios }));

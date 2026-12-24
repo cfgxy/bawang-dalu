@@ -68,6 +68,10 @@ export function checkResourceGains(before: State, result: Transition, command: C
           // 非法交易会在 dispatchCommand 前被拦截。
         }
       }
+      if (command.type === 'searchCity' && command.cityId === city.id) {
+        const search = eventLog.find((entry) => entry.type === 'event-search-empty');
+        gold += Number(search?.gain ?? 0);
+      }
       if (command.type === 'assignTroops' && command.cityId === city.id && command.delta < 0) garrison += -command.delta;
       if (command.type === 'moveOfficer' && command.toCityId !== city.id && command.withTroops === false) {
         const officer = before.officers.find(({ id }) => id === command.officerId);

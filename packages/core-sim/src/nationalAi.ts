@@ -41,6 +41,15 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
       || entry.type === 'event-faction-surrendered' && entry.toFactionId === factionId)) alreadyExpanded = true;
   }
 
+  let monthsSinceCapture = 0;
+  for (let index = state.events.length - 1; index >= 0 && monthsSinceCapture < 24; index -= 1) {
+    const entry = state.events[index]!;
+    if (entry.type === 'event-battle-settlement' && entry.attackerWon === true || entry.type === 'event-faction-surrendered') break;
+    if (entry.type === 'event-month-open') monthsSinceCapture += 1;
+  }
+  const stalled = monthsSinceCapture >= 24;
+  const truceAttempted = state.events.some((entry) => entry.factionId === factionId
+    && (entry.type === 'event-truce-agreed' || entry.type === 'event-legal-attempt-failed' && entry.command === 'proposeTruce'));
   const cities = new Map(state.cities.map((city) => [city.id, city]));
   const neighbors = (city: City) => state.edges.flatMap((edge) => {
     const other = cities.get(edge.from === city.id ? edge.to : edge.to === city.id ? edge.from : '');
@@ -65,7 +74,12 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
       const score = (officer: Officer) => (officer.baseAttributes.politics ?? 50) + (officer.baseAttributes.charisma ?? 50);
       return score(b) - score(a) || a.id.localeCompare(b.id);
     })[0];
-    if ((source.order ?? 50) < 70 && bestWorker) add({ type: 'pacifyCity', ...base, officerId: bestWorker.id }, 98 + (70 - (source.order ?? 50)));
+    const order = source.order ?? 50;
+    if (order < 55 && bestWorker) {
+      add({ type: 'pacifyCity', ...base, officerId: bestWorker.id }, 92 + (55 - order));
+    } else if (order < 70 && bestWorker) {
+      add({ type: 'pacifyCity', ...base, officerId: bestWorker.id }, 52 + (70 - order) / 2);
+    }
     if (source.farm < 100) add({ type: 'developFarm', ...base, ...(bestWorker ? { officerId: bestWorker.id } : {}) }, shortFood ? 84 : 54 + (100 - source.farm) / 8);
     if (source.commerce < 100) add({ type: 'developCommerce', ...base, ...(bestWorker ? { officerId: bestWorker.id } : {}) }, 54 + (100 - source.commerce) / 8);
     if (source.defense < (threats.length ? 30 : 20) && bestWorker) add({ type: 'buildDefense', ...base, officerId: bestWorker.id }, 76 + (30 - source.defense) / 3);
@@ -75,12 +89,21 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
     } else if (source.food > consumption * 6 && marketLimit >= 10) {
       add({ type: 'tradeFood', ...base, amount: 10, direction: 'sell' }, 42);
     }
-    if (!source.starving && source.garrison < 180) add({ type: 'levyTroops', ...base, amount: Math.min(25, 180 - source.garrison) },
-      source.garrison < 115 ? bounded(76 + (115 - source.garrison) / 4, 76, 94) : 61);
+    if (!shortFood && !source.starving && source.garrison < 600) {
+      add(
+        { type: 'levyTroops', ...base, amount: Math.min(100, 600 - source.garrison) },
+        source.garrison < 400 ? bounded(76 + (400 - source.garrison) / 12, 76, 94) : 61,
+      );
+    }
     for (const officer of workers) {
       const cap = Math.floor(200 + 6 * officer.baseAttributes.command + 80 * officer.level);
-      const delta = Math.min(20, cap - officer.troops, source.garrison);
-      if (delta >= 10 && source.food >= 1) add({ type: 'assignTroops', ...base, officerId: officer.id, delta }, 63 + Math.min(20, (cap - officer.troops) / 20));
+      const delta = Math.min(150, cap - officer.troops, source.garrison);
+      if (delta >= 10 && source.food >= 1) {
+        add(
+          { type: 'assignTroops', ...base, officerId: officer.id, delta },
+          63 + Math.min(20, (cap - officer.troops) / 20),
+        );
+      }
     }
     for (const { city: target, edge } of adjacent) {
       if (target.factionId !== factionId) continue;
@@ -91,15 +114,15 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
     const searchable = state.officers.some((officer) => officer.status === 'inactive' && !officer.discovered && officer.discoveryCityId === source.id)
       || state.equipment.some((item) => item.ownerType === 'lost' && item.discoveryCityId === source.id);
     if (searchable && bestWorker && source.gold >= 20 && source.food >= 10) {
-      add({ type: 'searchCity', ...base, officerId: bestWorker.id }, 74);
+      add({ type: 'searchCity', ...base, officerId: bestWorker.id }, 88);
     }
     if (source.stationedOfficers.length < 6) {
-      const staffing = bounded(72 + (3 - commanders.length) * 4, 72, 88);
+      const staffing = bounded(92 + (3 - commanders.length) * 2, 92, 96);
       const localRecruit = state.officers
         .filter((officer) => officer.status === 'inactive' && officer.factionId === null && officer.discovered && officer.discoveryCityId === source.id)
         .sort((a, b) => (b.baseAttributes.charisma ?? 50) - (a.baseAttributes.charisma ?? 50) || a.id.localeCompare(b.id))[0];
       if (localRecruit) add({ type: 'recruitOfficer', ...base, officerId: localRecruit.id }, staffing);
-      if (prisoner) add({ type: 'persuadePrisoner', ...base, officerId: prisoner.id }, Math.min(88, staffing + 1));
+      if (prisoner) add({ type: 'persuadePrisoner', ...base, officerId: prisoner.id }, Math.min(96, staffing + 1));
     }
     for (const officer of commanders) {
       if ((officer.loyalty < 60 || (officer.shakenMonths ?? 0) > 0) && source.gold >= 30) {
@@ -116,61 +139,76 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
     }
     for (const { city } of threats) {
       const threatRatio = evaluateCityDefensePower(state, city) / Math.max(1, sourceDefense);
-      if (threatRatio >= 1.02) rivals.set(city.factionId!, Math.max(threatRatio, rivals.get(city.factionId!) ?? 0));
+      rivals.set(city.factionId!, Math.max(threatRatio, rivals.get(city.factionId!) ?? 0));
     }
-    const borderTargets = adjacent.filter(({ city: target }) => target.factionId === factionId
+    const sourceIsBorder = adjacent.some(({ city }) => city.factionId !== factionId);
+    const borderTargets = sourceIsBorder ? [] : adjacent.filter(({ city: target }) => target.factionId === factionId
       && neighbors(target).some(({ city }) => city.factionId && city.factionId !== factionId));
     for (const target of borderTargets) {
       const distanceEdge = state.edges.find((edge) => edge.from === source.id && edge.to === target.city.id
         || edge.to === source.id && edge.from === target.city.id);
       if (!distanceEdge || source.id === target.city.id) continue;
       const rearOfficer = commanders.find((officer) => officer.troops > 0);
-      if (rearOfficer && target.city.stationedOfficers.length < 6) {
-        add({ type: 'moveOfficer', factionId, officerId: rearOfficer.id, toCityId: target.city.id, withTroops: true }, 66);
+      if (rearOfficer && target.city.stationedOfficers.length < 5) {
+        add(
+          { type: 'moveOfficer', factionId, officerId: rearOfficer.id, toCityId: target.city.id, withTroops: true },
+          stalled ? 160 : 120,
+        );
       }
     }
-    if (alreadyExpanded || cooledCities.has(source.id) || shortFood) continue;
+    if (alreadyExpanded || cooledCities.has(source.id) || shortFood || source.starving || (source.cooldownMonths ?? 0) > 0) continue;
     for (const { city: target, edge } of adjacent) {
       if (target.factionId === factionId || (target.factionId !== null && !threats.some(({ city }) => city.id === target.id))
-        || (firstMonth && target.factionId !== null)) continue;
+        || (firstMonth && target.factionId !== null)
+        || (state.year === SCENARIO_START_YEAR && state.month < 12 && target.rank === 'capital'
+          && state.factions.some((faction) => faction.id === target.factionId && faction.player))) continue;
       const defense = evaluateCityDefensePower(state, target, edge.routeKind);
-      const vulnerable = target.factionId === null || !stationed(state, target).length || target.food < target.garrison * 2
+      const targetIsPlayer = state.factions.some((faction) => faction.id === target.factionId && faction.player);
+      const vulnerable = target.factionId === null || !stationed(state, target).length
         || !neighbors(target).some(({ city }) => city.factionId === target.factionId);
-      for (const commander of commanders) {
-        const troops = Math.min(source.garrison - 60, commander.troops);
-        if (troops < 55) continue;
-        const ratio = officerPower(state, commander, troops) / Math.max(1, defense);
-        if (ratio < 1.25 || (ratio < 1.5 && !vulnerable)) continue;
-        const bonus = advanced ? (commander.baseAttributes.command - 50) / 10 : 0;
-        add({ type: 'dispatchExpedition', factionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id, troops },
-          bounded(64 + (ratio - 1.25) * 30 + (target.factionId === null ? 6 : 0) + bonus, 64, 84));
-      }
-      if (advanced) {
-        const group = commanders.filter((officer) => officer.troops > 0).slice()
-          .sort((a, b) => officerPower(state, b, b.troops) - officerPower(state, a, a.troops)).slice(0, 5);
-        const groupTroops = group.reduce((sum, officer) => sum + officer.troops, 0);
-        const groupPower = group.reduce((sum, officer) => sum + officerPower(state, officer, officer.troops), 0);
-        const groupRatio = groupPower / Math.max(1, defense);
-        const supplyFood = Math.max(1, Math.ceil(groupTroops / 40));
-        if (group.length > 1 && groupTroops >= 55 && source.food >= supplyFood && groupRatio >= 1.25) {
-          add({ type: 'dispatchExpedition', factionId, sourceCityId: source.id, targetCityId: target.id,
-            commanderId: group[0]!.id, officerIds: group.map(({ id }) => id), troops: groupTroops, supplyFood },
-          bounded(78 + (groupRatio - 1.25) * 25 + (target.factionId === null ? 6 : 0), 78, 98));
-        }
+      const group = commanders.filter((officer) => officer.troops > 0).slice()
+        .sort((a, b) => officerPower(state, b, b.troops) - officerPower(state, a, a.troops))
+        .slice(0, 5);
+      const groupTroops = group.reduce((sum, officer) => sum + officer.troops, 0);
+      const groupPower = group.reduce((sum, officer) => sum + officerPower(state, officer, officer.troops), 0);
+      const groupRatio = groupPower / Math.max(1, defense);
+      // Carry enough food for gate attacks and the advance to the enemy camp.
+      const supplyFood = Math.max(1, Math.ceil(groupTroops / 15));
+      let minimumRatio: number;
+      if (stalled) minimumRatio = vulnerable ? 1 : 1.2;
+      else if (targetIsPlayer) minimumRatio = 1.15;
+      else minimumRatio = vulnerable ? 1.8 : 2.4;
+      if (group.length > 0 && groupTroops >= 55 && source.food >= supplyFood && groupRatio >= minimumRatio) {
+        const command: Command = {
+          type: 'dispatchExpedition',
+          factionId,
+          sourceCityId: source.id,
+          targetCityId: target.id,
+          commanderId: group[0]!.id,
+          officerIds: group.map(({ id }) => id),
+          troops: groupTroops,
+          supplyFood,
+        };
+        const commandBonus = advanced ? (group[0]!.baseAttributes.command - 50) / 10 : 0;
+        add(
+          command,
+          bounded(76 + (groupRatio - minimumRatio) * 22 + (target.factionId === null ? 6 : 0)
+            + (targetIsPlayer ? 50 : 0) + (stalled ? 60 : 0) + commandBonus, 76, stalled ? 180 : 150),
+        );
       }
     }
   }
   const multiFront = rivals.size >= 2;
   const activeTruces = state.diplomacy.filter((relation) => relation.factionIds.includes(factionId) && relation.status === 'truce').length;
   for (const [targetFactionId, threatRatio] of rivals) {
-    if (multiFront && activeTruces < 1) {
-      add({ type: 'proposeTruce', factionId, targetFactionId, durationMonths: advanced ? 3 : 2 }, bounded(68 + (threatRatio - 1) * 18, 68, 82));
+    if (multiFront && activeTruces < 1 && !truceAttempted) {
+      add({ type: 'proposeTruce', factionId, targetFactionId, durationMonths: advanced ? 4 : 3 }, bounded(88 + (threatRatio - 1) * 8, 84, 92));
     }
     // Absorbing a faction counts toward this month's expansion as well.
     if (!firstMonth && !alreadyExpanded && state.cities.filter(({ factionId }) => factionId === targetFactionId).length === 1) {
       const command: Command = { type: 'demandSurrender', factionId, targetFactionId };
       const terms = previewCommand(state, command);
-      if (terms.valid) add(command, 86 + 9 * (terms.successProbability ?? 0));
+      if (terms.valid) add(command, 100 + 10 * (terms.successProbability ?? 0));
     }
   }
   return candidates.sort((a, b) => b.score - a.score).find(({ command }) => previewCommand(state, command).valid)?.command

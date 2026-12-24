@@ -274,17 +274,20 @@ test('terrain movement and attack range respond to troop type, mount, and slow',
     { x: 0, y: 1, terrain: 'mountain' }, { x: 0, y: 2, terrain: 'water' }];
   const attack = { type: 'battleAttack', attackerUnitId: actor.id, defenderUnitId: target.id };
   const canReach = (x, y) => computeReachableTiles(state, actor.id).some((point) => point.x === x && point.y === y);
-  for (const troopType of ['mobile', 'guard', 'naval']) {
-    const officer = state.officers[0]; officer.troopType = troopType;
+  const officer = state.officers[0];
+  officer.equipmentIds = officer.equipmentIds.filter((id) => state.equipment.find((item) => item.id === id)?.category !== 'mount');
+  for (const [troopType, reachable] of [['mobile', true], ['guard', false], ['naval', true]]) {
+    officer.troopType = troopType;
     assert.equal(previewCommand(state, attack).valid, troopType === 'naval');
-    assert.equal(canReach(0, 2), true);
+    assert.equal(canReach(0, 2), reachable);
   }
-  state.officers[0].equipmentIds.push('equipment-009');
+  officer.troopType = 'guard';
+  assert.equal(canReach(0, 2), false);
+  officer.equipmentIds.push('equipment-009');
   state.equipment[8].holderOfficerId = 'officer-001';
   assert.equal(canReach(0, 2), true);
-  const beforeSlow = computeReachableTiles(state, actor.id).length;
   actor.statusEffects = [{ kind: 'slowed', remainingRounds: 2 }];
-  assert.ok(computeReachableTiles(state, actor.id).length <= beforeSlow);
+  assert.equal(canReach(0, 2), false);
 });
 
 for (const ruleMode of ['classic', 'modernized']) for (const playerFactionId of playerIds) {
@@ -321,6 +324,7 @@ for (const scenarioId of ['five-city', 'national-campaign']) {
     const save = saveGame(state);
     assert.throws(() => loadGame('{'), SaveRejectedError);
     for (const tamper of [
+      (envelope) => { envelope.saveVersion = 99; },
       (envelope) => { envelope.stateDigest = '0000000000000000'; },
       (envelope) => { envelope.prng.cursor += 1; },
       (envelope) => { envelope.state.prng = seedPrng(20); envelope.stateDigest = stateDigest(envelope.state); },

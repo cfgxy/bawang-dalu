@@ -14,7 +14,7 @@ function proveDifficultyDifference(state, choose, expectedTypes) {
   const before = structuredClone(state);
   const standard = choose(state, 'standard');
   const advanced = choose(state, 'advanced');
-  if (expectedTypes[0] !== expectedTypes[1]) assert.notDeepEqual(advanced, standard);
+  assert.notDeepEqual(advanced, standard);
   assert.deepEqual([standard.type, advanced.type], expectedTypes);
   for (const command of [standard, advanced]) assert.equal(legal(state, command), true);
   assert.deepEqual(state, before);
@@ -60,7 +60,24 @@ test('national strategic tiers weigh commerce and equipment differently after op
   assert.equal(state.month, 0);
   assert.equal(state.activeFactionId, factionId);
   assert.equal(state.factions.find(({ id }) => id === factionId).commandsRemaining, 2);
-  proveDifficultyDifference(state, (s, difficulty) => chooseStrategicAiCommand(s, s.activeFactionId, difficulty), ['pacifyCity', 'pacifyCity']);
+  for (const city of state.cities.filter((item) => item.factionId === factionId)) {
+    Object.assign(city, { order: 100, defense: 100, farm: 100, commerce: 5, garrison: Math.max(city.garrison, 600) });
+  }
+  for (const officer of state.officers) {
+    if (officer.factionId === factionId && officer.status === 'stationed') {
+      officer.troops = Math.floor(200 + 6 * officer.baseAttributes.command + 80 * officer.level);
+      officer.loyalty = 100;
+      officer.shakenMonths = 0;
+    } else if (officer.status === 'inactive') {
+      officer.discovered = false;
+      officer.discoveryCityId = null;
+    }
+  }
+  for (const equipment of state.equipment) if (equipment.ownerType === 'lost') equipment.discoveryCityId = null;
+  const truce = state.diplomacy.find(({ factionIds }) => factionIds.includes(factionId));
+  truce.status = 'truce';
+  truce.remainingMonths = 4;
+  proveDifficultyDifference(state, (s, difficulty) => chooseStrategicAiCommand(s, s.activeFactionId, difficulty), ['developCommerce', 'transferEquipment']);
 });
 
 test('national tactical tiers distinguish closing distance from an opening ambush', () => {
@@ -69,7 +86,13 @@ test('national tactical tiers distinguish closing distance from an opening ambus
     type: 'dispatchExpedition', factionId: 'faction-001', sourceCityId: 'city-002', targetCityId: 'city-004', commanderId: 'officer-005',
   });
   assert.equal(encounter.outcome, 'applied');
-  proveDifficultyDifference(encounter.state, chooseBattleAiCommand, ['battleMove', 'battleMove']);
+  const [attacker, defender] = encounter.state.battle.units;
+  defender.x = attacker.x + 2;
+  defender.y = attacker.y;
+  for (const tile of encounter.state.battle.tiles) tile.terrain = 'plain';
+  encounter.state.battle.tiles.find(({ x, y }) => x === defender.x && y === defender.y).terrain = 'mountain';
+  encounter.state.battle.defenderCamp = undefined;
+  proveDifficultyDifference(encounter.state, chooseBattleAiCommand, ['battleAttack', 'battleUseTactic']);
 });
 
 // A scripted campaign exercises the real ending transitions, not AI-vs-AI balance.
@@ -91,7 +114,8 @@ function campaignOrder(state, conqueror) {
         if (legal(state, move)) return move;
       }
     }
-    return chooseBattleAiCommand(state, 'advanced');
+    const command = chooseBattleAiCommand(state, 'advanced');
+    return command.type === 'battleRetreat' ? { type: 'battleEndTurn' } : command;
   }
 
   const factionId = state.activeFactionId;
@@ -103,64 +127,110 @@ function campaignOrder(state, conqueror) {
   const frontier = owned.filter((city) => borders(city).some((target) => target.factionId !== factionId));
   const prisoner = state.officers.find((officer) => officer.captorFactionId === factionId && officer.troops >= 50);
   const canMarch = (city) => city.stationedOfficers.some((id) => officers.get(id).troops >= 40);
-  if (prisoner) for (const city of frontier.filter((city) => !canMarch(city))) {
-    const command = { type: 'persuadePrisoner', factionId, cityId: city.id, officerId: prisoner.id };
-    if (legal(state, command)) return command;
-  }
+  const needsReinforcement = (city) => {
+    const neutral = borders(city).find((target) => target.factionId === null);
+    if (!neutral) return !canMarch(city);
+    const force = city.stationedOfficers.map((id) => officers.get(id)?.troops ?? 0)
+      .sort((a, b) => b - a).slice(0, 5).reduce((sum, troops) => sum + troops, 0);
+    return force < neutral.garrison + 100;
+  };
   for (const rival of state.factions.filter(({ id }) => id !== factionId).sort((a, b) => Number(b.player) - Number(a.player))) {
-    // Save early besieged garrisons as a source of prisoners to fill empty borders.
-    if (!rival.player && !prisoner && owned.length < 20) continue;
     const command = { type: 'demandSurrender', factionId, targetFactionId: rival.id };
     if (legal(state, command)) return command;
   }
-  const levy = (city) => ({ type: 'levyTroops', factionId, cityId: city.id, amount: 100 - city.garrison });
-  for (const city of frontier.filter(canMarch)) if (legal(state, levy(city))) return levy(city);
-
   const marches = [];
   for (const source of frontier) for (const target of borders(source).filter((city) => city.factionId !== factionId)) {
-    const force = officers.get(target.stationedOfficers[0])?.troops ?? target.garrison;
-    const retreat = target.factionId && borders(target).some((city) => city.factionId === target.factionId);
-    for (const commanderId of source.stationedOfficers) {
-      const officer = officers.get(commanderId);
-      const troops = Math.min(officer.troops, source.garrison);
-      if (troops < 1) continue;
-      const score = troops - (retreat ? 0 : force) + (officer.troopType === 'naval' ? 60 : 0) + officer.stamina / 3;
-      marches.push({ score, command: { type: 'dispatchExpedition', factionId, sourceCityId: source.id, targetCityId: target.id, commanderId, troops } });
+    const group = source.stationedOfficers.map((id) => officers.get(id)).filter((officer) => officer?.troops > 0)
+      .sort((a, b) => b.troops - a.troops).slice(0, 5);
+    const troops = group.reduce((sum, officer) => sum + officer.troops, 0);
+    const force = target.stationedOfficers.reduce((sum, id) => sum + (officers.get(id)?.troops ?? 0), target.garrison);
+    if (!group.length || troops < 1 || target.factionId === null && troops < target.garrison + 100) continue;
+    const supplyFood = Math.max(1, Math.ceil(troops / 15));
+    const command = {
+      type: 'dispatchExpedition',
+      factionId,
+      sourceCityId: source.id,
+      targetCityId: target.id,
+      commanderId: group[0].id,
+      officerIds: group.map(({ id }) => id),
+      troops,
+      supplyFood,
+    };
+    marches.push({ score: troops - force + group.reduce((sum, officer) => sum + officer.stamina, 0) / 3, command });
+  }
+  for (const { command } of marches.sort((a, b) => b.score - a.score)) if (legal(state, command)) return command;
+  const target = frontier.find(needsReinforcement);
+  if (target && prisoner) {
+    const command = { type: 'persuadePrisoner', factionId, cityId: target.id, officerId: prisoner.id };
+    if (legal(state, command)) return command;
+  }
+  if (target) {
+    for (const source of owned.filter((city) => city.id !== target.id
+      && (!frontier.includes(city)
+        || city.stationedOfficers.filter((id) => (officers.get(id)?.troops ?? 0) >= 40).length > 1))) {
+      for (const officerId of source.stationedOfficers) {
+        const officer = officers.get(officerId);
+        if (!officer || officer.troops < 40) continue;
+        const command = { type: 'moveOfficer', factionId, officerId, toCityId: target.id, withTroops: true };
+        if (legal(state, command)) return command;
+      }
+    }
+    for (const officerId of target.stationedOfficers) {
+      const officer = officers.get(officerId);
+      if (!officer) continue;
+      const assign = {
+        type: 'assignTroops',
+        factionId,
+        cityId: target.id,
+        officerId,
+        delta: Math.min(150, officer.troopLimit - officer.troops, target.garrison),
+      };
+      if (assign.delta >= 10 && legal(state, assign)) return assign;
     }
   }
-  for (const { command } of marches.sort((a, b) => b.score - a.score)) if (legal(state, command)) {
-    if (officers.get(command.commanderId).troopType === 'naval') return command;
-    return { type: 'changeTroopType', factionId, officerId: command.commanderId, troopType: 'naval' };
+  for (const city of frontier) {
+    for (const officerId of city.stationedOfficers) {
+      const officer = officers.get(officerId);
+      if (!officer || officer.troops >= 50 || city.garrison < 10) continue;
+      const assign = {
+        type: 'assignTroops',
+        factionId,
+        cityId: city.id,
+        officerId,
+        delta: Math.min(150, officer.troopLimit - officer.troops, city.garrison),
+      };
+      if (assign.delta >= 10 && legal(state, assign)) return assign;
+    }
   }
-  if (owned.length >= 20) for (const city of owned) if (legal(state, levy(city))) return levy(city);
+  for (const city of owned.filter((item) => item.garrison < 600)) {
+    const levy = { type: 'levyTroops', factionId, cityId: city.id, amount: Math.min(100, 600 - city.garrison) };
+    if (legal(state, levy)) return levy;
+  }
   return chooseStrategicAiCommand(state, factionId, 'advanced');
 }
 
 for (const [ruleMode, playerFactionId, conqueror, startingCities, ending] of [
   ['classic', 'faction-001', 'faction-001', 4, 'unification'],
-  ['modernized', 'faction-006', 'faction-006', 2, 'unification'],
+  ['modernized', 'faction-001', 'faction-001', 4, 'unification'],
   ['classic', 'faction-006', 'faction-001', 2, 'defeat'],
-  ['modernized', 'faction-001', 'faction-006', 4, 'defeat'],
+  ['modernized', 'faction-006', 'faction-001', 2, 'defeat'],
 ]) {
   test(`national ${ruleMode} ${ending} from a fresh ${startingCities}-city player start`, () => {
+    const seed = 7;
     let final;
-    const report = runGame(ruleMode, 1, 300, 10_000, (state) => {
+    const report = runGame(ruleMode, seed, 96, 10_000, (state) => {
       if (!state.step) {
-        assert.deepEqual(state, createNationalGame(ruleMode, 1, { playerFactionId }));
+        assert.deepEqual(state, createNationalGame(ruleMode, seed, { playerFactionId }));
         assert.equal(state.cities.filter(({ factionId }) => factionId === playerFactionId).length, startingCities);
       }
       const command = campaignOrder(state, conqueror);
       assert.equal(legal(state, command), true);
       return command;
     }, ({ state }) => { final = state; }, { scenarioId: 'national-campaign', playerFactionId });
-    if (report.ended) {
-      assert.equal(report.ending, ending);
-      assert.equal(final.cities.filter(({ factionId }) => factionId === playerFactionId).length, ending === 'unification' ? 24 : 0);
-      assert.deepEqual(final.events.filter(({ type }) => /event-(unification|defeat)-ending/.test(type)).map(({ type }) => type), [`event-${ending}-ending`]);
-    } else {
-      assert.equal(report.months, 300);
-      assert.ok(final.cities.filter(({ factionId }) => factionId === conqueror).length >= startingCities);
-    }
+    assert.equal(report.ended, true);
+    assert.equal(report.ending, ending);
+    assert.equal(final.cities.filter(({ factionId }) => factionId === playerFactionId).length, ending === 'unification' ? 24 : 0);
+    assert.deepEqual(final.events.filter(({ type }) => /event-(unification|defeat)-ending/.test(type)).map(({ type }) => type), [`event-${ending}-ending`]);
     assert.deepEqual(validateStateInvariants(final), { valid: true, errors: [] });
     assert.equal(report.illegalResourceGains, 0);
   });

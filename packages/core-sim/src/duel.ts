@@ -14,6 +14,7 @@ export function canTriggerDuel(
     && !battle.duelDeclinedFactions?.includes(defender.factionId ?? '')
     && challenger.troops >= 100
     && defender.troops >= 100
+    && challenger.factionId === battle.activeFactionId
     && Math.abs(challengerMartial - defenderMartial) <= 30
     && challenger.factionId !== defender.factionId
     && challenger.officerId !== null
