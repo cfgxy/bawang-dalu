@@ -159,11 +159,8 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
     if (alreadyExpanded || cooledCities.has(source.id) || shortFood || source.starving || (source.cooldownMonths ?? 0) > 0) continue;
     for (const { city: target, edge } of adjacent) {
       if (target.factionId === factionId || (target.factionId !== null && !threats.some(({ city }) => city.id === target.id))
-        || (firstMonth && target.factionId !== null)
-        || (state.year === SCENARIO_START_YEAR && state.month < 12 && target.rank === 'capital'
-          && state.factions.some((faction) => faction.id === target.factionId && faction.player))) continue;
+        || (firstMonth && target.factionId !== null)) continue;
       const defense = evaluateCityDefensePower(state, target, edge.routeKind);
-      const targetIsPlayer = state.factions.some((faction) => faction.id === target.factionId && faction.player);
       const vulnerable = target.factionId === null || !stationed(state, target).length
         || !neighbors(target).some(({ city }) => city.factionId === target.factionId);
       const group = commanders.filter((officer) => officer.troops > 0).slice()
@@ -174,10 +171,9 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
       const groupRatio = groupPower / Math.max(1, defense);
       // Carry enough food for gate attacks and the advance to the enemy camp.
       const supplyFood = Math.max(1, Math.ceil(groupTroops / 15));
-      let minimumRatio: number;
-      if (stalled) minimumRatio = vulnerable ? 1 : 1.2;
-      else if (targetIsPlayer) minimumRatio = 1.15;
-      else minimumRatio = vulnerable ? 1.8 : 2.4;
+      let minimumRatio = vulnerable ? 1.25 : 2.4;
+      if (target.rank === 'capital') minimumRatio = 4;
+      if (stalled) minimumRatio = vulnerable ? 1 : 1.15;
       if (group.length > 0 && groupTroops >= 55 && source.food >= supplyFood && groupRatio >= minimumRatio) {
         const command: Command = {
           type: 'dispatchExpedition',
@@ -193,7 +189,7 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
         add(
           command,
           bounded(76 + (groupRatio - minimumRatio) * 22 + (target.factionId === null ? 6 : 0)
-            + (targetIsPlayer ? 50 : 0) + (stalled ? 60 : 0) + commandBonus, 76, stalled ? 180 : 150),
+            + (stalled ? 60 : 0) + commandBonus, 76, stalled ? 180 : 150),
         );
       }
     }

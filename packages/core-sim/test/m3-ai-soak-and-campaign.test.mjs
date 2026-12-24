@@ -211,9 +211,9 @@ function campaignOrder(state, conqueror) {
 
 for (const [ruleMode, playerFactionId, conqueror, startingCities, ending] of [
   ['classic', 'faction-001', 'faction-001', 4, 'unification'],
-  ['modernized', 'faction-001', 'faction-001', 4, 'unification'],
+  ['modernized', 'faction-006', 'faction-006', 2, 'unification'],
   ['classic', 'faction-006', 'faction-001', 2, 'defeat'],
-  ['modernized', 'faction-006', 'faction-001', 2, 'defeat'],
+  ['modernized', 'faction-001', 'faction-006', 4, 'defeat'],
 ]) {
   test(`national ${ruleMode} ${ending} from a fresh ${startingCities}-city player start`, () => {
     const seed = 7;
