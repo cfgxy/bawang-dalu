@@ -14,6 +14,14 @@ test('v3 fire and wind previews expose deterministic HUD data without sampling r
 test('v3 battle UI carries per-tile fire state and tactical command controls', () => {
   const source = readFileSync(new URL('../../src/BattleView.tsx', import.meta.url), 'utf8');
   for (const id of ['wind-now', 'wind-next', 'supply-left', 'supply-next-cost', 'fire-risk-attacker', 'fire-risk-defender', 'action-wind', 'action-water-quench', 'action-douse', 'data-fuel=', 'data-effective-fuel=', 'data-state=', 'data-ttl=', 'skip-fx', 'melee-stage']) assert.ok(source.includes(id), `${id} should be wired into the battle view`);
+  assert.match(source, /isGate && gate && gate\.gateHp > 0 && <span className="tile-caption"/);
+  assert.match(source, /intent === 'water-quench' \? view\.waterQuenchTiles/);
+  assert.match(source, /intent === 'douse' \? view\.douseTiles/);
+  const canvas = readFileSync(new URL('../../src/GameCanvas.tsx', import.meta.url), 'utf8');
+  assert.match(canvas, /selectable\.has\(pointKey\(tile\)\)/);
+  assert.match(canvas, /ctx\.translate\(x2, y2\)/);
+  const panel = readFileSync(new URL('../../src/StrategicPanel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /battle-map-preview-\$\{formationTarget\.id\}/);
 });
 
 test('duel preview only permits an action during an active duel and keeps the UI skip separate', () => {

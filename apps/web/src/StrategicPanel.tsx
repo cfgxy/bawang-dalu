@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
-import { derivedOfficerAttributes, evaluateCityDefensePower, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
+import { createV3CityBattleMap, derivedOfficerAttributes, evaluateCityDefensePower, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
 import type { City, Command, DelegationPolicy, DomesticCommand, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
@@ -10,6 +10,7 @@ import { cityRank, neighborId, rankLabel, routeLabel } from './strategicMap.js';
 import { OfficerDetail } from './OfficerDetails.js';
 import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
+import { paintV3Tile } from './assets/BattleSprites.js';
 type Action = { id: string; label: string; command: Command };
 
 export function StrategicPanel({ session, city, activeDock = null, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, hideEndTurn = false }: {
@@ -34,6 +35,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const [withTroops, setWithTroops] = useState(true);
   const [transportResource, setTransportResource] = useState<'food' | 'gold'>('food');
   const openingChip = useRef<HTMLButtonElement>(null);
+  const formationPreviewRef = useRef<HTMLCanvasElement>(null);
   const detail = city.stationedOfficers.includes(detailId) ? state.officers.find(({ id }) => id === detailId) : undefined;
   const closeDetail = () => { setDetail(''); openingChip.current?.focus(); };
   useEffect(() => {
@@ -148,6 +150,23 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     return sum + member.troops * (1 + (attributes.martial + attributes.command) / 400);
   }, 0));
   const formationTarget = state.cities.find((item) => item.id === toCityId);
+  useEffect(() => {
+    if (!formationOpen || !formationTarget || state.ruleset !== 'v3-p1') return;
+    const canvas = formationPreviewRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const map = createV3CityBattleMap(formationTarget.id, formationTarget.defense);
+    const tw = canvas.width / map.width;
+    const th = canvas.height / map.height;
+    for (const tile of map.tiles) {
+      const x = tile.x * tw; const y = tile.y * th;
+      paintV3Tile(ctx, tile, x, y, tw, th, 1);
+      ctx.strokeStyle = '#25271F'; ctx.lineWidth = .7; ctx.strokeRect(x, y, tw, th);
+      if (tile.terrain === 'gate') { ctx.fillStyle = '#F4E6C5'; ctx.beginPath(); ctx.arc(x + tw / 2, y + th / 2, 2, 0, Math.PI * 2); ctx.fill(); }
+      if (tile.hasWarehouse) { ctx.fillStyle = '#F5C85B'; ctx.beginPath(); ctx.arc(x + tw / 2, y + th / 2, 2.5, 0, Math.PI * 2); ctx.fill(); }
+      if ((tile.fuel ?? 0) >= 3) { ctx.fillStyle = '#D07339'; ctx.fillRect(x + tw - 3, y + 1, 2, 2); }
+    }
+  }, [formationOpen, formationTarget, state.ruleset]);
   const targetPower = formationTarget
     ? Math.round(evaluateCityDefensePower(state, formationTarget, routes.get(formationTarget.id)?.routeKind))
     : 0;
@@ -249,6 +268,10 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
             <p data-testid="formation-power-player">己方兵力 {formationTroops} · 战力 {formationPower}</p>
             <p data-testid="formation-power-target">目标守军 {formationTarget?.garrison ?? 0} · 战力 {targetPower}</p>
           </div>
+          {state.ruleset === 'v3-p1' && formationTarget && <div className="formation-map-wrap">
+            <canvas ref={formationPreviewRef} data-testid={`battle-map-preview-${formationTarget.id}`} className="formation-map-preview" width={180} height={140} aria-label={`${formationTarget.name}战场地形预览`} />
+            <small>城门 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).gates.length} · 粮仓 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).tiles.filter((tile) => tile.hasWarehouse).length} · 高燃格 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).tiles.filter((tile) => tile.fuel === 3).length}</small>
+          </div>}
           <label className="field">编队粮草<input data-testid="formation-supply" type="number" min={1} value={quantity} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
           <div className="formation-actions">
             <button type="button" data-testid="formation-confirm" disabled={!formationPreview.valid} onClick={() => {

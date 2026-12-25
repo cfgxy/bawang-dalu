@@ -14,16 +14,17 @@ export function unitName(state: State, unit: BattleUnit) {
   return `${officerName(state, unit.officerId)} · ${factionName(state, unit.factionId)}`;
 }
 
-function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: number, reachable: ReadonlySet<string>, actor: string, target: string) {
+function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: number, reachable: ReadonlySet<string>, actor: string, target: string, intent: string, selectable: ReadonlySet<string>) {
   const battle = state.battle!;
   const cols = battle.width ?? 7; const rows = battle.height ?? 5;
   const tw = w / cols; const th = h / rows;
+  const fireTargets = new Set(state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' ? previewWindAndFire(state).spreadCandidates.map((item) => item.targetTileId) : []);
   const active = battle.units.find(({ id }) => id === actor);
   const gateTarget = target.match(/^gate:(\d+),(\d+)$/);
   for (const tile of battle.tiles) {
     const x = tw * tile.x;
     const y = th * tile.y;
-    if (state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign') paintV3Tile(ctx, tile, x, y, tw, th, battle.round);
+    if (state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign') paintV3Tile(ctx, { ...tile, threatened: fireTargets.has(`${tile.x},${tile.y}`) }, x, y, tw, th, battle.round);
     else paintTerrain(ctx, tile.terrain, x, y, tw, th);
     ctx.strokeStyle = '#172321';
     ctx.lineWidth = 1;
@@ -52,12 +53,18 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
       }
       ctx.restore();
     }
+    if (selectable.has(pointKey(tile))) {
+      const color = intent === 'water-quench' ? '#62D4E8' : intent === 'douse' ? '#79E09E' : '#FFA25B';
+      ctx.save(); ctx.fillStyle = `${color}24`; ctx.fillRect(x + 3, y + 3, tw - 6, th - 6);
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.strokeRect(x + 4, y + 4, tw - 8, th - 8); ctx.restore();
+    }
   }
   if (state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign') {
     const wind = previewWindAndFire(state);
     for (const candidate of wind.spreadCandidates) {
       const [sx, sy] = candidate.sourceTileId.split(',').map(Number); const [tx, ty] = candidate.targetTileId.split(',').map(Number);
-      ctx.save(); ctx.strokeStyle = '#F4C36A'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo((sx! + .5) * tw, (sy! + .5) * th); ctx.lineTo((tx! + .5) * tw, (ty! + .5) * th); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+      const x1 = (sx! + .5) * tw; const y1 = (sy! + .5) * th; const x2 = (tx! + .5) * tw; const y2 = (ty! + .5) * th; const angle = Math.atan2(y2 - y1, x2 - x1);
+      ctx.save(); ctx.strokeStyle = '#F4C36A'; ctx.fillStyle = '#F4C36A'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); ctx.translate(x2, y2); ctx.rotate(angle); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-7, -4); ctx.lineTo(-7, 4); ctx.closePath(); ctx.fill(); ctx.restore();
     }
   }
   for (const gate of battle.gates?.filter(({ gateHp }) => gateHp > 0) ?? []) {
@@ -125,8 +132,8 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
   }
 }
 
-export function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '', layers, season }: {
-  state: State; reachable?: ReadonlySet<string>; actor?: string; target?: string; selectedCity?: string; layers?: StrategicLayers; season?: StrategicSeason;
+export function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '', intent = 'attack', selectable = new Set(), layers, season }: {
+  state: State; reachable?: ReadonlySet<string>; actor?: string; target?: string; selectedCity?: string; intent?: string; selectable?: ReadonlySet<string>; layers?: StrategicLayers; season?: StrategicSeason;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
@@ -139,7 +146,7 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
       const ratio = window.devicePixelRatio || 1;
       canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      if (state.battle) drawBattle(ctx, state, width, height, reachable ?? new Set(), actor, target);
+      if (state.battle) drawBattle(ctx, state, width, height, reachable ?? new Set(), actor, target, intent, selectable);
       else drawMap(ctx, state, width, height, selectedCity, layers, season);
     };
     paint();
@@ -147,7 +154,7 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
     const observer = new ResizeObserver(paint);
     observer.observe(canvas);
     return () => { observer.disconnect(); canvas.removeEventListener('battle-portrait-ready', paint); };
-  }, [state, reachable, actor, target, selectedCity, layers, season]);
+  }, [state, reachable, actor, target, selectedCity, intent, selectable, layers, season]);
   const board = state.battle ? `${state.battle.width ?? 7}×${state.battle.height ?? 5}` : '';
   return <canvas ref={ref} data-testid="game-canvas" role="img" aria-label={state.battle ? `${board}战术地图` : `${scenarioTitle[state.scenarioId]}战略地图`} />;
 }
