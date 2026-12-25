@@ -1,4 +1,5 @@
 import type { BattleTile, City, Terrain } from './types.js';
+export { createV3CityBattleMap, v3CityMapIds } from './v3CityMaps.js';
 
 export type BattleMapTemplate = 'central-citadel' | 'jiangdong-waterfront' | 'bashu-mountain-pass' | 'northern-plains';
 

@@ -2,6 +2,7 @@ import { dispatchCommand, previewCommand } from './index.js';
 import { computeReachableTiles, troopProfiles } from './battle.js';
 import { aiShouldTriggerTacticalRetreat, tacticChancePercent, tacticDamage } from './m1Formulas.js';
 import { derivedOfficerAttributes } from './scenario.js';
+import { chooseV3NationalBattleCommand } from './nationalAi.js';
 import { monthlyCityConsumption } from './factions.js';
 import { officerCarryCap } from './nationalEconomy.js';
 import { runGame, type AiGameReport } from './gameRunner.js';
@@ -195,6 +196,11 @@ export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = s
     };
     const command: Command = { type: 'battleRespondDuel', response: strength(challengedUnitId) >= strength(challengerUnitId) ? 'accept' : 'decline' };
     return legal(command) ? command : fallback;
+  }
+
+  if (battle.ruleset === 'v3-p1' && battle.scenarioId === 'national-campaign') {
+    const command = chooseV3NationalBattleCommand(state);
+    if (command) return command;
   }
 
   const own = battle.units.filter((unit) => unit.factionId === battle.activeFactionId && unit.troops > 0);

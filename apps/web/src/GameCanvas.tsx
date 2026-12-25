@@ -1,26 +1,31 @@
 import { useLayoutEffect, useRef } from 'react';
+import { previewWindAndFire } from '@bawang-dalu/core-sim';
 import type { BattleUnit, State } from '@bawang-dalu/core-sim';
 import { factionName, officerName, scenarioTitle } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
-import { paintStatus, paintTerrain, paintTroop } from './assets/BattleSprites.js';
-import { drawMap } from './strategicMap.js';
+import { resolvePortraitEntry } from './assets/OfficerPortrait.js';
+import { paintStatus, paintTerrain, paintTroop, paintV3Tile } from './assets/BattleSprites.js';
+import { drawMap, type StrategicLayers, type StrategicSeason } from './strategicMap.js';
 
 export type Point = { x: number; y: number };
 export const pointKey = ({ x, y }: Point) => `${x}-${y}`;
+const battlePortraits = new Map<string, HTMLImageElement>();
 export function unitName(state: State, unit: BattleUnit) {
   return `${officerName(state, unit.officerId)} · ${factionName(state, unit.factionId)}`;
 }
 
-function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: number, reachable: ReadonlySet<string>, actor: string, target: string) {
+function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: number, reachable: ReadonlySet<string>, actor: string, target: string, intent: string, selectable: ReadonlySet<string>) {
   const battle = state.battle!;
   const cols = battle.width ?? 7; const rows = battle.height ?? 5;
   const tw = w / cols; const th = h / rows;
+  const fireTargets = new Set(state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' ? previewWindAndFire(state).spreadCandidates.map((item) => item.targetTileId) : []);
   const active = battle.units.find(({ id }) => id === actor);
   const gateTarget = target.match(/^gate:(\d+),(\d+)$/);
   for (const tile of battle.tiles) {
     const x = tw * tile.x;
     const y = th * tile.y;
-    paintTerrain(ctx, tile.terrain, x, y, tw, th);
+    if (state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign') paintV3Tile(ctx, { ...tile, threatened: fireTargets.has(`${tile.x},${tile.y}`) }, x, y, tw, th, battle.round);
+    else paintTerrain(ctx, tile.terrain, x, y, tw, th);
     ctx.strokeStyle = '#172321';
     ctx.lineWidth = 1;
     ctx.strokeRect(x, y, tw, th);
@@ -47,6 +52,19 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
         ctx.fill(new Path2D('M6 0L-4-4L-2 0L-4 4Z'));
       }
       ctx.restore();
+    }
+    if (selectable.has(pointKey(tile))) {
+      const color = intent === 'water-quench' ? '#62D4E8' : intent === 'douse' ? '#79E09E' : '#FFA25B';
+      ctx.save(); ctx.fillStyle = `${color}24`; ctx.fillRect(x + 3, y + 3, tw - 6, th - 6);
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.strokeRect(x + 4, y + 4, tw - 8, th - 8); ctx.restore();
+    }
+  }
+  if (state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign') {
+    const wind = previewWindAndFire(state);
+    for (const candidate of wind.spreadCandidates) {
+      const [sx, sy] = candidate.sourceTileId.split(',').map(Number); const [tx, ty] = candidate.targetTileId.split(',').map(Number);
+      const x1 = (sx! + .5) * tw; const y1 = (sy! + .5) * th; const x2 = (tx! + .5) * tw; const y2 = (ty! + .5) * th; const angle = Math.atan2(y2 - y1, x2 - x1);
+      ctx.save(); ctx.strokeStyle = '#F4C36A'; ctx.fillStyle = '#F4C36A'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]); ctx.translate(x2, y2); ctx.rotate(angle); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-7, -4); ctx.lineTo(-7, 4); ctx.closePath(); ctx.fill(); ctx.restore();
     }
   }
   for (const gate of battle.gates?.filter(({ gateHp }) => gateHp > 0) ?? []) {
@@ -84,6 +102,14 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
     const officer = state.officers.find(({ id }) => id === unit.officerId);
     const size = Math.min(22, th * .27, tw * .32);
     paintTroop(ctx, officer?.troopType ?? 'guard', factionColors[factionName(state, unit.factionId)] ?? '#DDD7CE', x, y - th * .17, size);
+    if (state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' && officer) {
+      const entry = resolvePortraitEntry(officer);
+      if (entry) {
+        let image = battlePortraits.get(entry.id);
+        if (!image) { image = new Image(); battlePortraits.set(entry.id, image); image.src = `./portraits/${entry.id}.webp`; image.onload = () => { const canvas = ctx.canvas; if (canvas.isConnected) canvas.dispatchEvent(new Event('battle-portrait-ready')); }; }
+        if (image.complete && image.naturalWidth) { const radius = Math.max(9, Math.min(15, size * .5)); ctx.save(); ctx.beginPath(); ctx.arc(x, y - th * .17, radius, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(image, x - radius, y - th * .17 - radius, radius * 2, radius * 2); ctx.restore(); ctx.strokeStyle = '#F1D89E'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y - th * .17, radius, 0, Math.PI * 2); ctx.stroke(); }
+      }
+    }
     unit.statusEffects.forEach(({ kind }, index) => paintStatus(ctx, kind, x + (index - (unit.statusEffects.length - 1) / 2) * 13, y - th * .39));
     const labelWidth = Math.max(36, Math.min(tw - 8, 92));
     const labelTop = y + th * .09;
@@ -106,8 +132,8 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
   }
 }
 
-export function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '' }: {
-  state: State; reachable?: ReadonlySet<string>; actor?: string; target?: string; selectedCity?: string;
+export function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '', intent = 'attack', selectable = new Set(), layers, season }: {
+  state: State; reachable?: ReadonlySet<string>; actor?: string; target?: string; selectedCity?: string; intent?: string; selectable?: ReadonlySet<string>; layers?: StrategicLayers; season?: StrategicSeason;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
@@ -120,14 +146,15 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
       const ratio = window.devicePixelRatio || 1;
       canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      if (state.battle) drawBattle(ctx, state, width, height, reachable ?? new Set(), actor, target);
-      else drawMap(ctx, state, width, height, selectedCity);
+      if (state.battle) drawBattle(ctx, state, width, height, reachable ?? new Set(), actor, target, intent, selectable);
+      else drawMap(ctx, state, width, height, selectedCity, layers, season);
     };
     paint();
+    canvas.addEventListener('battle-portrait-ready', paint);
     const observer = new ResizeObserver(paint);
     observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [state, reachable, actor, target, selectedCity]);
+    return () => { observer.disconnect(); canvas.removeEventListener('battle-portrait-ready', paint); };
+  }, [state, reachable, actor, target, selectedCity, intent, selectable, layers, season]);
   const board = state.battle ? `${state.battle.width ?? 7}×${state.battle.height ?? 5}` : '';
   return <canvas ref={ref} data-testid="game-canvas" role="img" aria-label={state.battle ? `${board}战术地图` : `${scenarioTitle[state.scenarioId]}战略地图`} />;
 }

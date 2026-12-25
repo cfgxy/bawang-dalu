@@ -1,10 +1,11 @@
 import { drawUint32 } from './prng.js';
 import { maybeSettle } from './battle.js';
-import { mapTemplateForCity, generateBattleMap } from './battleMaps.js';
+import { mapTemplateForCity, generateBattleMap, createV3CityBattleMap } from './battleMaps.js';
 import { commandQuotaForCityCount, clamp, marketFoodPrices, monthlyFoodUse, officerCarryCap, tradeFood as calculateTradeFood } from './nationalEconomy.js';
 import { monthlyCityConsumption } from './factions.js';
 import { creditCityInventory } from './m1Formulas.js';
 import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollOverMonth, settleFactions, syncEquipmentOwnership } from './factions.js';
+import { initializeV3FireBattle } from './v3Fire.js';
 import type { Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile } from './types.js';
 
 export function cloneState<T>(value: T): T {
@@ -33,6 +34,13 @@ export function cloneState<T>(value: T): T {
       ...state.battle, tiles: state.battle.tiles.map((tile) => ({ ...tile })),
       units: state.battle.units.map((unit) => ({ ...unit, statusEffects: unit.statusEffects.map((effect) => ({ ...effect })) })),
       ...(state.battle.gates ? { gates: state.battle.gates.map((gate) => ({ ...gate })) } : {}),
+      ...(state.battle.windOverride ? { windOverride: { ...state.battle.windOverride } } : {}),
+      ...(state.battle.windUsedSides ? { windUsedSides: state.battle.windUsedSides.slice() } : {}),
+      ...(state.battle.fireAttempts ? { fireAttempts: state.battle.fireAttempts.slice() } : {}),
+      ...(state.battle.fireRoots ? { fireRoots: state.battle.fireRoots.map((root) => ({ ...root, tileIds: root.tileIds.slice() })) } : {}),
+      ...(state.battle.fireRoundStartTroops ? { fireRoundStartTroops: { ...state.battle.fireRoundStartTroops } } : {}),
+      ...(state.battle.fireDamageByUnit ? { fireDamageByUnit: { ...state.battle.fireDamageByUnit } } : {}),
+      ...(state.battle.fireMoraleByUnit ? { fireMoraleByUnit: { ...state.battle.fireMoraleByUnit } } : {}),
       ...(state.battle.attackerCamp ? { attackerCamp: { ...state.battle.attackerCamp } } : {}),
       ...(state.battle.defenderCamp ? { defenderCamp: { ...state.battle.defenderCamp } } : {}),
       ...(state.battle.duelDeclinedFactions ? { duelDeclinedFactions: state.battle.duelDeclinedFactions.slice() } : {}),
@@ -44,6 +52,11 @@ export function cloneState<T>(value: T): T {
     undoState: state.undoState && cloneState(state.undoState),
     undoAudit: state.undoAudit.map((entry) => ({ ...entry })), awards: state.awards.slice(),
   };
+  if (state.ruleset) Object.defineProperty(copy, 'ruleset', { value: state.ruleset, writable: true, configurable: true, enumerable: Object.prototype.propertyIsEnumerable.call(state, 'ruleset') });
+  if (copy.battle && state.battle?.scenarioId) Object.defineProperties(copy.battle, {
+    scenarioId: { value: state.battle.scenarioId, writable: true, configurable: true, enumerable: state.battle.ruleset === 'v3-p1' },
+    ruleset: { value: state.battle.ruleset ?? 'v2', writable: true, configurable: true, enumerable: state.battle.ruleset === 'v3-p1' },
+  });
   return copy as T;
 }
 
@@ -167,9 +180,11 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
   let tiles: BattleTile[] = Array.from({ length: national ? 63 : 35 }, (_, index) => ({ x: index % (national ? 9 : 7), y: Math.floor(index / (national ? 9 : 7)), terrain: 'plain' }));
   let mapTemplate: string | undefined;
   let gateDefense = target.defense;
-  let battleMap: ReturnType<typeof generateBattleMap> | undefined;
+  let battleMap: ReturnType<typeof generateBattleMap> | ReturnType<typeof createV3CityBattleMap> | undefined;
   if (national) {
-    battleMap = generateBattleMap(mapTemplateForCity(target), state.prng.state, target.defense);
+    battleMap = state.ruleset === 'v3-p1'
+      ? createV3CityBattleMap(target.id, target.defense)
+      : generateBattleMap(mapTemplateForCity(target), state.prng.state, target.defense);
     tiles = battleMap.tiles.map((item) => ({ ...item }));
     mapTemplate = battleMap.template;
     gateDefense = battleMap.gates.reduce((sum, gate) => sum + gate.gateHp, 0);
@@ -182,7 +197,15 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
     });
   }
   if (national && troops < totalOfficerTroops) sourceNext.garrison = Math.min(10000, sourceNext.garrison + totalOfficerTroops - troops);
-  next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides, activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense, maxGateHp: gateDefense, width: national ? 9 : 7, height: national ? 7 : 5, ...(mapTemplate ? { mapTemplate } : {}), attackerSupply: supply, tiles, units, pendingDuel: null, activeDuel: null, ...(national && battleMap ? { gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [] } : {}), attackerInitialTroops: troops, defenderInitialTroops: defenderTroops };
+  next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides, activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense, ...(state.ruleset === 'v3-p1' ? { ruleset: 'v3-p1', scenarioId: state.scenarioId, ...(national ? { mapRevision: 'v3-p1-24maps' } : {}) } : {}), maxGateHp: gateDefense, width: national ? 9 : 7, height: national ? 7 : 5, ...(mapTemplate ? { mapTemplate } : {}), attackerSupply: supply, tiles, units, pendingDuel: null, activeDuel: null, ...(national && battleMap ? { gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [] } : {}), attackerInitialTroops: troops, defenderInitialTroops: defenderTroops };
+  if (state.ruleset !== 'v3-p1') Object.defineProperties(next.battle, {
+    scenarioId: { value: state.scenarioId, writable: true, configurable: true, enumerable: false },
+    ruleset: { value: 'v2', writable: true, configurable: true, enumerable: false },
+  });
+  if (state.ruleset === 'v3-p1' && national) {
+    const windRoll = drawUint32(next.prng); next.prng = windRoll.next;
+    initializeV3FireBattle(next.battle, windRoll.value);
+  }
   next.phase = 'battle';
   next.undoState = null;
   factionFor(next, command.factionId)!.commandsRemaining -= 1;

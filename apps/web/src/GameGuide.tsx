@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createGame } from '@bawang-dalu/core-sim';
-import type { AiDifficulty, GameOptions, RuleMode, ScenarioId } from '@bawang-dalu/core-sim';
+import type { AiDifficulty, GameOptions, RuleMode, Ruleset, ScenarioId } from '@bawang-dalu/core-sim';
 import { FactionEmblem } from './assets/FactionEmblem.js';
 import { aiDifficultyLabel, modeLabel, scenarioLabel, scenarioTitle, tacticEffect, troopLabel } from './labels.js';
 
@@ -10,9 +10,11 @@ const modes = ['classic', 'modernized'] as const;
 const difficulties = ['standard', 'advanced'] as const;
 type Info = 'load' | 'tutorial' | 'help';
 
-export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onScenario, onOpen, onStart }: {
+export function NewGame({ seed, seedValid, mode, scenario, ruleset, onSeed, onMode, onScenario, onRuleset, onOpen, onStart }: {
   seed: string; seedValid: boolean; mode: RuleMode; scenario: ScenarioId;
+  ruleset: Ruleset;
   onSeed: (seed: string) => void; onMode: (mode: RuleMode) => void; onScenario: (scenario: ScenarioId) => void;
+  onRuleset: (ruleset: Ruleset) => void;
   onOpen: (kind: Info) => void; onStart: (options: GameOptions) => void;
 }) {
   const [playerFactionId, setFaction] = useState('faction-001');
@@ -25,11 +27,15 @@ export function NewGame({ seed, seedValid, mode, scenario, onSeed, onMode, onSce
       <p>{scenario === 'national-campaign' ? '河北旌旗南下，中原隔河相持。江东、荆襄与巴蜀各据其地，徐淮又成争途。择一方帅旗，经营城池，整编将领。' : '以五城演练经营与行军。相同规则、种子与指令序列将复现同一战局。'}</p>
       <form onSubmit={(event) => {
         event.preventDefault();
-        if (seedValid) onStart({ scenarioId: scenario, ...(scenario === 'national-campaign' ? { playerFactionId } : {}), ...(mode === 'modernized' ? { aiDifficulty: difficulty } : {}) });
+          if (seedValid) onStart({ scenarioId: scenario, ...(scenario === 'national-campaign' ? { playerFactionId, ruleset } : { ruleset: 'v2' }), ...(mode === 'modernized' ? { aiDifficulty: difficulty } : {}) });
       }}>
         <fieldset><legend>战役剧本</legend><div className="actions two">
-          {scenarioOrder.map((id) => <button type="button" key={id} data-testid={`scenario-${id}`} aria-pressed={scenario === id} onClick={() => onScenario(id)}>{scenarioLabel[id]}</button>)}
+          {scenarioOrder.map((id) => <button type="button" key={id} data-testid={`scenario-${id}`} aria-pressed={scenario === id} onClick={() => { onScenario(id); onRuleset(id === 'national-campaign' ? 'v3-p1' : 'v2'); }}>{scenarioLabel[id]}</button>)}
         </div></fieldset>
+        {scenario === 'national-campaign' && <fieldset data-testid="ruleset-choice"><legend>规则版本</legend><div className="actions two">
+          <button type="button" data-testid="ruleset-v3-p1" aria-pressed={ruleset === 'v3-p1'} onClick={() => onRuleset('v3-p1')}>v3.0 P1</button>
+          <button type="button" data-testid="ruleset-v2" aria-pressed={ruleset === 'v2'} onClick={() => onRuleset('v2')}>v2 兼容</button>
+        </div></fieldset>}
         {scenario === 'national-campaign' && <fieldset><legend>执掌势力</legend><div className="faction-choices">
           {lineup.factions.map(({ id, name }, index) => {
             const seat = ['中原·司兖', '河北·冀并', '江东·扬州', '荆州·襄汉', '益州·巴蜀', '徐淮·沛豫'][index];

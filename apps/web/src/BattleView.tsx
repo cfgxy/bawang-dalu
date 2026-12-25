@@ -1,14 +1,15 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { useState } from 'react';
-import { computeReachableTiles, derivedOfficerAttributes } from '@bawang-dalu/core-sim';
+import { useEffect, useState } from 'react';
+import { computeReachableTiles, derivedOfficerAttributes, previewWindAndFire } from '@bawang-dalu/core-sim';
 import type { Command, CommandPreview, PendingDuel, State } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, type Speed, CommandButton, playerPreview, PreviewReason, SelectField } from './controls.js';
 import { GameCanvas, pointKey, unitName } from './GameCanvas.js';
 import { battleLabel, mapTemplateLabel, percentage, statusLabel, tacticEffect, terrainLabel, troopLabel, troopTraits } from './labels.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
+import { factionColors } from './assets/FactionEmblem.js';
 
-export type CombatFeedback = { key: number; speed: Speed; from: { x: number; y: number }; to: { x: number; y: number }; tactic: boolean; success: boolean; text: string };
+export type CombatFeedback = { key: number; speed: Speed; from: { x: number; y: number }; to: { x: number; y: number }; tactic: boolean; success: boolean; text: string; attackerUnitId: string; attackerOfficerId: string; attackerName: string; attackerTroopType: string; attackerFactionColor: string; attackerTroops: number; defenderUnitId: string; defenderOfficerId: string; defenderName: string; defenderTroopType: string; defenderFactionColor: string; defenderBeforeTroops: number; defenderAfterTroops: number; isGateTarget: boolean; damage: number; moraleDelta: number };
 export function combatFeedback(previous: Session, next: Session, command: Command, speed: Speed): CombatFeedback | null {
   if (command.type !== 'battleAttack' && command.type !== 'battleUseTactic') return null;
   const tactic = command.type === 'battleUseTactic';
@@ -16,13 +17,22 @@ export function combatFeedback(previous: Session, next: Session, command: Comman
   const units = previous.state.battle?.units ?? [];
   const from = units.find(({ id }) => id === (tactic ? command.unitId : command.attackerUnitId));
   const targetId = tactic ? command.targetUnitId : command.defenderUnitId;
-  const gate = !tactic ? targetId.match(/^gate:(\d+),(\d+)$/) : null;
-  const to = units.find(({ id }) => id === targetId) ?? (gate ? { x: Number(gate[1]), y: Number(gate[2]) } : undefined);
+  const gate = !tactic && targetId ? targetId.match(/^gate:(\d+),(\d+)$/) : null;
+  const to = tactic && command.targetPoint ? command.targetPoint : units.find(({ id }) => id === targetId) ?? (gate ? { x: Number(gate[1]), y: Number(gate[2]) } : undefined);
   if (!from || !to || !event || !next.state.battle) return null;
   const damage = typeof event.damage === 'number' ? event.damage : 0;
+  const defenderBefore = targetId ? units.find(({ id }) => id === targetId) : undefined;
+  const defenderAfter = targetId ? next.state.battle.units.find(({ id }) => id === targetId) : undefined;
+  const attackerOfficer = previous.state.officers.find(({ id }) => id === from.officerId);
+  const defenderOfficer = previous.state.officers.find(({ id }) => id === defenderBefore?.officerId);
+  const attackerFactionName = previous.state.factions.find(({ id }) => id === from.factionId)?.name ?? '中立';
+  const defenderFactionName = previous.state.factions.find(({ id }) => id === defenderBefore?.factionId)?.name ?? '中立';
+  const moraleDelta = (defenderAfter?.morale ?? 0) - (defenderBefore?.morale ?? 0);
   const name = tactic ? previous.state.tactics.find(({ id }) => id === command.tacticId)?.name ?? '计谋' : '交锋';
   const success = !tactic || event.success === true;
-  return { key: next.eventLog.length, speed, from, to, tactic, success, text: !success ? `${name} · 未成` : damage > 0 ? `${name} · −${damage} 兵` : `${name} · 得手` };
+  return { key: next.eventLog.length, speed, from, to, tactic, success, text: !success ? `${name} · 未成` : damage > 0 ? `${name} · −${damage} 兵` : `${name} · 得手`,
+    attackerUnitId: from.id, attackerOfficerId: from.officerId ?? '', attackerName: attackerOfficer?.name ?? '攻方将领', attackerTroopType: attackerOfficer?.troopType ?? 'guard', attackerFactionColor: factionColors[attackerFactionName] ?? '#9A4C3D', attackerTroops: from.troops,
+    defenderUnitId: defenderBefore?.id ?? targetId ?? 'gate', defenderOfficerId: defenderBefore?.officerId ?? '', defenderName: defenderOfficer?.name ?? (gate ? '城门' : '守方将领'), defenderTroopType: defenderOfficer?.troopType ?? 'guard', defenderFactionColor: factionColors[defenderFactionName] ?? '#4C6C5E', defenderBeforeTroops: defenderBefore?.troops ?? 0, defenderAfterTroops: defenderAfter?.troops ?? 0, isGateTarget: Boolean(gate), damage, moraleDelta };
 }
 
 export function DuelMatchup({ state, pending }: { state: State; pending: PendingDuel }) {
@@ -44,10 +54,11 @@ export function DuelMatchup({ state, pending }: { state: State; pending: Pending
 export function useBattleView(session: Session) {
   const { state } = session;
   const battle = state.battle!;
+  const windFire = previewWindAndFire(state);
   const [actorChoice, setActor] = useState('');
   const [targetChoice, setTarget] = useState('');
   const [tacticChoice, setTactic] = useState('');
-  const [intent, setIntent] = useState<'move' | 'attack' | 'tactic'>('attack');
+  const [intent, setIntent] = useState<'move' | 'attack' | 'tactic' | 'water-quench' | 'douse'>('attack');
   const blocked = Boolean(battle.pendingDuel || battle.activeDuel?.status === 'active' || session.ending);
   const ai = canRunAi(session);
   const own = battle.units.filter((unit) => unit.factionId === battle.activeFactionId && unit.troops > 0);
@@ -66,6 +77,17 @@ export function useBattleView(session: Session) {
   const moveCandidate = { type: 'battleMove', unitId: actorId, x: -1, y: -1 } as const;
   const points = !ai && !blocked && actor && !actor.acted ? computeReachableTiles(state, actor.id) : [];
   const reachable = new Set(points.map(pointKey));
+  const waterQuenchTiles = new Set<string>();
+  const douseTiles = new Set<string>();
+  const fireTiles = new Set<string>();
+  for (const tile of battle.tiles) {
+    if (!ai && !blocked && actor) {
+      const point = { x: tile.x, y: tile.y };
+      if (playerPreview(session, { type: 'battleQuenchWater', unitId: actorId, ...point }).valid) waterQuenchTiles.add(pointKey(tile));
+      if (playerPreview(session, { type: 'battleDouseFire', unitId: actorId, ...point }).valid) douseTiles.add(pointKey(tile));
+      if (state.ruleset === 'v3-p1' && playerPreview(session, { type: 'battleUseTactic', unitId: actorId, tacticId: 'tactic-fire', targetPoint: point }).valid) fireTiles.add(pointKey(tile));
+    }
+  }
   const movePreview: CommandPreview = points[0]
     ? playerPreview(session, { ...moveCandidate, ...points[0] })
     : playerPreview(session, moveCandidate);
@@ -87,46 +109,78 @@ export function useBattleView(session: Session) {
   }
   function reset() { setActor(''); setTarget(''); setTactic(''); setIntent('attack'); }
   return { battle, blocked, ai, actorId, targetId, tacticId, intent, tactics, officer, reachable, movePreview, attack, tactic,
-    commands, setTarget, setTactic, setIntent, chooseUnit, reset };
+    commands, setTarget, setTactic, setIntent, chooseUnit, reset, waterQuenchTiles, douseTiles, fireTiles };
 }
 
 type BattleView = ReturnType<typeof useBattleView>;
 export function BattleStage({ session, view, onCommand, speed, feedback }: { session: Session; view: BattleView; onCommand: (cmd: Command) => void; speed: ReactNode; feedback: CombatFeedback | null }) {
+  const [compact, setCompact] = useState(false);
+  const [pendingTile, setPendingTile] = useState<{ x: number; y: number; command: Command; summary: string } | null>(null);
+  useEffect(() => { const update = () => setCompact(window.innerWidth <= 900 || window.innerHeight <= 460); update(); window.addEventListener('resize', update); return () => window.removeEventListener('resize', update); }, []);
   const { state } = session;
   const { battle, blocked, ai, reachable, actorId, targetId } = view;
+  const windFire = previewWindAndFire(state);
   const cols = battle.width ?? 7;
   const rows = battle.height ?? 5;
+  const showGateSummary = battle.type === 'siege' && (state.ruleset !== 'v3-p1' || Boolean((battle.gates && battle.gates.length > 0) || (!battle.gates && battle.gateDefense > 0)));
+  useEffect(() => {
+    if (!feedback || feedback.tactic || feedback.speed === 'skip') return;
+    const timer = window.setTimeout(() => document.querySelector(`[data-testid="melee-stage"][data-event-id="${feedback.key}"]`)?.setAttribute('data-phase', 'settled'), 900);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+  function runTileCommand(command: Command, tile: (typeof battle.tiles)[number]) {
+    if (state.ruleset === 'v3-p1' && compact) {
+      setPendingTile({ x: tile.x, y: tile.y, command, summary: `${terrainLabel[tile.terrain]} · 燃级 ${tile.fuel ?? 0} · ${tile.burnState ?? '干燥'}` });
+      return;
+    }
+    onCommand(command);
+    view.setIntent('attack');
+  }
   return <>
     <div className="stage-heading"><div><span className="eyebrow">战术地图</span><h2>{state.cities.find(({ id }) => id === battle.targetCityId)?.name} · {battleLabel[battle.type]}</h2>
-      {state.scenarioId === 'national-campaign' && <div className="battle-context"><span data-testid="battle-map-template">{mapTemplateLabel[battle.mapTemplate as keyof typeof mapTemplateLabel] ?? '中原城关'}</span><span data-testid="battle-supply">军粮 {battle.attackerSupply ?? 0}</span></div>}</div>
-      <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span>{speed}</div></div>
-    {battle.type === 'siege' && <div className="gate" data-testid="battle-gate-hp" data-hp={battle.gateDefense}>
+      {state.scenarioId === 'national-campaign' && <div className="battle-context"><span data-testid="battle-map-template">{state.ruleset === 'v3-p1' ? `一城一图 · ${state.cities.find(({ id }) => id === battle.targetCityId)?.name ?? ''}${state.cities.find(({ id }) => id === battle.targetCityId)?.region ? `（${state.cities.find(({ id }) => id === battle.targetCityId)?.region}）` : ''}` : mapTemplateLabel[battle.mapTemplate as keyof typeof mapTemplateLabel] ?? '中原城关'}</span><span data-testid="battle-supply">军粮 {battle.attackerSupply ?? 0}</span></div>}</div>
+      <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span>{state.ruleset === 'v3-p1' && <div className="wind-strip"><span data-testid="wind-now" data-dir={windFire.effectiveWind ?? 'e'}>风 {windFire.effectiveWind === 'n' ? '向北吹 ↑' : windFire.effectiveWind === 's' ? '向南吹 ↓' : windFire.effectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span><span data-testid="wind-next" data-dir={windFire.nextEffectiveWind ?? 'e'}>下轮 {windFire.nextEffectiveWind === 'n' ? '向北吹 ↑' : windFire.nextEffectiveWind === 's' ? '向南吹 ↓' : windFire.nextEffectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span>{windFire.windOverride && <span data-testid="wind-override" data-ttl={windFire.windOverride.remainingEnvSteps}>借风余步 {windFire.windOverride.remainingEnvSteps}</span>}<span data-testid="supply-left">军粮 {battle.attackerSupply ?? 0}</span><span data-testid="supply-next-cost">预计耗粮 {windFire.projectedNextSupplyCost}</span><span data-testid="fire-risk-attacker">攻方火险 {windFire.unitRisks.attackerUnitIds.length}</span><span data-testid="fire-risk-defender">守方火险 {windFire.unitRisks.defenderUnitIds.length}</span></div>}{speed}</div></div>
+    {showGateSummary && <div className="gate" data-testid="battle-gate-hp" data-hp={battle.gateDefense}>
       <span>城门耐久 {battle.gateDefense}</span><progress aria-label="城门耐久" value={battle.gateDefense} max={state.cities.find(({ id }) => id === battle.targetCityId)?.defense || 1} />
     </div>}
-    <div className="map-art tactical-art">
-      <GameCanvas state={state} reachable={reachable} actor={actorId} target={targetId} />
+    {!showGateSummary && <div className="gate-spacer" aria-hidden="true" />}
+    <div className="map-art tactical-art" data-testid={`battle-map-${battle.targetCityId}`}>
+      <GameCanvas state={state} reachable={reachable} actor={actorId} target={targetId} intent={view.intent}
+        selectable={view.intent === 'water-quench' ? view.waterQuenchTiles : view.intent === 'douse' ? view.douseTiles : view.intent === 'tactic' && view.tacticId === 'tactic-fire' ? view.fireTiles : new Set()} />
       <div className="tile-overlay" data-testid={cols === 9 ? 'battle-board-9x7' : 'battle-board-7x5'} role="group" aria-label="战术地块" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${rows}, 1fr)` }}>
         {battle.tiles.map((tile) => {
           const key = pointKey(tile);
           const unit = battle.units.find((item) => item.x === tile.x && item.y === tile.y);
           const canMove = reachable.has(key) && !unit;
           const isGate = tile.terrain === 'gate';
+          const gate = battle.gates?.find((item) => item.x === tile.x && item.y === tile.y);
           const description = `${tile.x + 1}列 ${tile.y + 1}行，${terrainLabel[tile.terrain]}${unit ? `，${unitName(state, unit)}` : ''}${reachable.has(key) ? '，可达' : ''}`;
-          return <button type="button" key={key} data-testid={`tile-btn-${key}`} data-reachable={reachable.has(key)} data-terrain={tile.terrain}
+          const fireMode = state.ruleset === 'v3-p1' && view.intent === 'tactic' && view.tacticId === 'tactic-fire';
+          const waterMode = view.intent === 'water-quench';
+          const douseMode = view.intent === 'douse';
+          const selecting = fireMode || waterMode || douseMode;
+          const preview = fireMode ? playerPreview(session, { type: 'battleUseTactic', unitId: actorId, tacticId: 'tactic-fire', targetPoint: { x: tile.x, y: tile.y } }) : waterMode ? playerPreview(session, { type: 'battleQuenchWater', unitId: actorId, x: tile.x, y: tile.y }) : douseMode ? playerPreview(session, { type: 'battleDouseFire', unitId: actorId, x: tile.x, y: tile.y }) : null;
+          const warehouseRisk = state.ruleset === 'v3-p1' && tile.hasWarehouse && (tile.burnState === 'burning' || windFire.spreadCandidates.some((item) => item.targetTileId === `${tile.x},${tile.y}`));
+          return <button type="button" key={key} data-testid={`tile-btn-${key}`} data-reachable={reachable.has(key)} data-terrain={tile.terrain} data-fuel={tile.fuel ?? 0} data-effective-fuel={(tile.wetThrough !== null && tile.wetThrough !== undefined && tile.wetThrough >= battle.round) || tile.burnState === 'charred' || tile.spent ? 0 : (tile.fuel ?? 0)} data-state={tile.wetThrough !== null && tile.wetThrough !== undefined && tile.wetThrough >= battle.round ? 'wet' : tile.burnState ?? 'dry'} data-ttl={tile.burnState === 'burning' ? tile.ttl ?? 0 : undefined} data-spent={String(Boolean(tile.spent))} data-fire-preview={windFire.spreadCandidates.some((item) => item.targetTileId === `${tile.x},${tile.y}`)}
             style={{ gridRow: tile.y + 1, gridColumn: tile.x + 1 }} aria-label={description} title={description}
-            disabled={blocked || ai || (!canMove && !unit && !isGate)} onClick={() => {
+            disabled={blocked || ai || (selecting ? !preview?.valid : !canMove && !unit && !isGate)} onClick={() => {
+              if (selecting && preview?.valid) {
+                const command: Command = fireMode ? { type: 'battleUseTactic', unitId: actorId, tacticId: 'tactic-fire', targetPoint: { x: tile.x, y: tile.y } } : waterMode ? { type: 'battleQuenchWater', unitId: actorId, x: tile.x, y: tile.y } : { type: 'battleDouseFire', unitId: actorId, x: tile.x, y: tile.y };
+                runTileCommand(command, tile); return;
+              }
               if (isGate) {
                 const gateId = `gate:${tile.x},${tile.y}`;
                 const attack: Command = { type: 'battleAttack', attackerUnitId: actorId, defenderUnitId: gateId };
                 view.setTarget(gateId);
                 view.setIntent('attack');
-                if (playerPreview(session, attack).valid) onCommand(attack);
+                if (playerPreview(session, attack).valid) runTileCommand(attack, tile);
               }
-              else if (canMove) { onCommand({ type: 'battleMove', unitId: actorId, x: tile.x, y: tile.y }); view.setIntent('attack'); }
+              else if (canMove) runTileCommand({ type: 'battleMove', unitId: actorId, x: tile.x, y: tile.y }, tile);
               else if (unit) view.chooseUnit(unit.id);
-            }} />;
+            }}>{isGate && gate && gate.gateHp > 0 && <span className="tile-caption" data-testid={`battle-gate-hp-${tile.x}-${tile.y}`}>门 {gate.gateHp}</span>}{warehouseRisk && <span className="warehouse-risk-badge" data-testid={`warehouse-risk-${tile.x}-${tile.y}`}>粮仓险</span>}</button>;
         })}
       </div>
+      {pendingTile && <div className="battle-tile-confirm" data-testid="battle-tile-confirm" role="group" aria-label="确认战棋选格"><strong>({pendingTile.x},{pendingTile.y}) · {pendingTile.summary}</strong><button className="primary" onClick={() => { onCommand(pendingTile.command); setPendingTile(null); view.setIntent('attack'); }}>确认（{pendingTile.x},{pendingTile.y}）</button><button onClick={() => setPendingTile(null)}>取消</button></div>}
       {feedback && <div key={feedback.key} className="combat-feedback" data-speed={feedback.speed} data-success={feedback.success} style={{
         '--impact-ms': feedback.speed === '1x' ? '660ms' : feedback.speed === '2x' ? '330ms' : '0ms',
         '--cols': cols,
@@ -136,6 +190,12 @@ export function BattleStage({ session, view, onCommand, speed, feedback }: { ses
           <line x1={feedback.from.x + .5} y1={feedback.from.y + .5} x2={feedback.to.x + .5} y2={feedback.to.y + .5} vectorEffect="non-scaling-stroke" /></svg>}
         <div className="impact-tile" style={{ left: `${feedback.to.x * 100 / cols}%`, top: `${feedback.to.y * 100 / rows}%` }}><span role="status" data-testid="battle-feedback">{feedback.text}</span></div>
       </div>}
+      {feedback && !feedback.tactic && <section key={`melee-${feedback.key}`} className="melee-stage" data-testid="melee-stage" data-event-id={feedback.key} data-phase={feedback.speed === 'skip' ? 'settled' : 'impact'}>
+        <div className="melee-side" data-testid="melee-queue-attacker">{state.officers.find(({ id }) => id === feedback.attackerOfficerId) && <OfficerPortrait officer={state.officers.find(({ id }) => id === feedback.attackerOfficerId)!} size={52} eager />}<span className="melee-soldiers" style={{ color: feedback.attackerFactionColor }}>⚑ ▰ ▰ ▰</span><span>{feedback.attackerName} · {feedback.attackerTroops}兵</span><small data-testid={`melee-unit-${feedback.attackerUnitId}`}>{troopLabel[feedback.attackerTroopType as keyof typeof troopLabel] ?? feedback.attackerTroopType}</small></div>
+        <strong className="melee-impact" aria-label="交锋">⚔<span>{feedback.damage ? `−${feedback.damage} 兵` : '避开'}{feedback.moraleDelta ? ` · 士气 ${feedback.moraleDelta > 0 ? '+' : ''}${feedback.moraleDelta}` : ''}</span></strong>
+        <div className="melee-side" data-testid="melee-queue-defender">{feedback.isGateTarget ? <b className="melee-gate">城门</b> : state.officers.find(({ id }) => id === feedback.defenderOfficerId) && <OfficerPortrait officer={state.officers.find(({ id }) => id === feedback.defenderOfficerId)!} size={52} eager />}<span className="melee-soldiers" style={{ color: feedback.defenderFactionColor }}>⚑ ▰ ▰ ▰</span><span>{feedback.defenderName} · {feedback.defenderAfterTroops}兵</span><small data-testid={`melee-unit-${feedback.defenderUnitId}`}>{feedback.isGateTarget ? '城门' : (troopLabel[feedback.defenderTroopType as keyof typeof troopLabel] ?? feedback.defenderTroopType)}</small></div>
+        <button type="button" data-testid="skip-fx" onClick={(event) => { event.currentTarget.closest('.melee-stage')?.setAttribute('data-phase', 'settled'); }}>略过演出</button>
+      </section>}
     </div>
     <div className="stage-key" aria-label="地形与可达标记">{Object.entries(terrainLabel).map(([kind, label]) => <span key={kind}><i className={`terrain ${kind}`} aria-hidden="true" />{label}</span>)}<span><i className="reach" aria-hidden="true" />可达</span></div>
   </>;
@@ -146,6 +206,7 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
 }) {
   const { state } = session;
   const { battle, blocked, ai, actorId, targetId, intent, commands, movePreview } = view;
+  const wind = previewWindAndFire(state);
   const modernized = state.ruleMode === 'modernized';
   const analysis = playerPreview(session, intent === 'tactic' ? view.tactic : view.attack);
   const selectedTactic = view.tactics.find(({ id }) => id === view.tacticId);
@@ -189,6 +250,10 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
         else view.setIntent(item.command.type === 'battleUseTactic' ? 'tactic' : 'attack');
       }} />)}
     </div>
+    {state.ruleset === 'v3-p1' && <section className="battle-wind-actions" aria-label="风火命令">
+      <div className="actions four">{([['n', '北'], ['e', '东'], ['s', '南'], ['w', '西']] as const).map(([direction, label]) => { const command = { type: 'battleBorrowWind', unitId: actorId, direction } as const; const preview = playerPreview(session, command); return <button key={direction} data-testid={direction === 'e' ? 'action-wind' : `action-wind-${direction}`} disabled={blocked || ai || !preview.valid} title={preview.reason ?? `借风向${label}`} onClick={() => onCommand(command)}>借风向{label}</button>; })}</div>
+      <div className="actions two"><button data-testid="action-water-quench" aria-pressed={intent === 'water-quench'} disabled={blocked || ai || view.waterQuenchTiles.size === 0} title={view.waterQuenchTiles.size ? '选择合法格施放水计' : playerPreview(session, { type: 'battleQuenchWater', unitId: actorId, x: 0, y: 0 }).reason} onClick={() => view.setIntent(intent === 'water-quench' ? 'attack' : 'water-quench')}>水计灭火</button><button data-testid="action-douse" aria-pressed={intent === 'douse'} disabled={blocked || ai || view.douseTiles.size === 0} title={view.douseTiles.size ? '选择自身或邻近活火格' : playerPreview(session, { type: 'battleDouseFire', unitId: actorId, x: 0, y: 0 }).reason} onClick={() => view.setIntent(intent === 'douse' ? 'attack' : 'douse')}>扑灭邻火</button></div>
+    </section>}
     {modernized && <section className="battle-preview" data-testid="battle-preview-box" aria-label="战术预览">
       <div className="actions two">
         <button data-testid="battle-preview-attack" aria-pressed={intent !== 'tactic'} disabled={blocked || ai} onClick={() => view.setIntent('attack')}>攻击预览</button>
@@ -197,6 +262,6 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
       <div data-testid="battle-preview-bounds">伤害范围：{analysis.damageBounds ? `${analysis.damageBounds.min}–${analysis.damageBounds.max}` : '暂无'}</div>
       <div data-testid="battle-preview-probability">成功概率：{analysis.successProbability !== undefined ? percentage(analysis.successProbability) : '暂无'}</div>
     </section>}
-    <PreviewReason issues={[{ label: '移动', preview: movePreview }, ...commands]} hint={intent === 'move' ? '请选择虚线描边的可达地块。' : '点虚线地块移动，或选取目标后攻击、施计。'} />
+    <PreviewReason issues={[{ label: '移动', preview: movePreview }, ...commands]} hint={intent === 'move' ? '请选择虚线描边的可达地块。' : intent === 'water-quench' ? '请选择青色虚线地块施放水计。' : intent === 'douse' ? '请选择碧绿虚线地块扑火。' : intent === 'tactic' && view.tacticId === 'tactic-fire' ? '请选择琥珀红虚线地块施放火计。' : '点虚线地块移动，或选取目标后攻击、施计。'} />
   </>;
 }

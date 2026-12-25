@@ -113,8 +113,11 @@ class Game {
 
   async start(mode, seed, { autoAi = false, defaultMode = false, ...options } = {}) {
     assert.equal(await this.get('screen-new-game').isVisible(), true);
-    this.options = { scenarioId: 'five-city', ...options };
+    const scenarioId = options.scenarioId ?? 'five-city';
+    const ruleset = scenarioId === 'national-campaign' ? options.ruleset ?? 'v2' : 'v2';
+    this.options = { scenarioId: 'five-city', ...options, ruleset };
     await this.click(`scenario-${options.scenarioId ?? 'five-city'}`);
+    if (scenarioId === 'national-campaign') await this.click(`ruleset-${ruleset}`);
     if (defaultMode) assert.equal(await this.attr(`mode-${mode}`, 'aria-pressed'), 'true');
     else await this.click(`mode-${mode}`);
     if (options.playerFactionId && options.scenarioId === 'national-campaign') await this.click(`faction-choice-${options.playerFactionId}`);

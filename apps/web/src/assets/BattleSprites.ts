@@ -1,4 +1,4 @@
-import type { StatusEffect, Terrain, TroopType } from '@bawang-dalu/core-sim';
+import type { BattleTile, StatusEffect, Terrain, TroopType } from '@bawang-dalu/core-sim';
 
 type Brush = CanvasRenderingContext2D;
 const ground: Record<Terrain, readonly [string, string, string]> = {
@@ -126,6 +126,57 @@ export function paintTerrain(ctx: Brush, terrain: Terrain, x: number, y: number,
     ctx.lineTo(w * .5, h * .36);
     ctx.closePath();
     ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function paintV3Tile(ctx: Brush, tile: Pick<BattleTile, 'terrain' | 'surface' | 'fuel' | 'structure' | 'burnState' | 'ttl' | 'wetThrough' | 'hasWarehouse'> & { threatened?: boolean }, x: number, y: number, w: number, h: number, round: number) {
+  paintTerrain(ctx, tile.terrain, x, y, w, h);
+  ctx.save();
+  const pad = Math.max(3, Math.min(w, h) * .12);
+  if (tile.structure === 'bridge') {
+    ctx.fillStyle = '#5A4935'; ctx.fillRect(x + pad, y + h * .38, w - pad * 2, h * .28);
+    ctx.fillStyle = '#C5B88D'; ctx.fillRect(x + pad, y + h * .4, w - pad * 2, h * .2);
+    ctx.strokeStyle = '#4D4436'; ctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x + pad + (w - pad * 2) * i / 4, y + h * .41); ctx.lineTo(x + pad + (w - pad * 2) * i / 4, y + h * .59); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(x + pad, y + h * .36); ctx.lineTo(x + w - pad, y + h * .36); ctx.moveTo(x + pad, y + h * .62); ctx.lineTo(x + w - pad, y + h * .62); ctx.stroke();
+  } else if (tile.structure === 'stone-road' || tile.structure === 'stone-embankment' || tile.structure === 'pass') {
+    ctx.fillStyle = '#8E9B9A'; ctx.fillRect(x + w * .08, y + h * .38, w * .84, h * .24);
+    ctx.strokeStyle = '#566563'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x + w * .08, y + h * .5); ctx.lineTo(x + w * .92, y + h * .5);
+    for (let i = 1; i < 5; i++) { const px = x + w * (.08 + .84 * i / 5); ctx.moveTo(px, y + h * .38); ctx.lineTo(px, y + h * .62); } ctx.stroke();
+  } else if (tile.structure === 'ferry-shore' || tile.structure === 'waystation') {
+    ctx.fillStyle = '#745637'; ctx.fillRect(x + w * .18, y + h * .58, w * .64, h * .1);
+    ctx.strokeStyle = '#D4B779'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + w * .3, y + h * .58); ctx.lineTo(x + w * .3, y + h * .26); ctx.lineTo(x + w * .72, y + h * .26); ctx.lineTo(x + w * .72, y + h * .58); ctx.stroke();
+  }
+  if ((tile.fuel ?? 0) === 3 && !tile.hasWarehouse && tile.terrain !== 'forest') {
+    ctx.strokeStyle = '#C89A45'; ctx.lineWidth = Math.max(1.5, w * .035);
+    for (let i = 0; i < 4; i++) { const px = x + w * (.18 + i * .18); ctx.beginPath(); ctx.moveTo(px, y + h * .78); ctx.quadraticCurveTo(px - w * .04, y + h * .52, px + w * .03, y + h * (.3 + (i % 2) * .08)); ctx.stroke(); }
+    ctx.fillStyle = '#765239'; ctx.fillRect(x + w * .12, y + h * .8, w * .76, h * .06);
+  } else if (tile.terrain === 'forest' && tile.fuel === 3) {
+    ctx.fillStyle = '#A16F39';
+    for (const [px, py] of [[.3,.48],[.55,.38],[.72,.56]] as const) { ctx.beginPath(); ctx.arc(x + w * px, y + h * py, Math.min(w,h) * .13, 0, Math.PI * 2); ctx.fill(); }
+  }
+  if (tile.wetThrough !== undefined && tile.wetThrough !== null && tile.wetThrough >= round) {
+    ctx.fillStyle = '#63C5D044'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4); ctx.strokeStyle = '#9BE9E5'; ctx.lineWidth = 1.4;
+    for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.ellipse(x + w * (.36 + i * .24), y + h * .7, w * .12, h * .035, 0, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  if (tile.burnState === 'burning') {
+    ctx.fillStyle = '#D45F2D44'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+    for (const [dx, color, scale] of [[.38,'#E95824',.2],[.5,'#FFC04D',.26],[.62,'#FFE5A0',.17]] as const) {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x + w * dx - w * scale * .35, y + h * .82); ctx.quadraticCurveTo(x + w * (dx - .06), y + h * .56, x + w * dx, y + h * .35); ctx.quadraticCurveTo(x + w * (dx + .08), y + h * .57, x + w * dx + w * scale * .35, y + h * .82); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#47251F'; ctx.beginPath(); ctx.roundRect(x + w * .68, y + h * .08, w * .27, h * .2, 4); ctx.fill();
+    ctx.fillStyle = '#FFF1C6'; ctx.font = `700 ${Math.max(8, Math.min(11, h * .15))}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(`${tile.ttl ?? 0}轮`, x + w * .815, y + h * .22);
+  } else if (tile.burnState === 'charred') {
+    ctx.fillStyle = '#211D1DB0'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4); ctx.strokeStyle = '#4A3A35'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x + w * .25, y + h * .68); ctx.lineTo(x + w * .42, y + h * .48); ctx.lineTo(x + w * .5, y + h * .7); ctx.lineTo(x + w * .7, y + h * .38); ctx.stroke();
+  }
+  if (tile.hasWarehouse) {
+    const cx = x + w * .5; const cy = y + h * .54;
+    ctx.fillStyle = '#79543B'; ctx.fillRect(cx - w * .22, cy - h * .06, w * .44, h * .27); ctx.fillStyle = '#C69A55'; ctx.beginPath(); ctx.moveTo(cx - w * .29, cy - h * .06); ctx.lineTo(cx, cy - h * .31); ctx.lineTo(cx + w * .29, cy - h * .06); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#F4D578'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = '#FFF0BA'; ctx.font = `700 ${Math.max(8, Math.min(12, h * .15))}px serif`; ctx.textAlign = 'center'; ctx.fillText('粮', cx, cy + h * .12);
+    if (tile.burnState === 'burning' || tile.threatened) { ctx.strokeStyle = '#F05B37'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy + h * .01, Math.min(w,h) * .38, 0, Math.PI * 2); ctx.stroke(); }
   }
   ctx.restore();
 }

@@ -9,6 +9,7 @@ const cues = {
   illegalBuzz:     { wave: 'triangle', notes: [1, 0],          beat: .09,  octave: .5 },
   battleEncounter: { wave: 'triangle', notes: [0, 0, 3],       beat: .15,  octave: .5 },
   attackStrike:    { wave: 'triangle', notes: [4, 0],          beat: .055, octave: 1 },
+  battleClash:     { wave: 'triangle', notes: [4, 1, 3],       beat: .045, octave: 1.5 },
   tacticCast:      { wave: 'sine',     notes: [1, 4, 3, 4],    beat: .09,  octave: 2 },
   duelHorn:        { wave: 'triangle', notes: [0, 3, 4],       beat: .17,  octave: 1 },
   monthOpen:       { wave: 'sine',     notes: [0, 1, 2, 3],    beat: .11,  octave: 1 },

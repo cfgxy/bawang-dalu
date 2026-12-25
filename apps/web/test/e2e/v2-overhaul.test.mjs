@@ -115,6 +115,7 @@ async function verifyPortraitsAndFiveCity(t, harness, viewport) {
     const signatures = records.map(({ signature }) => signature);
 
     await game.page.reload();
+    await game.click('ruleset-v2');
     await game.click('btn-start-game');
     game.syncState(createGame('modernized', 1, { scenarioId: 'national-campaign' }));
     await game.checkpoint();

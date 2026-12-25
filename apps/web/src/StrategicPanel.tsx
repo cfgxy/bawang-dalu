@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
-import { derivedOfficerAttributes, evaluateCityDefensePower, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
+import { createV3CityBattleMap, derivedOfficerAttributes, evaluateCityDefensePower, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
 import type { City, Command, DelegationPolicy, DomesticCommand, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
@@ -10,11 +10,12 @@ import { cityRank, neighborId, rankLabel, routeLabel } from './strategicMap.js';
 import { OfficerDetail } from './OfficerDetails.js';
 import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
+import { paintV3Tile } from './assets/BattleSprites.js';
 type Action = { id: string; label: string; command: Command };
 
-export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi }: {
-  session: Session; city: City; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; summaryHostRef: RefCallback<HTMLDivElement>;
-  briefing: Briefing | null; briefingRef: Ref<HTMLDetailsElement>; manualAi: boolean; onManualAi: (enabled: boolean) => void;
+export function StrategicPanel({ session, city, activeDock = null, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, hideEndTurn = false }: {
+  session: Session; city: City; activeDock?: 'domestic' | 'personnel' | 'military' | 'diplomacy' | 'intel' | null; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; summaryHostRef: RefCallback<HTMLDivElement>;
+  briefing: Briefing | null; briefingRef: Ref<HTMLDetailsElement>; manualAi: boolean; onManualAi: (enabled: boolean) => void; hideEndTurn?: boolean;
 }) {
   const { state } = session;
   const factionId = state.activeFactionId;
@@ -34,6 +35,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
   const [withTroops, setWithTroops] = useState(true);
   const [transportResource, setTransportResource] = useState<'food' | 'gold'>('food');
   const openingChip = useRef<HTMLButtonElement>(null);
+  const formationPreviewRef = useRef<HTMLCanvasElement>(null);
   const detail = city.stationedOfficers.includes(detailId) ? state.officers.find(({ id }) => id === detailId) : undefined;
   const closeDetail = () => { setDetail(''); openingChip.current?.focus(); };
   useEffect(() => {
@@ -46,10 +48,17 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
     return () => document.removeEventListener('keydown', escape);
   }, [detail]);
   useEffect(() => {
+    setTarget(''); setAmount('100'); setEquipment(''); setTroopType('mobile'); setQueue([]); setPolicy('');
+    setDetail(''); setWithTroops(true); setTransportResource('food');
     setFormationOpen(false);
     setFormation([]);
     setFormationCommander('');
   }, [city.id]);
+  useEffect(() => {
+    if (activeDock === 'domestic') setCityTab('domestic');
+    if (activeDock === 'personnel') setCityTab('personnel');
+    if (activeDock === 'military') setCityTab('military');
+  }, [activeDock]);
   const targets = state.cities.filter((item) => item.id !== city.id);
   const routes = new Map(state.edges.flatMap((edge) => {
     const neighbor = neighborId(edge, city.id); return neighbor ? [[neighbor, edge] as const] : [];
@@ -68,6 +77,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
   const stationed = state.officers.filter(({ id }) => city.stationedOfficers.includes(id));
   const formationCandidates = stationed.filter(({ troops }) => troops > 0);
   const officerId = officer || stationed.find(({ stamina }) => stamina >= 15)?.id || city.stationedOfficers[0] || '';
+  const recruitOfficerId = officer || state.officers.find(({ discoveryCityId, discovered, status }) => discoveryCityId === city.id && discovered && status === 'inactive')?.id || '';
   const equipmentOptions = state.equipment;
   const equipmentId = equipment || equipmentOptions[0]?.id || '';
   const prices = marketFoodPrices(state.month, city.order ?? 50, city.commerce);
@@ -97,7 +107,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
     { id: 'action-reward-officer', label: '赏赐将领', command: { type: 'rewardOfficer', factionId, officerId, reward: 'gold', amount: quantity } },
     { id: 'action-levy-troops', label: '征募守军', command: { type: 'levyTroops', ...shared, amount: quantity } },
     { id: 'action-transport-supply', label: transportResource === 'food' ? '运输粮草' : '运输金钱', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity, resource: transportResource } },
-    { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId } },
+    { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId: recruitOfficerId } },
     { id: 'action-transfer-equipment', label: '调配装备', command: { type: 'transferEquipment', factionId, officerId, equipmentId } },
     { id: 'action-change-troop-type', label: '更换兵种', command: { type: 'changeTroopType', factionId, officerId, troopType } },
     { id: 'action-dispatch-expedition', label: '派兵出征', command: { type: 'dispatchExpedition', factionId, sourceCityId: cityId, targetCityId: toCityId, commanderId: officerId, ...(amount === '' ? {} : { troops: quantity }) } },
@@ -140,6 +150,23 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
     return sum + member.troops * (1 + (attributes.martial + attributes.command) / 400);
   }, 0));
   const formationTarget = state.cities.find((item) => item.id === toCityId);
+  useEffect(() => {
+    if (!formationOpen || !formationTarget || state.ruleset !== 'v3-p1') return;
+    const canvas = formationPreviewRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const map = createV3CityBattleMap(formationTarget.id, formationTarget.defense);
+    const tw = canvas.width / map.width;
+    const th = canvas.height / map.height;
+    for (const tile of map.tiles) {
+      const x = tile.x * tw; const y = tile.y * th;
+      paintV3Tile(ctx, tile, x, y, tw, th, 1);
+      ctx.strokeStyle = '#25271F'; ctx.lineWidth = .7; ctx.strokeRect(x, y, tw, th);
+      if (tile.terrain === 'gate') { ctx.fillStyle = '#F4E6C5'; ctx.beginPath(); ctx.arc(x + tw / 2, y + th / 2, 2, 0, Math.PI * 2); ctx.fill(); }
+      if (tile.hasWarehouse) { ctx.fillStyle = '#F5C85B'; ctx.beginPath(); ctx.arc(x + tw / 2, y + th / 2, 2.5, 0, Math.PI * 2); ctx.fill(); }
+      if ((tile.fuel ?? 0) >= 3) { ctx.fillStyle = '#D07339'; ctx.fillRect(x + tw - 3, y + 1, 2, 2); }
+    }
+  }, [formationOpen, formationTarget, state.ruleset]);
   const targetPower = formationTarget
     ? Math.round(evaluateCityDefensePower(state, formationTarget, routes.get(formationTarget.id)?.routeKind))
     : 0;
@@ -152,7 +179,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
   }
 
   return <>
-    <div className="city-overview">
+    <div className="city-overview" data-testid="city-card">
       <div className="city-summary-host" ref={summaryHostRef} />
       <div className="panel-heading"><div><span className="eyebrow">城池军简 · {rankLabel[cityRank(city)]}</span><h2 data-testid="inspector-city">{city.name}</h2></div><span className="tag emblem-label"><FactionEmblem factionId={city.factionId} name={owner} size={24} />{owner}</span></div>
       <div className="city-facts" data-testid="inspector-city-stats"><div className="city-metrics"><span>粮 <b>{city.food}</b></span><span>金 <b>{city.gold}</b></span><span>守军 <b>{city.garrison}</b></span><span>城防 <b>{city.defense}</b></span></div><small>农田 {city.farm} · 商贸 {city.commerce} · 人口 {city.population}</small></div>
@@ -180,7 +207,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
       </div>
       {cityTab === 'domestic' && <section id="city-tabpanel-domestic" role="tabpanel" data-testid="city-tabpanel-domestic" className="city-tabpanel">
         <div className="actions two">
-          {['action-develop-farm', 'action-develop-commerce', 'action-pacify-city', 'action-build-defense', 'action-levy-troops'].map((id) => {
+          {['action-develop-farm', 'action-develop-commerce', 'action-pacify-city', 'action-build-defense'].map((id) => {
             const item = actions.find((entry) => entry.id === id)!;
             return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
           })}
@@ -206,7 +233,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
           </select>
         </label>
         <div className="actions two">
-          {['action-assign-troops', 'action-move-officer', 'action-transport-supply'].map((id) => {
+          {['action-levy-troops', 'action-assign-troops', 'action-change-troop-type', 'action-move-officer', 'action-transport-supply'].map((id) => {
             const item = actions.find((entry) => entry.id === id)!;
             return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
           })}
@@ -241,6 +268,10 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
             <p data-testid="formation-power-player">己方兵力 {formationTroops} · 战力 {formationPower}</p>
             <p data-testid="formation-power-target">目标守军 {formationTarget?.garrison ?? 0} · 战力 {targetPower}</p>
           </div>
+          {state.ruleset === 'v3-p1' && formationTarget && <div className="formation-map-wrap">
+            <canvas ref={formationPreviewRef} data-testid={`battle-map-preview-${formationTarget.id}`} className="formation-map-preview" width={180} height={140} aria-label={`${formationTarget.name}战场地形预览`} />
+            <small>城门 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).gates.length} · 粮仓 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).tiles.filter((tile) => tile.hasWarehouse).length} · 高燃格 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).tiles.filter((tile) => tile.fuel === 3).length}</small>
+          </div>}
           <label className="field">编队粮草<input data-testid="formation-supply" type="number" min={1} value={quantity} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
           <div className="formation-actions">
             <button type="button" data-testid="formation-confirm" disabled={!formationPreview.valid} onClick={() => {
@@ -334,6 +365,6 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
       <p className="tag" data-testid="undo-audit-count">撤销审计 {state.undoAudit.length} 次{lastUndo && ` · 最近：${commandLabel(lastUndo.undoneCommandType)}`}</p>
     </>}
     <PreviewReason issues={modernized ? [...actions, { label: '加入队列', preview: addPreview }, { label: '整体提交', preview: batchPreview }] : actions} hint="军令校验 · 仅可执行的按钮可提交。" />
-    <div className="turn-footer"><span>本月剩余 <strong>{remaining}</strong> 令</span>{briefing && <ManualAiToggle checked={manualAi} disabled={Boolean(session.ending)} onChange={onManualAi} />}<CommandButton {...endTurn} run={() => onCommand(endTurn.command)} /></div>
+    <div className="turn-footer"><span>本月剩余 <strong>{remaining}</strong> 令</span>{briefing && <ManualAiToggle checked={manualAi} disabled={Boolean(session.ending)} onChange={onManualAi} />}{!hideEndTurn && <CommandButton {...endTurn} run={() => onCommand(endTurn.command)} />}</div>
   </>;
 }
