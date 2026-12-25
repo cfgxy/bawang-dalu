@@ -84,12 +84,13 @@ export function chooseV3NationalBattleCommand(state: State): Command | undefined
       .sort((a, b) => Math.abs(a.x-camp.x)+Math.abs(a.y-camp.y)-Math.abs(b.x-camp.x)-Math.abs(b.y-camp.y) || a.id.localeCompare(b.id));
     const closest = enemies[0];
     const campHeld = battle.units.some((unit) => unit.troops > 0 && unit.factionId === battle.activeFactionId && unit.x === camp.x && unit.y === camp.y);
-    if (closest && Math.abs(closest.x-camp.x)+Math.abs(closest.y-camp.y) <= 4 && !campHeld) {
+    const intactGate = (battle.gates ?? []).some((gate) => gate.gateHp > 0);
+    if (closest && (!intactGate || Math.abs(closest.x-camp.x)+Math.abs(closest.y-camp.y) <= 5) && !campHeld) {
       const intercept = actors.flatMap((actor) => {
         const attack = enemies.filter((enemy) => Math.abs(actor.x-enemy.x)+Math.abs(actor.y-enemy.y) <= 1)
           .map((enemy) => ({ command: { type: 'battleAttack' as const, attackerUnitId: actor.id, defenderUnitId: enemy.id }, score: 100 - (Math.abs(enemy.x-camp.x)+Math.abs(enemy.y-camp.y))*8 }));
         const moves = computeReachableTiles(state, actor.id).filter((point) => Math.abs(point.x-camp.x)+Math.abs(point.y-camp.y) <= 1)
-          .map((point) => ({ command: { type: 'battleMove' as const, unitId: actor.id, ...point }, score: 90 - Math.abs(point.x-closest.x)-Math.abs(point.y-closest.y) }));
+          .map((point) => ({ command: { type: 'battleMove' as const, unitId: actor.id, ...point }, score: point.x === camp.x && point.y === camp.y ? 96 : 90 - Math.abs(point.x-closest.x)-Math.abs(point.y-closest.y) }));
         return [...attack, ...moves].filter((candidate) => legal(candidate.command));
       }).sort((a,b)=>b.score-a.score||JSON.stringify(a.command).localeCompare(JSON.stringify(b.command)));
       if (intercept[0]) return intercept[0].command;

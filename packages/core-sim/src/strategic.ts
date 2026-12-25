@@ -200,7 +200,7 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
     });
   }
   if (national && troops < totalOfficerTroops) sourceNext.garrison = Math.min(10000, sourceNext.garrison + totalOfficerTroops - troops);
-  next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides, activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense, ...(state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2' ? { ruleset: state.ruleset, scenarioId: state.scenarioId, ...(national ? { mapRevision: 'v3-p1-24maps' } : {}) } : {}), maxGateHp: gateDefense, width: national ? 9 : 7, height: national ? 7 : 5, ...(mapTemplate ? { mapTemplate } : {}), attackerSupply: supply, tiles, units, pendingDuel: null, activeDuel: null, ...(national && battleMap ? { gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [] } : {}), attackerInitialTroops: troops, defenderInitialTroops: defenderTroops,
+  next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides, commanderIds: { [command.factionId]: command.commanderId, ...(target.factionId && defenders[0] ? { [target.factionId]: defenders[0].id } : {}) }, activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense, ...(state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2' ? { ruleset: state.ruleset, scenarioId: state.scenarioId, ...(national ? { mapRevision: 'v3-p1-24maps' } : {}) } : {}), maxGateHp: gateDefense, width: national ? 9 : 7, height: national ? 7 : 5, ...(mapTemplate ? { mapTemplate } : {}), attackerSupply: supply, tiles, units, pendingDuel: null, activeDuel: null, ...(national && battleMap ? { gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [] } : {}), attackerInitialTroops: troops, defenderInitialTroops: defenderTroops,
     ...(state.ruleset === 'v3-p2' ? { formations: { [command.factionId]: command.formation ?? 'fish', ...(target.factionId ? { [target.factionId]: 'fish' as const } : {}) }, formationChangedSides: [], traitTriggers: Object.fromEntries(units.filter((unit) => unit.officerId).map((unit) => [unit.officerId!, []])) } : {}) };
   if (state.ruleset !== 'v3-p1' && state.ruleset !== 'v3-p2') Object.defineProperties(next.battle, {
     scenarioId: { value: state.scenarioId, writable: true, configurable: true, enumerable: false },
@@ -210,12 +210,24 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
     const windRoll = drawUint32(next.prng); next.prng = windRoll.next;
     initializeV3FireBattle(next.battle, windRoll.value);
   }
-  if (state.ruleset === 'v3-p2') {
-    const lead = units.find((unit) => unit.officerId === command.commanderId);
-    const trait = traitIdForOfficer(command.commanderId);
-    if (lead && trait === 'order') { for (const unit of units.filter((item) => item.factionId === command.factionId)) unit.morale = Math.min(100, (unit.morale ?? 80) + 4); next.battle!.traitTriggers![command.commanderId] = ['order']; }
-    if (lead && trait === 'popular-will' && units.filter((item) => item.factionId === command.factionId).length >= 4) { for (const unit of units.filter((item) => item.factionId === command.factionId && item.officerId !== command.commanderId)) unit.morale = Math.min(100, (unit.morale ?? 80) + 5); next.battle!.traitTriggers![command.commanderId] = ['popular-will']; }
-    if (lead && trait === 'river-lord') { for (const unit of units.filter((item) => item.factionId === command.factionId && next.battle!.tiles.find((tile) => tile.x === item.x && tile.y === item.y)?.terrain === 'water')) unit.morale = Math.min(100, (unit.morale ?? 80) + 6); next.battle!.traitTriggers![command.commanderId] = ['river-lord']; }
+  if (state.ruleset === 'v3-p2') for (const side of [command.factionId, target.factionId].filter((id): id is string => Boolean(id))) {
+    const commanderId = next.battle!.commanderIds?.[side];
+    const own = units.filter((unit) => unit.factionId === side);
+    const commanderPresent = Boolean(commanderId && own.some((unit) => unit.officerId === commanderId));
+    const trait = commanderPresent ? traitIdForOfficer(commanderId!) : undefined;
+    if (commanderId && trait === 'order') {
+      for (const unit of own) unit.morale = Math.min(100, (unit.morale ?? 80) + 4);
+      next.battle!.traitTriggers![commanderId] = ['order'];
+    }
+    const popularWillId = own.some((unit) => unit.officerId === 'officer-011') ? 'officer-011' : undefined;
+    if (popularWillId && own.length >= 4) {
+      for (const unit of own) if (unit.officerId !== commanderId) unit.morale = Math.min(100, (unit.morale ?? 80) + 5);
+      next.battle!.traitTriggers![popularWillId] = [...(next.battle!.traitTriggers![popularWillId] ?? []), 'popular-will'];
+    }
+    if (side === next.battle!.defenderFactionId && commanderId && commanderPresent && trait === 'river-lord') {
+      for (const unit of own) if (state.officers.find((officer) => officer.id === unit.officerId)?.troopType === 'naval') unit.morale = Math.min(100, (unit.morale ?? 80) + 6);
+      next.battle!.traitTriggers![commanderId] = [...(next.battle!.traitTriggers![commanderId] ?? []), 'river-lord'];
+    }
   }
   next.phase = 'battle';
   next.undoState = null;

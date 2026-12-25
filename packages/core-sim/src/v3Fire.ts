@@ -73,14 +73,14 @@ function ensureRoundLedgers(battle: Battle) {
 function applyFireDamage(state: State, unit: BattleUnit, requested: number, moraleLoss: number, sourceId: string, rootId: string | null, tileId: string, reason: string) {
   const battle = state.battle!; ensureRoundLedgers(battle);
   let damageRequest = requested;
-  if (battle.ruleset === 'v3-p2') {
-    const formation = activeFormation(battle, unit.factionId, state.factions.find((faction) => faction.id === unit.factionId)?.rulerOfficerId);
+  if (battle.ruleset === 'v3-p2' && reason === 'sustain') {
+    const formation = activeFormation(battle, unit.factionId, battle.commanderIds?.[unit.factionId ?? '']);
     if (formation) damageRequest = Math.max(0, Math.floor(damageRequest * (1 + formationProfiles[formation].fire / 100)));
     const protectors = battle.units.filter((ally) => ally.troops > 0 && ally.factionId === unit.factionId && ally.officerId
       && traitIdForOfficer(ally.officerId) === 'protect-army' && !hasTriggeredTrait(battle.traitTriggers, ally.officerId, 'protect-army')
       && Math.abs(ally.x-unit.x)+Math.abs(ally.y-unit.y) === 1).sort((a,b)=>a.officerId!.localeCompare(b.officerId!));
     const protector = protectors[0];
-    if (protector?.officerId) { damageRequest = Math.floor(requested * .8); battle.traitTriggers = markTraitTriggered(battle.traitTriggers, protector.officerId, 'protect-army'); }
+    if (protector?.officerId) { damageRequest = Math.floor(damageRequest * .8); battle.traitTriggers = markTraitTriggered(battle.traitTriggers, protector.officerId, 'protect-army'); }
   }
   const start = battle.fireRoundStartTroops?.[unit.id] ?? unit.troops;
   const cap = Math.floor(start * .18);
@@ -160,9 +160,12 @@ export function useFireTactic(state: State, unitId: string, point: Point) {
   const rootDraw = streamNext(battle.fireCursor ?? 1); battle.fireCursor = rootDraw.cursor;
   const occupant = unitAt(state, point); const defender = occupant && occupant.factionId !== unit.factionId ? officerFor(state, occupant) : undefined;
   const specialist = Math.min(12, (officer.equipmentIds.some((id) => (state.equipment.find((item) => item.id === id)?.intellectModifier ?? 0) !== 0) ? 8 : 0) + (officer.archetype === 'strategist' ? 4 : 0));
-  const redFlame = battle.ruleset === 'v3-p2' && traitIdForOfficer(officer.id) === 'red-flame' && (tile.terrain === 'forest' || tile.terrain === 'plain') && !hasTriggeredTrait(battle.traitTriggers, officer.id, 'red-flame');
-  const p = Math.max(10, Math.min(90, 50 + Math.floor((officer.baseAttributes.intellect - (defender?.baseAttributes.intellect ?? 60)) / 2) + 3 * (officer.level - (defender?.level ?? officer.level)) + ((tile.fuel ?? 0) === 1 ? 0 : (tile.fuel ?? 0) === 2 ? 10 : 15) + specialist - 4 * (Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y)) + (redFlame ? 8 : 0)));
+  const redFlame = battle.ruleset === 'v3-p2' && traitIdForOfficer(officer.id) === 'red-flame' && (tile.terrain === 'forest' || tile.surface === 'grass' || (tile.fuel ?? 0) === 3) && !hasTriggeredTrait(battle.traitTriggers, officer.id, 'red-flame');
+  const foresight = battle.ruleset === 'v3-p2' && occupant?.officerId && traitIdForOfficer(occupant.officerId) === 'foresight' && !hasTriggeredTrait(battle.traitTriggers, occupant.officerId, 'foresight');
+  const traitDelta = Math.max(-10, Math.min(10, (redFlame ? 8 : 0) - (foresight ? 8 : 0)));
+  const p = Math.max(10, Math.min(90, 50 + Math.floor((officer.baseAttributes.intellect - (defender?.baseAttributes.intellect ?? 60)) / 2) + 3 * (officer.level - (defender?.level ?? officer.level)) + ((tile.fuel ?? 0) === 1 ? 0 : (tile.fuel ?? 0) === 2 ? 10 : 15) + specialist - 4 * (Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y)) + traitDelta));
   if (redFlame) battle.traitTriggers = markTraitTriggered(battle.traitTriggers, officer.id, 'red-flame');
+  if (foresight && occupant?.officerId) battle.traitTriggers = markTraitTriggered(battle.traitTriggers, occupant.officerId, 'foresight');
   const roll = rootDraw.value % 100; const success = roll < p;
   const events: SimEvent[] = [];
   let damage = 0;
@@ -304,7 +307,7 @@ export function advanceV3Round(state: State) {
   const battle=state.battle!;
   const nextRound=battle.round+1; const events:SimEvent[]=[];
   if(battle.plannedWindRound===nextRound){const before=battle.naturalWind??'e'; battle.naturalWind=battle.plannedNaturalWind??before;const windEvent=fireEvent(state,'wind-shift',{before:{wind:before},after:{wind:battle.naturalWind},reason:'natural',cursor:battle.windCursor});windEvent.round=nextRound;events.push(windEvent);battle.plannedWindRound=nextRound+3;battle.plannedNaturalWind=drawWindPlan(battle,battle.naturalWind??'n');}
-  battle.round=nextRound;battle.fireAttempts=[];
+  battle.round=nextRound;battle.fireAttempts=[];battle.formationChangedSides=[];
   ensureRoundLedgers(battle);
   return events;
 }

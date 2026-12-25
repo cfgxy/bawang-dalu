@@ -10,9 +10,9 @@ export const formationProfiles: Readonly<Record<FormationId, FormationProfile>> 
 });
 
 export function validFormation(value: unknown): value is FormationId { return typeof value === 'string' && Object.hasOwn(formationProfiles, value); }
-export function activeFormation(battle: { formations?: Partial<Record<string, FormationId>>; units: Array<{ factionId: string | null; officerId: string | null; troops: number }> }, factionId: string | null, rulerOfficerId?: string): FormationId | undefined {
+export function activeFormation(battle: { formations?: Partial<Record<string, FormationId>>; units: Array<{ factionId: string | null; officerId: string | null; troops: number }> }, factionId: string | null, commanderId?: string): FormationId | undefined {
   if (!factionId || battle.units.filter((unit) => unit.factionId === factionId && unit.officerId && unit.troops > 0).length < 2) return undefined;
-  if (rulerOfficerId && !battle.units.some((unit) => unit.factionId === factionId && unit.officerId === rulerOfficerId && unit.troops > 0)) return undefined;
+  if (commanderId && !battle.units.some((unit) => unit.factionId === factionId && unit.officerId === commanderId && unit.troops > 0)) return undefined;
   return battle.formations?.[factionId];
 }
 export function formationAttackBonus(formation: FormationId | undefined, enemy: FormationId | undefined): number {

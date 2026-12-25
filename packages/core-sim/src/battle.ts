@@ -70,7 +70,7 @@ export function computeReachableTiles(state: State, unitId: string, toward?: Poi
   const officer = state.officers.find((item) => item.id === actor.officerId);
   if (!officer) return [];
   const mount = state.equipment.find((item) => item.category === 'mount' && officer.equipmentIds.includes(item.id));
-  const formation = battle.ruleset === 'v3-p2' ? activeFormation(battle, actor.factionId, state.factions.find((faction) => faction.id === actor.factionId)?.rulerOfficerId) : undefined;
+  const formation = battle.ruleset === 'v3-p2' ? activeFormation(battle, actor.factionId, battle.commanderIds?.[actor.factionId ?? '']) : undefined;
   const formationMove = formation ? formationProfiles[formation].movement + (formation === 'arrow' && officer.troopType === 'mobile' && battle.round === 1 ? 1 : 0) : 0;
   const budget = Math.max(1, profileFor(state, officer.troopType).movement + formationMove + (mount?.movementModifier ?? 0) - Number(actor.statusEffects.some(({ kind }) => kind === 'slowed')));
   const steps = shortestTileCosts(battle, actor, officer.troopType, [actor], budget, state.scenarioId);
@@ -98,7 +98,7 @@ function equipmentBonus(state: State, unit: BattleUnit, field: 'martialModifier'
   const officer = unit.officerId ? state.officers.find((item) => item.id === unit.officerId) : undefined;
   return officer?.equipmentIds.reduce((sum, id) => sum + (state.equipment.find((item) => item.id === id)?.[field] ?? 0), 0) ?? 0;
 }
-function nationalStrikePlan(state: State, battle: Battle, attacker: BattleUnit, defender: BattleUnit, distance: number) {
+function nationalStrikePlan(state: State, battle: Battle, attacker: BattleUnit, defender: BattleUnit, distance: number, isCounter = false) {
   const attackerOfficer = attacker.officerId ? state.officers.find((item) => item.id === attacker.officerId) : undefined;
   const defenderOfficer = defender.officerId ? state.officers.find((item) => item.id === defender.officerId) : undefined;
   const attackerType = attackerOfficer?.troopType ?? 'guard';
@@ -117,21 +117,22 @@ function nationalStrikePlan(state: State, battle: Battle, attacker: BattleUnit, 
   const fortifiedMult = defender.statusEffects.some(({ kind }) => kind === 'fortified') ? .82 : 1;
   let modifier = 0;
   if (battle.ruleset === 'v3-p2') {
-    const attackFormation = activeFormation(battle, attacker.factionId, state.factions.find((faction) => faction.id === attacker.factionId)?.rulerOfficerId), defendFormation = activeFormation(battle, defender.factionId, state.factions.find((faction) => faction.id === defender.factionId)?.rulerOfficerId);
+    const attackFormation = activeFormation(battle, attacker.factionId, battle.commanderIds?.[attacker.factionId ?? '']), defendFormation = activeFormation(battle, defender.factionId, battle.commanderIds?.[defender.factionId ?? '']);
     modifier += formationAttackBonus(attackFormation, defendFormation);
     if (defendFormation) modifier -= formationProfiles[defendFormation].defense;
     const attackTrait = attacker.officerId ? traitIdForOfficer(attacker.officerId) : undefined;
     const defendTrait = defender.officerId ? traitIdForOfficer(defender.officerId) : undefined;
-    if (attackTrait === 'breakthrough' && !hasTriggeredTrait(battle.traitTriggers, attacker.officerId!, attackTrait)) modifier += 6;
-    if (attackTrait === 'precision' && distance >= 2 && !hasTriggeredTrait(battle.traitTriggers, attacker.officerId!, attackTrait)) modifier += 6;
-    if (attackTrait === 'strong-bow' && distance === 3 && !hasTriggeredTrait(battle.traitTriggers, attacker.officerId!, attackTrait)) modifier += 10;
+    if (!isCounter && attackTrait === 'breakthrough' && !hasTriggeredTrait(battle.traitTriggers, attacker.officerId!, attackTrait)) modifier += 6;
+    if (!isCounter && attackTrait === 'precision' && distance >= 2 && !hasTriggeredTrait(battle.traitTriggers, attacker.officerId!, attackTrait)) modifier += 6;
+    if (!isCounter && attackTrait === 'strong-bow' && distance === 3 && !hasTriggeredTrait(battle.traitTriggers, attacker.officerId!, attackTrait)) modifier += 10;
     if (defendTrait === 'steadfast' && !hasTriggeredTrait(battle.traitTriggers, defender.officerId!, defendTrait)) modifier -= 6;
-    const rulerId = state.factions.find((faction) => faction.id === defender.factionId)?.rulerOfficerId;
-    const ruler = battle.units.find((unit) => unit.officerId === rulerId && unit.factionId === defender.factionId && unit.troops > 0);
-    const tiger = ruler?.id === defender.id ? battle.units.filter((unit) => unit.factionId === defender.factionId && unit.officerId
+    if (defendTrait === 'tidewise' && terrain === 'water' && !hasTriggeredTrait(battle.traitTriggers, defender.officerId!, defendTrait)) modifier -= 8;
+    const commanderId = battle.commanderIds?.[defender.factionId ?? ''];
+    const tiger = defender.officerId === commanderId ? battle.units.filter((unit) => unit.id !== defender.id && unit.troops > 0 && unit.factionId === defender.factionId && unit.officerId
       && traitIdForOfficer(unit.officerId) === 'tiger-guard' && !hasTriggeredTrait(battle.traitTriggers, unit.officerId, 'tiger-guard')
-      && manhattan(unit, ruler) <= 1).sort((a,b)=>a.officerId!.localeCompare(b.officerId!))[0] : undefined;
+      && manhattan(unit, defender) <= 1).sort((a,b)=>a.officerId!.localeCompare(b.officerId!))[0] : undefined;
     if (tiger) modifier -= 10;
+    if (isCounter && attacker.officerId && attackTrait === 'rear-guard' && !hasTriggeredTrait(battle.traitTriggers, attacker.officerId, 'rear-guard')) modifier += 10;
     modifier = Math.max(-15, Math.min(15, modifier));
   }
   const raw = Math.floor(attackPower * forceFactor(attacker.troops) * moraleFactor * matrix[attackerType][defenderType] * terrainMult * defenderTerrain * fortifiedMult * 100 / (100 + defensePower) * (1 + modifier / 100));
@@ -343,7 +344,9 @@ function attackPlan(state: State, command: Extract<Command, { type: 'battleAttac
 }
 
 function attackRange(state: State, unit: BattleUnit) {
-  return profileFor(state, state.officers.find(({ id }) => id === unit.officerId)?.troopType ?? 'guard').attackRange;
+  const officer = state.officers.find(({ id }) => id === unit.officerId);
+  return state.battle?.ruleset === 'v3-p2' && officer?.troopType === 'archer' && traitIdForOfficer(officer.id) === 'strong-bow'
+    ? 3 : profileFor(state, officer?.troopType ?? 'guard').attackRange;
 }
 
 function attack(state: State, command: Extract<Command, { type: 'battleAttack' }>): Transition {
@@ -373,13 +376,12 @@ function attack(state: State, command: Extract<Command, { type: 'battleAttack' }
     const attackTrait = attacker.officerId ? traitIdForOfficer(attacker.officerId) : undefined;
     if (attacker.officerId && (attackTrait === 'breakthrough' || attackTrait === 'precision' && distance >= 2 || attackTrait === 'strong-bow' && distance === 3)) next.battle.traitTriggers = markTraitTriggered(next.battle.traitTriggers, attacker.officerId, attackTrait);
     const defendTrait = defender.officerId ? traitIdForOfficer(defender.officerId) : undefined;
-    if (defender.officerId && (defendTrait === 'steadfast' || defendTrait === 'tidewise' && getTile(next.battle, defender.x, defender.y)?.terrain === 'water' || defendTrait === 'tiger-guard' && defender.officerId === next.factions.find((faction) => faction.id === defender.factionId)?.rulerOfficerId)) next.battle.traitTriggers = markTraitTriggered(next.battle.traitTriggers, defender.officerId, defendTrait);
-    const rulerId = next.factions.find((faction) => faction.id === defender.factionId)?.rulerOfficerId;
-    if (defender.officerId === rulerId) {
-      const tiger = next.battle.units.filter((unit) => unit.factionId === defender.factionId && unit.officerId
-        && traitIdForOfficer(unit.officerId) === 'tiger-guard' && Math.abs(unit.x-defender.x)+Math.abs(unit.y-defender.y) <= 1)
+    if (defender.officerId && (defendTrait === 'steadfast' || defendTrait === 'tidewise' && getTile(next.battle, defender.x, defender.y)?.terrain === 'water')) next.battle.traitTriggers = markTraitTriggered(next.battle.traitTriggers, defender.officerId, defendTrait);
+    if (defender.officerId === next.battle.commanderIds?.[defender.factionId ?? '']) {
+      const tiger = next.battle.units.filter((unit) => unit.id !== defender.id && unit.troops > 0 && unit.factionId === defender.factionId && unit.officerId
+        && traitIdForOfficer(unit.officerId) === 'tiger-guard' && !hasTriggeredTrait(next.battle!.traitTriggers, unit.officerId, 'tiger-guard') && manhattan(unit, defender) <= 1)
         .sort((a,b)=>a.officerId!.localeCompare(b.officerId!))[0];
-      if (tiger?.officerId && !hasTriggeredTrait(next.battle.traitTriggers, tiger.officerId, 'tiger-guard')) next.battle.traitTriggers = markTraitTriggered(next.battle.traitTriggers, tiger.officerId, 'tiger-guard');
+      if (tiger?.officerId) next.battle.traitTriggers = markTraitTriggered(next.battle.traitTriggers, tiger.officerId, 'tiger-guard');
     }
   }
   // The five-city slice retains M2's gate attrition on either side's strike.
@@ -389,11 +391,11 @@ function attack(state: State, command: Extract<Command, { type: 'battleAttack' }
   if (defender.troops > 0 && distance <= attackRange(next, defender)) {
     const defenderOfficer = defender.officerId ? next.officers.find(({ id }) => id === defender.officerId) : undefined;
     if (!(defenderOfficer?.troopType === 'archer' && distance > 1 && hasWallBetween(next.battle!, defender, attacker))) {
-      const counterPlan = nationalStrikePlan(next, next.battle!, defender, attacker, distance);
+      const counterPlan = nationalStrikePlan(next, next.battle!, defender, attacker, distance, true);
       const rearGuard = next.battle!.ruleset === 'v3-p2' && defender.officerId && traitIdForOfficer(defender.officerId) === 'rear-guard'
         && !hasTriggeredTrait(next.battle!.traitTriggers, defender.officerId, 'rear-guard');
       const counter = next.scenarioId === 'national-campaign'
-        ? Math.max(1, Math.min(attacker.troops, Math.floor(counterPlan.rawDamage * .60 * (rearGuard ? 1.1 : 1))))
+        ? Math.max(1, Math.min(attacker.troops, Math.floor(counterPlan.rawDamage * .60)))
         : plan.counter;
       if (rearGuard && defender.officerId) next.battle!.traitTriggers = markTraitTriggered(next.battle!.traitTriggers, defender.officerId, 'rear-guard');
       attacker.troops = Math.max(0, attacker.troops - counter);
@@ -429,13 +431,15 @@ function tacticPlan(state: State, command: Extract<Command, { type: 'battleUseTa
   let chance = state.scenarioId === 'national-campaign'
     ? nationalTacticChance(officer.baseAttributes.intellect, targetOfficer?.baseAttributes.intellect ?? 0, officer.level, targetOfficer?.level ?? 0, terrainBonus, specialistBonus, distance)
     : tacticChancePercent(distance, officer.baseAttributes.intellect, targetOfficer?.baseAttributes.intellect ?? 0, officer.level, targetOfficer?.level ?? 0, bonus, state.ruleMode);
+  let traitChanceDelta = 0;
   if (state.ruleset === 'v3-p2' && actor.officerId) {
     const trait = traitIdForOfficer(actor.officerId);
     if (trait === 'stratagem' && data.id === 'tactic-ambush' && !hasTriggeredTrait(battle.traitTriggers, actor.officerId, trait)
-      || trait === 'red-flame' && data.id === 'tactic-fire' && (terrain === 'forest' || terrain === 'plain') && !hasTriggeredTrait(battle.traitTriggers, actor.officerId, trait)) chance = Math.min(90, chance + 8);
+      || trait === 'red-flame' && data.id === 'tactic-fire' && (terrain === 'forest' || getTile(battle, target.x, target.y)?.surface === 'grass' || (getTile(battle, target.x, target.y)?.fuel ?? 0) === 3) && !hasTriggeredTrait(battle.traitTriggers, actor.officerId, trait)) traitChanceDelta += 8;
   }
   if (state.ruleset === 'v3-p2' && data.category === 'control' && target.officerId && traitIdForOfficer(target.officerId) === 'foresight'
-    && !hasTriggeredTrait(battle.traitTriggers, target.officerId, 'foresight')) chance = Math.max(10, chance - 8);
+    && !hasTriggeredTrait(battle.traitTriggers, target.officerId, 'foresight')) traitChanceDelta -= 8;
+  chance = Math.max(10, Math.min(90, chance + Math.max(-10, Math.min(10, traitChanceDelta))));
   if (state.scenarioId === 'national-campaign') {
     const tier = tacticTierForIntellect(officer.baseAttributes.intellect);
     const required: Record<string, number> = { 'tactic-fire': 1, 'tactic-disrupt': 1, 'tactic-rally': 1, 'tactic-repair': 1, 'tactic-flood': 2, 'tactic-ambush': 2, 'tactic-rockfall': 2, 'tactic-feint': 2, 'tactic-heal': 2 };
@@ -472,9 +476,10 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
   const damage = success ? plan.damage(draw.value % 6) : 0;
   if (next.battle?.ruleset === 'v3-p2' && plan.data.category === 'control' && target.officerId && traitIdForOfficer(target.officerId) === 'foresight'
     && !hasTriggeredTrait(next.battle.traitTriggers, target.officerId, 'foresight')) next.battle.traitTriggers = markTraitTriggered(next.battle.traitTriggers, target.officerId, 'foresight');
-  if (next.battle?.ruleset === 'v3-p2' && success && actor.officerId) {
+  if (next.battle?.ruleset === 'v3-p2' && actor.officerId) {
     const trait = traitIdForOfficer(actor.officerId);
-    if (trait === 'stratagem' && plan.data.id === 'tactic-ambush' || trait === 'red-flame' && plan.data.id === 'tactic-fire') next.battle.traitTriggers = markTraitTriggered(next.battle.traitTriggers, actor.officerId, trait);
+    if (trait === 'stratagem' && plan.data.id === 'tactic-ambush' || trait === 'red-flame' && plan.data.id === 'tactic-fire'
+      && (getTile(next.battle, target.x, target.y)?.terrain === 'forest' || getTile(next.battle, target.x, target.y)?.surface === 'grass' || (getTile(next.battle, target.x, target.y)?.fuel ?? 0) === 3)) next.battle.traitTriggers = markTraitTriggered(next.battle.traitTriggers, actor.officerId, trait);
   }
   const v3FireEvents: SimEvent[] = [];
   if (success) {
@@ -488,13 +493,13 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
         target.morale = Math.min(100, (target.morale ?? 80) + 15);
         target.statusEffects = [...target.statusEffects.filter((status) => status.kind !== kind), effect];
       }
-      if (next.battle!.ruleset === 'v3-p2' && actor.officerId && traitIdForOfficer(actor.officerId) === 'pacify') {
+      if (next.battle!.ruleset === 'v3-p2' && actor.officerId && traitIdForOfficer(actor.officerId) === 'pacify' && !hasTriggeredTrait(next.battle!.traitTriggers, actor.officerId, 'pacify')) {
         for (const ally of next.battle!.units.filter((unit) => unit.factionId === actor.factionId && unit.id !== target.id
-          && unit.troops > 0 && manhattan(unit, target) === 1 && !hasTriggeredTrait(next.battle!.traitTriggers, unit.officerId ?? unit.id, 'pacify'))
+          && unit.troops > 0 && manhattan(unit, target) === 1)
           .sort((a,b)=>a.id.localeCompare(b.id))) {
           ally.morale = Math.min(100, (ally.morale ?? 80) + 4);
-          next.battle!.traitTriggers = markTraitTriggered(next.battle!.traitTriggers, ally.officerId ?? ally.id, 'pacify');
         }
+        next.battle!.traitTriggers = markTraitTriggered(next.battle!.traitTriggers, actor.officerId, 'pacify');
       }
     }
 
@@ -659,9 +664,10 @@ export function previewBattleCommand(state: State, command: Command): CommandPre
     if (battle.ruleset !== 'v3-p2') return { valid: false, reason: 'formation change requires v3-p2' };
     if (!formationProfiles[command.formation]) return { valid: false, reason: 'invalid formation' };
     const side = battle.activeFactionId;
-    const ruler = state.factions.find((faction) => faction.id === side)?.rulerOfficerId;
-    const unit = battle.units.find((item) => item.officerId === ruler && item.factionId === side && item.troops > 0);
-    if (!unit || unit.acted || unit.stamina < 12 || battle.units.some((item) => item.factionId === side && item.acted) || battle.formationChangedSides?.includes(side)) return { valid: false, reason: 'formation change unavailable' };
+    const commander = battle.commanderIds?.[side];
+    const unit = battle.units.find((item) => item.officerId === commander && item.factionId === side && item.troops > 0);
+    const livingOfficers = battle.units.filter((item) => item.factionId === side && item.officerId && item.troops > 0);
+    if (livingOfficers.length < 2 || !unit || unit.acted || unit.stamina < 12 || battle.units.some((item) => item.factionId === side && item.acted) || battle.formationChangedSides?.includes(side)) return { valid: false, reason: 'formation change unavailable' };
     return { valid: true };
   }
   if (command.type === 'battleMove') {
@@ -745,8 +751,8 @@ export function dispatchBattleCommand(state: State, command: Command): Transitio
     const validation = previewBattleCommand(state, command);
     if (!validation.valid) return illegal(state, validation.reason ?? 'formation change unavailable');
     const next = battleDraft(state); const nextBattle = next.battle!; const side = nextBattle.activeFactionId;
-    const ruler = next.factions.find((faction) => faction.id === side)?.rulerOfficerId;
-    const unit = nextBattle.units.find((item) => item.officerId === ruler && item.factionId === side)!;
+    const commander = nextBattle.commanderIds?.[side];
+    const unit = nextBattle.units.find((item) => item.officerId === commander && item.factionId === side)!;
     unit.stamina -= 12; unit.acted = true; next.officers.find((officer) => officer.id === unit.officerId)!.stamina = unit.stamina;
     nextBattle.formations = { ...(nextBattle.formations ?? {}), [side]: command.formation };
     nextBattle.formationChangedSides = [...(nextBattle.formationChangedSides ?? []), side];

@@ -121,6 +121,10 @@ export function validateStateInvariants(state: State) {
   if (state.battle) {
     const unitOfficers = new Set<string>();
     const tileKeys = new Set<string>();
+    if (state.battle.commanderIds !== undefined) for (const [factionId, officerId] of Object.entries(state.battle.commanderIds)) {
+      if (!state.factions.some((faction) => faction.id === factionId) || typeof officerId !== 'string'
+        || !state.battle.units.some((unit) => unit.factionId === factionId && unit.officerId === officerId)) errors.push(`invalid battle commander ${factionId}`);
+    }
     for (const tile of state.battle.tiles) {
       const key = `${tile.x},${tile.y}`; if (tileKeys.has(key) || !['plain', 'water', 'mountain', 'forest', 'wall', 'gate', 'camp'].includes(tile.terrain)) errors.push(`invalid battle tile ${key}`); tileKeys.add(key);
     }
