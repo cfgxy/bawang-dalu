@@ -12,7 +12,7 @@ export type FormationId = 'fish' | 'arrow' | 'snake' | 'crane' | 'round';
 export type WindDir = 'n' | 'e' | 's' | 'w';
 export type ResourceTier = 'tight' | 'standard' | 'abundant';
 export interface GameRules { noAgingDeath: boolean; noBattleDeath: boolean; resourceTier: ResourceTier; }
-export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; ruleset?: Ruleset; mapRevision?: string; gameRules?: Partial<GameRules>; }
+export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; ruleset?: Ruleset; mapRevision?: string; gameRules?: Partial<GameRules>; customFaction?: import('./v3CustomFaction.js').CustomFactionConfig; }
 export type DelegationPolicy = 'balanced' | 'farm' | 'commerce' | 'defense' | 'pacify';
 export type RearDelegationPolicy = 'grain' | 'levy' | 'balanced';
 export interface RearDelegationEntry { policy: RearDelegationPolicy; paused?: boolean; pausedReason?: string; }
@@ -70,6 +70,7 @@ export interface State {
   searchMissStreaks?: Record<string, number>; searchClues?: Record<string, string[]>;
   rearDelegation?: Record<string, RearDelegationEntry>; rearDelegationCursor?: Record<string, string>;
   gameRules?: GameRules;
+  customFactionMeta?: { factionId: string; flagColor: number; flagPattern: number; siteCityId: string; challengeMode: true };
 }
 export type DomesticCommand =
   | { type: 'developFarm' | 'developCommerce'; factionId: string; cityId: string; officerId?: string }

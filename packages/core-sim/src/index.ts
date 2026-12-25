@@ -17,6 +17,8 @@ export * from './battle.js';
 export * from './battleMaps.js';
 export * from './v3Fire.js';
 export * from './v3Traits.js';
+export * from './v3CustomFaction.js';
+export * from './v3Codex.js';
 export * from './v3Formations.js';
 export * from './v3Previews.js';
 export * from './duel.js';

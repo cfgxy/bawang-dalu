@@ -1,7 +1,8 @@
 import { historicalRosterV2 } from './historicalOfficers.js';
-import { seedPrng } from './prng.js';
+import { drawUint32, seedPrng } from './prng.js';
 import { EQUIPMENT_CATALOG, officerCarryCap, commandQuotaForCityCount } from './nationalEconomy.js';
 import type { City, CityRank, Edge, Equipment, Faction, GameOptions, Officer, RouteKind, RuleMode, State, Tactic } from './types.js';
+import { CUSTOM_SITE_CITY_IDS, CUSTOM_RETAINERS, customOfficerFromConfig, validateCustomFactionConfig } from './v3CustomFaction.js';
 
 type NationalOptions = Omit<GameOptions, 'scenarioId'>;
 const id = (kind: string, number: number) => `${kind}-${String(number).padStart(3, '0')}`;
@@ -94,8 +95,14 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
   if (ruleMode !== 'classic' && ruleMode !== 'modernized') throw new TypeError('Invalid rule mode');
   const edges = makeEdges();
   const tactics = makeTactics();
-  const playerFactionId = options.playerFactionId ?? 'faction-001';
-  if (!factionNames.some((_, index) => id('faction', index + 1) === playerFactionId)) throw new RangeError('Unknown player faction');
+  const customEnabled = options.ruleset === 'v3-p2' && Boolean(options.customFaction);
+  if (customEnabled) {
+    const names = [...factionNames, ...historicalRosterV2.map((entry) => entry.name)];
+    const result = validateCustomFactionConfig(options.customFaction!, names);
+    if (!result.valid) throw new RangeError(result.errors.join('; '));
+  }
+  const playerFactionId = customEnabled ? 'custom-faction-007' : (options.playerFactionId ?? 'faction-001');
+  if (!customEnabled && !factionNames.some((_, index) => id('faction', index + 1) === playerFactionId)) throw new RangeError('Unknown player faction');
   const cities: City[] = citySites.map(([name, x, y, rank], index) => {
     const group = Math.floor(index / 4);
     const slot = index % 4;
@@ -105,7 +112,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
       : rank === 'commandery' ? { population: 40000, order: 60, farm: 55, commerce: 45, defense: 25, garrison: 800, gold: 420, food: 1300, cityMultiplier: 1 }
         : rank === 'pass' && factionId ? { population: 28000, order: 55, farm: 45, commerce: 30, defense: 45, garrison: 650, gold: 280, food: 1050, cityMultiplier: .9 }
           : { population: 30000, order: 50, farm: 48, commerce: 40, defense: 15, garrison: 600, gold: 250, food: 1000, cityMultiplier: .9 };
-    const resourceFactor = options.ruleset === 'v3-p2' ? ({ tight: .9, standard: 1, abundant: 1.1 } as const)[options.gameRules?.resourceTier ?? 'standard'] : 1;
+    const resourceFactor = 1;
     return {
       id: cityId, name, factionId, ...base, fortified: base.defense > 0, stationedOfficers: [],
       x, y, rank,
@@ -137,12 +144,48 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
       tacticIds: entry.tacticIds.slice(), equipmentIds: [], statusEffects: [],
     };
   });
+  let customSiteId: string | undefined;
+  let customMeta: State['customFactionMeta'];
+  if (customEnabled) {
+    const config = options.customFaction!;
+    if (config.siteCityId === 'random') {
+      const draw = drawUint32(seedPrng((seed ^ 0x51a7c21) >>> 0));
+      customSiteId = CUSTOM_SITE_CITY_IDS[draw.value % CUSTOM_SITE_CITY_IDS.length];
+    } else customSiteId = config.siteCityId;
+    const site = cities.find((city) => city.id === customSiteId)!;
+    const candidate = cities.filter((city) => (CUSTOM_SITE_CITY_IDS as readonly string[]).includes(city.id));
+    const median = (values: number[]) => { const sorted = values.slice().sort((a, b) => a - b); return Math.floor(sorted[Math.floor((sorted.length - 1) / 2)]!); };
+    const poolTroops = Math.min(...candidate.map((city) => city.garrison));
+    const perOfficer = Math.floor(poolTroops / 4);
+    const ruler = customOfficerFromConfig('custom-officer-001', config.name.trim(), 'custom-faction-007', site.id, [config.attributes.martial, config.attributes.intellect, config.attributes.command, config.attributes.defense, config.attributes.politics, config.attributes.charisma], 'guard', ['tactic-rally'], true);
+    const retainers = config.retainers.map((key, index) => {
+      const template = CUSTOM_RETAINERS[key];
+      return customOfficerFromConfig(`custom-officer-00${index + 2}`, `${config.name.trim()}·${key}`, 'custom-faction-007', site.id, template.attributes, template.troopType, template.tacticIds);
+    });
+    for (const officer of [ruler, ...retainers]) officer.troops = Math.min(officer.troopLimit, perOfficer);
+    site.factionId = 'custom-faction-007'; site.stationedOfficers = [ruler.id, ...retainers.map((officer) => officer.id)];
+    site.gold = median(candidate.map((city) => city.gold)); site.food = median(candidate.map((city) => city.food));
+    site.garrison = Math.max(0, poolTroops - [ruler, ...retainers].reduce((sum, officer) => sum + officer.troops, 0));
+    officers.push(ruler, ...retainers);
+    const neighbors = edges.filter((edge) => edge.from === site.id || edge.to === site.id).map((edge) => edge.from === site.id ? edge.to : edge.from)
+      .map((cityId) => cities.find((city) => city.id === cityId)).filter((city): city is City => Boolean(city));
+    let pattern = config.flagPattern;
+    if (neighbors.some((city) => city.factionId?.startsWith('faction-') && Number(city.factionId.slice(-3)) - 1 === config.flagColor) && pattern === 0) pattern = 1;
+    customMeta = { factionId: 'custom-faction-007', flagColor: config.flagColor, flagPattern: pattern, siteCityId: site.id, challengeMode: true };
+  }
   const factions: Faction[] = factionNames.map((name, index) => {
     const factionId = id('faction', index + 1);
     const roster = officers.filter((officer) => officer.factionId === factionId);
     return { id: factionId, name, rulerOfficerId: roster[0]!.id, successorOfficerId: roster[1]!.id,
       player: playerFactionId === factionId, endedTurn: false, commandsRemaining: commandQuotaForCityCount(cities.filter((city) => city.factionId === factionId).length) };
   });
+  if (customEnabled) {
+    const roster = officers.filter((officer) => officer.factionId === 'custom-faction-007');
+    factions.push({ id: 'custom-faction-007', name: options.customFaction!.name.trim(), rulerOfficerId: 'custom-officer-001', successorOfficerId: roster.find((officer) => officer.id === 'custom-officer-002')?.id ?? null,
+      player: true, endedTurn: false, commandsRemaining: commandQuotaForCityCount(cities.filter((city) => city.factionId === 'custom-faction-007').length) });
+  }
+  const resourceFactor = options.ruleset === 'v3-p2' ? ({ tight: .9, standard: 1, abundant: 1.1 } as const)[options.gameRules?.resourceTier ?? 'standard'] : 1;
+  if (resourceFactor !== 1) for (const city of cities) { city.gold = Math.floor(city.gold * resourceFactor); city.food = Math.floor(city.food * resourceFactor); }
   const equipment = makeEquipment(cities, officers);
   for (const item of equipment) if (item.holderOfficerId) officers.find((officer) => officer.id === item.holderOfficerId)?.equipmentIds.push(item.id);
   return {
@@ -153,6 +196,6 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
       factionIds: [left.id, right.id], status: 'war', truceRemainingMonths: 0,
     }))),
     battle: null, prng: seedPrng(seed), events: [], economyModel: 'seasonal-v2', contentRevision: 'v2.0-b', lastRestorePoint: { kind: 'month-start', month: 0, step: 0 },
-    undoState: null, undoAudit: [], awards: [], ...(options.ruleset === 'v3-p2' ? { gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' as const, ...(options.gameRules ?? {}) } } : {}),
+    undoState: null, undoAudit: [], awards: [], ...(options.ruleset === 'v3-p2' ? { gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' as const, ...(options.gameRules ?? {}) } } : {}), ...(customMeta ? { customFactionMeta: customMeta } : {}),
   };
 }

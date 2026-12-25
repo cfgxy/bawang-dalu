@@ -16,7 +16,11 @@ export const officerTraitIds: Readonly<Record<string, TraitId>> = Object.freeze(
   historicalRosterV2.map((officer) => [officer.id, dedicated[officer.id] ?? common[officer.troopType]]),
 ) as Record<string, TraitId>);
 
-export function traitIdForOfficer(officerId: string): TraitId | undefined { return officerTraitIds[officerId]; }
+export function traitIdForOfficer(officerId: string, baseTroopType?: TroopType): TraitId | undefined {
+  if (officerTraitIds[officerId]) return officerTraitIds[officerId];
+  if (!officerId.startsWith('custom-')) return undefined;
+  return baseTroopType ? common[baseTroopType] : common.guard;
+}
 
 export function hasTriggeredTrait(triggers: Record<string, string[]> | undefined, officerId: string, traitId: TraitId): boolean {
   return Boolean(triggers?.[officerId]?.includes(traitId));

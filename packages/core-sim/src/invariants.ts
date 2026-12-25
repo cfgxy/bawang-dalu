@@ -30,7 +30,12 @@ export function validateStateInvariants(state: State) {
   if (cities.size !== state.cities.length || factions.size !== state.factions.length || officers.size !== state.officers.length) errors.push('duplicate entity');
   const activeFaction = factions.get(state.activeFactionId);
   if (!activeFaction || (!state.ended && activeFaction.ended) || state.factions.filter(({ player }) => player === true).length !== 1) errors.push('invalid active or player faction');
-  if (state.scenarioId === 'national-campaign' && (cities.size !== 24 || factions.size !== 6 || officers.size !== 96)) errors.push('incomplete national scenario');
+  if (state.scenarioId === 'national-campaign' && (cities.size !== 24 || factions.size < 6 || officers.size < 96
+    || Array.from({ length: 96 }, (_, index) => `officer-${String(index + 1).padStart(3, '0')}`).some((id) => !officers.has(id)))) errors.push('incomplete national scenario');
+  if (state.customFactionMeta && (state.customFactionMeta.factionId !== 'custom-faction-007' || !factions.has(state.customFactionMeta.factionId)
+    || !Number.isInteger(state.customFactionMeta.flagColor) || state.customFactionMeta.flagColor < 0 || state.customFactionMeta.flagColor > 7
+    || !Number.isInteger(state.customFactionMeta.flagPattern) || state.customFactionMeta.flagPattern < 0 || state.customFactionMeta.flagPattern > 7
+    || !cities.has(state.customFactionMeta.siteCityId) || state.customFactionMeta.challengeMode !== true)) errors.push('invalid custom faction metadata');
   if (state.gameRules && (!['tight', 'standard', 'abundant'].includes(state.gameRules.resourceTier) || typeof state.gameRules.noAgingDeath !== 'boolean' || typeof state.gameRules.noBattleDeath !== 'boolean')) errors.push('invalid game rules');
   if (state.searchMissStreaks && Object.values(state.searchMissStreaks).some((value) => !nonNegativeInteger(value))) errors.push('invalid search streaks');
   if (state.searchClues && Object.values(state.searchClues).some((value) => !Array.isArray(value) || value.some((cityId) => typeof cityId !== 'string'))) errors.push('invalid search clues');

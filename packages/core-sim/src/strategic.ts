@@ -59,6 +59,7 @@ export function cloneState<T>(value: T): T {
   if (state.searchClues) copy.searchClues = Object.fromEntries(Object.entries(state.searchClues).map(([key, value]) => [key, value.slice()]));
   if (state.rearDelegation) copy.rearDelegation = Object.fromEntries(Object.entries(state.rearDelegation).map(([key, value]) => [key, { ...value }]));
   if (state.rearDelegationCursor) copy.rearDelegationCursor = { ...state.rearDelegationCursor };
+  if (state.customFactionMeta) copy.customFactionMeta = { ...state.customFactionMeta };
   if (state.ruleset) Object.defineProperty(copy, 'ruleset', { value: state.ruleset, writable: true, configurable: true, enumerable: Object.prototype.propertyIsEnumerable.call(state, 'ruleset') });
   if (copy.battle && state.battle?.scenarioId) Object.defineProperties(copy.battle, {
     scenarioId: { value: state.battle.scenarioId, writable: true, configurable: true, enumerable: state.battle.ruleset === 'v3-p1' },
