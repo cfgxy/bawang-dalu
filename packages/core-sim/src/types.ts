@@ -8,6 +8,7 @@ export type TroopType = 'mobile' | 'guard' | 'naval' | 'archer';
 export type AiDifficulty = 'classic' | 'standard' | 'advanced';
 export type ScenarioId = 'five-city' | 'national-campaign';
 export type Ruleset = 'v2' | 'v3-p1';
+export type WindDir = 'n' | 'e' | 's' | 'w';
 export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; ruleset?: Ruleset; mapRevision?: string; }
 export type DelegationPolicy = 'balanced' | 'farm' | 'commerce' | 'defense' | 'pacify';
 export interface DiplomaticRelation { factionIds: [string, string]; status: 'war' | 'truce'; truceRemainingMonths: number; }
@@ -48,7 +49,8 @@ export interface ActiveDuel {
   challengerMartial: number; defenderMartial: number; log: string[]; status: 'active' | 'resolved';
   winnerUnitId?: string | null; reason?: string;
 }
-export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; sourceCityId: string; targetCityId: string; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; scenarioId?: ScenarioId; ruleset?: Ruleset; mapRevision?: string; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
+export interface FireRoot { id: string; createdRound: number; createdOrder: number; tileIds: string[]; rallyTriggered: boolean; }
+export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; scenarioId?: ScenarioId; ruleset?: Ruleset; mapRevision?: string; naturalWind?: WindDir; plannedNaturalWind?: WindDir; plannedWindRound?: number; windCursor?: number; fireCursor?: number; windOverride?: { dir: WindDir; remainingEnvSteps: number; lockedRound: number } | null; windUsedSides?: Array<'attacker' | 'defender'>; fireAttempts?: Array<'attacker' | 'defender'>; fireRoots?: FireRoot[]; fireRootSequence?: number; fireRound?: number; fireRoundStartTroops?: Record<string, number>; fireDamageByUnit?: Record<string, number>; fireMoraleByUnit?: Record<string, number>; fireChain?: number; sourceCityId: string; targetCityId: string; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
 export interface RestorePoint { kind: 'month-start' | 'pre-dispatch' | 'post-battle'; month: number; step: number; }
 export interface SimEvent { type: string; step: number; [key: string]: unknown; }
 export interface EventLog { readonly events: readonly SimEvent[]; }
@@ -90,7 +92,10 @@ export type Command =
   | { type: 'undoLastCommand' }
   | { type: 'battleMove'; unitId: string; x: number; y: number }
   | { type: 'battleAttack'; attackerUnitId: string; defenderUnitId: string }
-  | { type: 'battleUseTactic'; unitId: string; targetUnitId: string; tacticId: string }
+  | { type: 'battleUseTactic'; unitId: string; targetUnitId?: string; targetPoint?: { x: number; y: number }; tacticId: string }
+  | { type: 'battleBorrowWind'; unitId: string; direction: WindDir }
+  | { type: 'battleQuenchWater'; unitId: string; x: number; y: number }
+  | { type: 'battleDouseFire'; unitId: string; x: number; y: number }
   | { type: 'battleChallengeDuel'; challengerUnitId: string; challengedUnitId: string }
   | { type: 'battleRespondDuel'; response: 'accept' | 'decline' }
   | { type: 'duelAction'; factionId: string; action: 'steady' | 'strike' | 'guard' | 'retreat'; skipToEnd?: boolean }

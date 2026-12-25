@@ -5,6 +5,7 @@ import { commandQuotaForCityCount, clamp, marketFoodPrices, monthlyFoodUse, offi
 import { monthlyCityConsumption } from './factions.js';
 import { creditCityInventory } from './m1Formulas.js';
 import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollOverMonth, settleFactions, syncEquipmentOwnership } from './factions.js';
+import { initializeV3FireBattle } from './v3Fire.js';
 import type { Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile } from './types.js';
 
 export function cloneState<T>(value: T): T {
@@ -33,6 +34,13 @@ export function cloneState<T>(value: T): T {
       ...state.battle, tiles: state.battle.tiles.map((tile) => ({ ...tile })),
       units: state.battle.units.map((unit) => ({ ...unit, statusEffects: unit.statusEffects.map((effect) => ({ ...effect })) })),
       ...(state.battle.gates ? { gates: state.battle.gates.map((gate) => ({ ...gate })) } : {}),
+      ...(state.battle.windOverride ? { windOverride: { ...state.battle.windOverride } } : {}),
+      ...(state.battle.windUsedSides ? { windUsedSides: state.battle.windUsedSides.slice() } : {}),
+      ...(state.battle.fireAttempts ? { fireAttempts: state.battle.fireAttempts.slice() } : {}),
+      ...(state.battle.fireRoots ? { fireRoots: state.battle.fireRoots.map((root) => ({ ...root, tileIds: root.tileIds.slice() })) } : {}),
+      ...(state.battle.fireRoundStartTroops ? { fireRoundStartTroops: { ...state.battle.fireRoundStartTroops } } : {}),
+      ...(state.battle.fireDamageByUnit ? { fireDamageByUnit: { ...state.battle.fireDamageByUnit } } : {}),
+      ...(state.battle.fireMoraleByUnit ? { fireMoraleByUnit: { ...state.battle.fireMoraleByUnit } } : {}),
       ...(state.battle.attackerCamp ? { attackerCamp: { ...state.battle.attackerCamp } } : {}),
       ...(state.battle.defenderCamp ? { defenderCamp: { ...state.battle.defenderCamp } } : {}),
       ...(state.battle.duelDeclinedFactions ? { duelDeclinedFactions: state.battle.duelDeclinedFactions.slice() } : {}),
@@ -194,6 +202,10 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
     scenarioId: { value: state.scenarioId, writable: true, configurable: true, enumerable: false },
     ruleset: { value: 'v2', writable: true, configurable: true, enumerable: false },
   });
+  if (state.ruleset === 'v3-p1' && national) {
+    const windRoll = drawUint32(next.prng); next.prng = windRoll.next;
+    initializeV3FireBattle(next.battle, windRoll.value);
+  }
   next.phase = 'battle';
   next.undoState = null;
   factionFor(next, command.factionId)!.commandsRemaining -= 1;

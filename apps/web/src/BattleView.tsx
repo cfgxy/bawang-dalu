@@ -16,8 +16,8 @@ export function combatFeedback(previous: Session, next: Session, command: Comman
   const units = previous.state.battle?.units ?? [];
   const from = units.find(({ id }) => id === (tactic ? command.unitId : command.attackerUnitId));
   const targetId = tactic ? command.targetUnitId : command.defenderUnitId;
-  const gate = !tactic ? targetId.match(/^gate:(\d+),(\d+)$/) : null;
-  const to = units.find(({ id }) => id === targetId) ?? (gate ? { x: Number(gate[1]), y: Number(gate[2]) } : undefined);
+  const gate = !tactic && targetId ? targetId.match(/^gate:(\d+),(\d+)$/) : null;
+  const to = tactic && command.targetPoint ? command.targetPoint : units.find(({ id }) => id === targetId) ?? (gate ? { x: Number(gate[1]), y: Number(gate[2]) } : undefined);
   if (!from || !to || !event || !next.state.battle) return null;
   const damage = typeof event.damage === 'number' ? event.damage : 0;
   const name = tactic ? previous.state.tactics.find(({ id }) => id === command.tacticId)?.name ?? '计谋' : '交锋';

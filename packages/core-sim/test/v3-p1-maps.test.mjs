@@ -60,7 +60,10 @@ test('v3-p1 defines 24 distinct normalized 9x7 maps with metadata and legal atta
     assert.ok(map.tiles.some((tile) => tile.fuel >= 2), `${id} fuel`);
     assert.ok(hasThreeFuelRun(map), `${id} contiguous fuel`);
     for (const tile of map.tiles) {
-      if (tile.fuel > 0 || tile.hasWarehouse) assert.ok(!['water','wall','gate','camp'].includes(tile.terrain) && tile.structure !== 'bridge', `${id} overlap ${tile.x},${tile.y}`);
+      if (tile.hasWarehouse) assert.equal(tile.fuel, 3, `${id} warehouse fuel`);
+      if (['water','mountain','wall','gate','camp'].includes(tile.terrain) || ['bridge','stone-road','stone-embankment'].includes(tile.structure)) assert.equal(tile.fuel, 0, `${id} nonflammable ${tile.x},${tile.y}`);
+      else if (tile.terrain === 'plain' && !tile.hasWarehouse && !tile.structure) assert.equal(tile.fuel, 1, `${id} base plain ${tile.x},${tile.y}`);
+      if (tile.fuel === 2 || tile.structure === 'dead-forest') assert.equal(tile.terrain, 'forest', `${id} forest terrain ${tile.x},${tile.y}`);
     }
     for (const troopType of ['mobile','guard','archer','naval']) for (const spawn of map.attackerSpawn) {
       assert.ok(canReachBreach(map, spawn, troopType), `${id} ${troopType} spawn ${spawn.x},${spawn.y}`);
@@ -87,17 +90,37 @@ test('four production coordinate drafts keep their specified landmarks', () => {
   assert.equal(tileAt(chaisang,5,3).hasWarehouse, true);
   for (let x=2; x<=5; x++) assert.equal(tileAt(chaisang,x,4).fuel, 3);
 
+  const luoyang = createV3CityBattleMap('city-002', 50);
+  assert.equal(tileAt(luoyang,3,5).fuel,3); assert.equal(tileAt(luoyang,3,5).hasWarehouse,true);
+  const ye = createV3CityBattleMap('city-005',50);
+  assert.equal(tileAt(ye,5,5).hasWarehouse,true);
+  const nanpi = createV3CityBattleMap('city-006',50);
+  assert.equal(tileAt(nanpi,4,6).hasWarehouse,true);assert.equal(tileAt(nanpi,4,6).fuel,3);
+  assert.equal(tileAt(nanpi,6,6).fuel,1);
+  const beiping = createV3CityBattleMap('city-007',50);
+  assert.equal(tileAt(beiping,6,2).fuel,3);
+  const wu = createV3CityBattleMap('city-010',50);
+  for(let x=1;x<=4;x++){assert.equal(tileAt(wu,4,x).terrain,'forest');assert.equal(tileAt(wu,4,x).fuel,2);}
+  assert.equal(tileAt(wu,4,5).fuel,3);assert.equal(tileAt(wu,4,5).hasWarehouse,true);
+  const kuaiji = createV3CityBattleMap('city-011',50);
+  assert.equal(tileAt(kuaiji,5,4).terrain,'plain');assert.equal(tileAt(kuaiji,5,4).structure,'ferry-shore');
+  const chengdu = createV3CityBattleMap('city-017',50);
+  assert.equal(tileAt(chengdu,4,5).fuel,3);assert.equal(tileAt(chengdu,4,5).hasWarehouse,true);
+
   const zitong = createV3CityBattleMap('city-018', 90);
   for (const y of [0,1,2,4,5,6]) assert.equal(tileAt(zitong,3,y).terrain, 'mountain');
   assert.deepEqual(zitong.gates.map(({x,y}) => `${x},${y}`), ['5,3']);
-  for (let y=1; y<=5; y++) assert.equal(tileAt(zitong,2,y).fuel, 3);
-  for (let y=2; y<=4; y++) assert.equal(tileAt(zitong,4,y).fuel, 2);
+  for (let y=1; y<=5; y++) {assert.equal(tileAt(zitong,2,y).fuel, 3);assert.equal(tileAt(zitong,2,y).terrain,'forest');}
+  for (let y=2; y<=4; y++) assert.equal(tileAt(zitong,4,y).fuel, 3);
 
   const xiaopei = createV3CityBattleMap('city-021', 50);
   for (let x=2; x<=6; x++) assert.equal(tileAt(xiaopei,x,3).surface, 'stone');
   for (let y=1; y<=5; y++) assert.equal(tileAt(xiaopei,4,y).surface, 'stone');
   for (const [x,y] of [[3,2],[5,4]]) assert.equal(tileAt(xiaopei,x,y).terrain, 'mountain');
   for (const [x,y] of [[2,1],[3,1],[5,1],[6,1],[2,5],[3,5],[2,6],[3,6],[4,6]]) assert.equal(tileAt(xiaopei,x,y).fuel, 3);
+  const xiapi=createV3CityBattleMap('city-023',50);
+  for(let y=1;y<=5;y++)assert.equal(tileAt(xiapi,5,y).fuel,3);
+  assert.equal(tileAt(xiapi,5,5).hasWarehouse,true);
 });
 
 test('v3-p1 defenders cross live friendly gates without stopping and dead units do not block', () => {

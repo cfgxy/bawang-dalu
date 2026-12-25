@@ -1,0 +1,277 @@
+import type { Battle, BattleUnit, FireRoot, SimEvent, State, WindDir } from './types.js';
+import { tacticTierForIntellect } from './m1Formulas.js';
+
+type Point = { x: number; y: number };
+type Side = 'attacker' | 'defender';
+const dirs: WindDir[] = ['n','e','s','w'];
+const key = (point: Point) => `${point.x},${point.y}`;
+const tileAt = (battle: Battle, point: Point) => battle.tiles.find((tile) => tile.x === point.x && tile.y === point.y);
+const sideOf = (battle: Battle, unit: BattleUnit): Side => unit.factionId === battle.attackerFactionId ? 'attacker' : 'defender';
+const activeFire = (battle: Battle) => battle.tiles.filter((tile) => tile.burnState === 'burning');
+const burnable = (state: State, point: Point) => {
+  const battle = state.battle!; const tile = tileAt(battle, point);
+  return Boolean(tile && (tile.fuel ?? 0) > 0 && tile.burnState === 'dry' && !tile.spent && !(tile.wetThrough !== null && tile.wetThrough !== undefined && tile.wetThrough >= battle.round));
+};
+const gateAt = (battle: Battle, point: Point) => battle.gates?.some((gate) => gate.x === point.x && gate.y === point.y && gate.gateHp > 0) ?? false;
+function streamNext(cursor: number) {
+  let value = cursor >>> 0;
+  value ^= value << 13; value ^= value >>> 17; value ^= value << 5;
+  value >>>= 0;
+  return { value, cursor: value || 1 };
+}
+function turnWind(wind: WindDir, roll: number): WindDir {
+  const index = dirs.indexOf(wind);
+  return dirs[(index + (roll % 100 >= 75 ? 3 : 1)) % 4]!;
+}
+function drawWindPlan(battle: Battle, from: WindDir) {
+  const draw = streamNext(battle.windCursor ?? 1); battle.windCursor = draw.cursor;
+  const roll = draw.value % 100;
+  return roll < 50 ? from : turnWind(from, roll);
+}
+function fireEvent(state: State, type: string, extra: Record<string, unknown> = {}): SimEvent {
+  const battle = state.battle!;
+  return { type, step: state.step + 1, battleId: battle.id, round: battle.round, sourceId: null, rootId: null, tileId: null, unitId: null, before: null, after: null, reason: null, cursor: battle.fireCursor ?? null, ...extra };
+}
+function unitById(state: State, unitId: string) { return state.battle?.units.find((unit) => unit.id === unitId); }
+function officerFor(state: State, unit: BattleUnit) { return state.officers.find((officer) => officer.id === unit.officerId); }
+function hasTactic(state: State, unit: BattleUnit, id: string, tier: number) {
+  const officer = officerFor(state, unit);
+  return Boolean(officer && officer.tacticIds.includes(id) && tacticTierForIntellect(officer.baseAttributes.intellect) >= tier);
+}
+function lineClear(battle: Battle, start: Point, end: Point, includeEnd = false) {
+  let x = start.x; let y = start.y;
+  const dx = Math.abs(end.x - x); const dy = Math.abs(end.y - y); const sx = x < end.x ? 1 : -1; const sy = y < end.y ? 1 : -1;
+  let error = dx - dy;
+  while (x !== end.x || y !== end.y) {
+    const oldX = x; const oldY = y; const twice = 2 * error;
+    if (twice > -dy) { error -= dy; x += sx; }
+    if (twice < dx) { error += dx; y += sy; }
+    if (x !== end.x || y !== end.y || includeEnd) {
+      const point = { x, y };
+      if (tileAt(battle, point)?.terrain === 'wall' || gateAt(battle, point)) return false;
+    }
+    if (oldX !== x && oldY !== y) {
+      if (tileAt(battle,{x,y:oldY})?.terrain === 'wall' || gateAt(battle,{x,y:oldY}) || tileAt(battle,{x:oldX,y})?.terrain === 'wall' || gateAt(battle,{x:oldX,y})) return false;
+    }
+  }
+  return true;
+}
+function canAct(state: State, unit: BattleUnit | undefined): unit is BattleUnit {
+  const battle = state.battle!;
+  return Boolean(unit && unit.officerId && unit.troops > 0 && !unit.acted && unit.factionId === battle.activeFactionId);
+}
+function ensureRoundLedgers(battle: Battle) {
+  if (battle.fireRound !== battle.round) {
+    battle.fireRound = battle.round;
+    battle.fireRoundStartTroops = Object.fromEntries(battle.units.map((unit) => [unit.id, unit.troops]));
+    battle.fireDamageByUnit = {};
+    battle.fireMoraleByUnit = {};
+  }
+}
+function applyFireDamage(state: State, unit: BattleUnit, requested: number, moraleLoss: number, sourceId: string, rootId: string | null, tileId: string, reason: string) {
+  const battle = state.battle!; ensureRoundLedgers(battle);
+  const start = battle.fireRoundStartTroops?.[unit.id] ?? unit.troops;
+  const cap = Math.floor(start * .18);
+  const used = battle.fireDamageByUnit?.[unit.id] ?? 0;
+  const damage = Math.max(0, Math.min(requested, cap - used, Math.max(0, unit.troops - 1)));
+  const moraleUsed = battle.fireMoraleByUnit?.[unit.id] ?? 0;
+  const morale = Math.max(0, Math.min(moraleLoss, 12 - moraleUsed, unit.morale ?? 80));
+  const before = { troops: unit.troops, morale: unit.morale ?? 80 };
+  unit.troops -= damage;
+  unit.morale = Math.max(0, (unit.morale ?? 80) - morale);
+  battle.fireDamageByUnit![unit.id] = used + damage;
+  battle.fireMoraleByUnit![unit.id] = moraleUsed + morale;
+  return fireEvent(state, 'fire-hit', { sourceId, rootId, tileId, unitId: unit.id, before, after: { troops: unit.troops, morale: unit.morale }, reason, damage, moraleLoss: morale, cursor: battle.fireCursor });
+}
+function createRoot(battle: Battle, point: Point): FireRoot {
+  battle.fireRootSequence = (battle.fireRootSequence ?? 0) + 1;
+  const id = `${battle.id}:${battle.fireRootSequence}`;
+  const root = { id, createdRound: battle.round, createdOrder: battle.fireRootSequence, tileIds: [key(point)], rallyTriggered: false };
+  (battle.fireRoots ??= []).push(root);
+  return root;
+}
+function setBurning(state: State, point: Point, root: FireRoot, sourceId: string, reason: string) {
+  const battle = state.battle!; const tile = tileAt(battle, point)!; const before = { burnState: tile.burnState, ttl: tile.ttl, spent: tile.spent };
+  tile.burnState = 'burning'; tile.ttl = tile.fuel ?? 0; tile.bornRound = battle.round; tile.rootId = root.id; tile.spent = true;
+  if (!root.tileIds.includes(key(point))) root.tileIds.push(key(point));
+  return fireEvent(state, reason === 'spread' ? 'fire-spread' : 'fire-start', { sourceId, rootId: root.id, tileId: key(point), before, after: { burnState: tile.burnState, ttl: tile.ttl, spent: tile.spent }, reason });
+}
+function unitAt(state: State, point: Point) { return state.battle!.units.find((unit) => unit.troops > 0 && unit.x === point.x && unit.y === point.y); }
+
+export function initializeV3FireBattle(battle: Battle, firstRoll: number) {
+  battle.windCursor = (firstRoll || 1) >>> 0;
+  battle.fireCursor = ((battle.windCursor ^ 0x9e3779b9) >>> 0) || 1;
+  const natural = streamNext(battle.windCursor); battle.windCursor = natural.cursor;
+  battle.naturalWind = dirs[natural.value % 4]!;
+  battle.plannedNaturalWind = drawWindPlan(battle, battle.naturalWind);
+  battle.plannedWindRound = 3;
+  battle.windOverride = null; battle.windUsedSides = []; battle.fireAttempts = [];
+  battle.fireRoots = []; battle.fireRootSequence = 0; battle.fireChain = 0;
+  battle.fireRound = battle.round;
+  battle.fireRoundStartTroops = Object.fromEntries(battle.units.map((unit) => [unit.id, unit.troops]));
+  battle.fireDamageByUnit = {}; battle.fireMoraleByUnit = {};
+}
+
+export function validateBorrowWind(state: State, unitId: string, direction: WindDir) {
+  const battle = state.battle!; const unit = unitById(state, unitId); const officer = unit && officerFor(state, unit);
+  if (battle.ruleset !== 'v3-p1' || !canAct(state, unit) || !officer || officer.baseAttributes.intellect < 90 || !officer.tacticIds.some((id) => id === 'tactic-fire' || id === 'tactic-flood') || unit.stamina < 24) return 'invalid wind command';
+  const current = battle.windOverride?.dir ?? battle.naturalWind;
+  if (!current || direction === current || (battle.windUsedSides ?? []).includes(sideOf(battle, unit)) || battle.windOverride?.lockedRound === battle.round) return 'wind unavailable';
+  return null;
+}
+export function borrowWind(state: State, unitId: string, direction: WindDir) {
+  const battle = state.battle!; const unit = unitById(state, unitId)!; const side = sideOf(battle, unit);
+  const before = { wind: battle.windOverride?.dir ?? battle.naturalWind, stamina: unit.stamina, acted: unit.acted };
+  unit.stamina -= 24; unit.acted = true; const officer = officerFor(state, unit); if (officer) officer.stamina = unit.stamina;
+  battle.windUsedSides ??= []; if (!battle.windUsedSides.includes(side)) battle.windUsedSides.push(side);
+  battle.windOverride = { dir: direction, remainingEnvSteps: 2, lockedRound: battle.round };
+  return fireEvent(state, 'wind-borrow', { sourceId: unit.id, unitId: unit.id, before, after: { wind: direction, stamina: unit.stamina, acted: true }, reason: side, cursor: battle.windCursor });
+}
+
+export function validateFireAttempt(state: State, unitId: string, point: Point) {
+  const battle = state.battle!; const unit = unitById(state, unitId); const officer = unit && officerFor(state, unit); const tile = tileAt(battle, point);
+  if (battle.ruleset !== 'v3-p1' || !canAct(state, unit) || !officer || !hasTactic(state, unit, 'tactic-fire', 1) || unit.stamina < 15 || !tile || !burnable(state, point) || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) < 1 || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) > 3 || !lineClear(battle, unit, point)) return 'invalid fire target';
+  const occupant = unitAt(state, point);
+  if (occupant && occupant.factionId === unit.factionId) return 'friendly occupied tile';
+  if ((battle.fireAttempts ?? []).includes(sideOf(battle, unit))) return 'fire attempt already used';
+  if (activeFire(battle).length >= 10) return 'fire cap reached';
+  return null;
+}
+export function useFireTactic(state: State, unitId: string, point: Point) {
+  const battle = state.battle!; const unit = unitById(state, unitId)!; const officer = officerFor(state, unit)!; const tile = tileAt(battle, point)!;
+  ensureRoundLedgers(battle);
+  const before = { stamina: unit.stamina, troops: tileAt(battle, point)?.fuel, burnState: tile.burnState };
+  unit.stamina -= 15; unit.acted = true; officer.stamina = unit.stamina;
+  battle.fireAttempts ??= []; const side = sideOf(battle, unit); if (!battle.fireAttempts.includes(side)) battle.fireAttempts.push(side);
+  const rootDraw = streamNext(battle.fireCursor ?? 1); battle.fireCursor = rootDraw.cursor;
+  const occupant = unitAt(state, point); const defender = occupant && occupant.factionId !== unit.factionId ? officerFor(state, occupant) : undefined;
+  const specialist = Math.min(12, (officer.equipmentIds.some((id) => (state.equipment.find((item) => item.id === id)?.intellectModifier ?? 0) !== 0) ? 8 : 0) + (officer.archetype === 'strategist' ? 4 : 0));
+  const p = Math.max(10, Math.min(90, 50 + Math.floor((officer.baseAttributes.intellect - (defender?.baseAttributes.intellect ?? 60)) / 2) + 3 * (officer.level - (defender?.level ?? officer.level)) + ((tile.fuel ?? 0) === 1 ? 0 : (tile.fuel ?? 0) === 2 ? 10 : 15) + specialist - 4 * (Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y))));
+  const roll = rootDraw.value % 100; const success = roll < p;
+  const events: SimEvent[] = [fireEvent(state, 'fire-start', { sourceId: unit.id, tileId: key(point), before, after: { chance: p, roll, success }, reason: success ? 'attempt-success' : 'attempt-failed', cursor: battle.fireCursor })];
+  if (success) {
+    unit.tacticSuccesses = (unit.tacticSuccesses ?? 0) + 1;
+    const root = createRoot(battle, point);
+    events.push(setBurning(state, point, root, unit.id, 'ignite'));
+    if (occupant) events.push(applyFireDamage(state, occupant, Math.floor(occupant.troops * (6 + 2 * (tile.fuel ?? 1)) / 100), 4, unit.id, root.id, key(point), 'direct'));
+  }
+  return events;
+}
+
+export function validateWaterQuench(state: State, unitId: string, point: Point) {
+  const battle = state.battle!; const unit = unitById(state, unitId);
+  if (battle.ruleset !== 'v3-p1' || !canAct(state, unit) || !unit || !hasTactic(state, unit, 'tactic-flood', 2) || unit.stamina < 18 || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) > 2 || !tileAt(battle,point) || !lineClear(battle,unit,point)) return 'invalid water quench';
+  return null;
+}
+function quenchTile(state: State, point: Point, sourceId: string, reason: string) {
+  const battle = state.battle!; const tile = tileAt(battle,point);
+  if (!tile || (tile.fuel ?? 0) <= 0 || tile.burnState === 'charred' || tile.burnState === 'dry' && tile.spent) return null;
+  const before = { burnState: tile.burnState, ttl: tile.ttl, wetThrough: tile.wetThrough };
+  if (tile.burnState === 'burning') { tile.burnState = 'charred'; tile.ttl = 0; }
+  tile.wetThrough = battle.round + 1;
+  return fireEvent(state, 'fire-quench', { sourceId, rootId: tile.rootId, tileId: key(point), before, after: { burnState: tile.burnState, ttl: tile.ttl, wetThrough: tile.wetThrough }, reason });
+}
+export function wetV3FloodLanding(state: State, point: Point, sourceId: string) {
+  return quenchTile(state, point, sourceId, 'flood-landing');
+}
+export function useWaterQuench(state: State, unitId: string, point: Point) {
+  const battle = state.battle!; const unit = unitById(state,unitId)!; unit.stamina -= 18; unit.acted = true;
+  const officer = officerFor(state,unit); if (officer) officer.stamina = unit.stamina;
+  const events: SimEvent[] = [];
+  for (const target of [point,{x:point.x+1,y:point.y},{x:point.x-1,y:point.y},{x:point.x,y:point.y+1},{x:point.x,y:point.y-1}]) {
+    if (Math.abs(target.x-point.x)+Math.abs(target.y-point.y) && !lineClear(battle,point,target)) continue;
+    const event = quenchTile(state,target,unit.id,'water-tactic'); if (event) events.push(event);
+  }
+  return events;
+}
+export function validateDouse(state: State, unitId: string, point: Point) {
+  const battle = state.battle!; const unit = unitById(state,unitId); const tile = tileAt(battle,point);
+  if (battle.ruleset !== 'v3-p1' || !canAct(state,unit) || !unit || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y)>1 || tile?.burnState !== 'burning') return 'invalid fire douse';
+  return null;
+}
+export function douseFire(state: State, unitId: string, point: Point) {
+  const unit = unitById(state,unitId)!; unit.acted = true;
+  const event = quenchTile(state,point,unit.id,'manual-douse'); return event ? [event] : [];
+}
+
+function directionVector(dir: WindDir): Point { return dir === 'n' ? {x:0,y:-1} : dir === 'e' ? {x:1,y:0} : dir === 's' ? {x:0,y:1} : {x:-1,y:0}; }
+function transmissionAllowed(battle: Battle, point: Point, round: number) {
+  const tile = tileAt(battle,point);
+  return Boolean(tile && (tile.fuel ?? 0) > 0 && tile.burnState !== 'charred' && tile.burnState !== 'burning' && !(tile.wetThrough !== null && tile.wetThrough !== undefined && tile.wetThrough >= round) && !tile.spent);
+}
+type SpreadCandidate = { source: ReturnType<typeof activeFire>[number]; target: Point; root: FireRoot; diagonal: boolean; probability: number };
+function projectSource(battle: Battle, source: ReturnType<typeof activeFire>[number], root: FireRoot, vector: Point, round: number, map: Map<string, SpreadCandidate>) {
+  const forward = {x:source.x+vector.x,y:source.y+vector.y};
+  const perp = {x:-vector.y,y:vector.x};
+  const points = [{target:forward,diagonal:false}, {target:{x:forward.x+perp.x,y:forward.y+perp.y},diagonal:true}, {target:{x:forward.x-perp.x,y:forward.y-perp.y},diagonal:true}];
+  for (const item of points) {
+    if (!transmissionAllowed(battle,item.target,round)) continue;
+    if (item.diagonal) {
+      const side = { x: item.target.x - forward.x, y: item.target.y - forward.y };
+      if (!transmissionAllowed(battle,forward,round) || !transmissionAllowed(battle,{x:source.x+side.x,y:source.y+side.y},round)) continue;
+    }
+    const target = tileAt(battle,item.target)!;
+    const probability = item.diagonal ? target.fuel === 1 ? 0 : target.fuel === 2 ? 30 : 55 : target.fuel === 1 ? 35 : target.fuel === 2 ? 75 : 100;
+    const candidate = { source, target:item.target, root, diagonal:item.diagonal, probability };
+    const id = key(item.target); const previous = map.get(id);
+    if (!previous || probability > previous.probability || probability === previous.probability && Number(item.diagonal) < Number(previous.diagonal) || probability === previous.probability && item.diagonal === previous.diagonal && (root.createdOrder < previous.root.createdOrder || root.createdOrder === previous.root.createdOrder && source.y*9+source.x < previous.source.y*9+previous.source.x)) map.set(id,candidate);
+  }
+}
+function adjustedDamage(unit: BattleUnit, state: State, raw: number) {
+  const officer = officerFor(state,unit); let multiplier = officer && officer.baseAttributes.intellect >= 90 ? .75 : 1;
+  if (unit.statusEffects.some((effect) => effect.kind === 'fortified')) multiplier *= .8;
+  return Math.floor(raw*Math.max(.5,multiplier));
+}
+function spreadAndDamage(state: State, oldBurning: ReturnType<typeof activeFire>, round: number) {
+  const battle = state.battle!; const events: SimEvent[] = [];
+  const damageTargets = new Map<string, string>();
+  for (const tile of oldBurning) if ((tile.bornRound ?? 0) < round) for (const unit of battle.units.filter((item) => item.troops > 0 && item.x===tile.x && item.y===tile.y).sort((a,b)=>a.id.localeCompare(b.id))) {
+    if (damageTargets.has(unit.id)) continue; damageTargets.set(unit.id,tile.rootId ?? '');
+    const fireLevel=tile.fuel ?? 1; const percent=fireLevel===1?5:fireLevel===2?8:10; const loss=fireLevel===1?3:fireLevel===2?4:5;
+    events.push(applyFireDamage(state,unit,adjustedDamage(unit,state,Math.floor(unit.troops*percent/100)),loss,tile.rootId ?? '',tile.rootId ?? '',key(tile),'sustain'));
+  }
+  const wind=battle.windOverride?.dir ?? battle.naturalWind ?? 'e'; const vector=directionVector(wind);
+  const sources=activeFire(battle).filter((tile)=>(tile.bornRound ?? 0)<=round).sort((a,b)=>a.y*9+a.x-(b.y*9+b.x));
+  const candidates=new Map<string,SpreadCandidate>();
+  for(const source of sources){const root=battle.fireRoots?.find((item)=>item.id===source.rootId);if(root)projectSource(battle,source,root,vector,round,candidates);}
+  const ordered=[...candidates.values()].sort((a,b)=>Number(a.diagonal)-Number(b.diagonal)||(b.target && (tileAt(battle,b.target)?.fuel??0))-(tileAt(battle,a.target)?.fuel??0)||a.target.y*9+a.target.x-(b.target.y*9+b.target.x));
+  const draws: Array<{candidate:SpreadCandidate;value:number}> = [];
+  for(const candidate of ordered.slice(0,30)){const draw=streamNext(battle.fireCursor??1);battle.fireCursor=draw.cursor;draws.push({candidate,value:draw.value%100});}
+  const sourceCounts=new Map<string,number>();let added=0;const newlyAdded:Array<{point:Point;root:FireRoot}> = [];
+  for(const {candidate,value} of draws){
+    if(value>=candidate.probability||added>=4||activeFire(battle).length>=10)continue;
+    const root=candidate.root;const count=sourceCounts.get(key(candidate.source))??0;
+    if(count>=2||root.tileIds.length>=8||!transmissionAllowed(battle,candidate.target,round))continue;
+    sourceCounts.set(key(candidate.source),count+1);added++;
+    events.push(setBurning(state,candidate.target,root,root.id,'spread'));newlyAdded.push({point:candidate.target,root});
+  }
+  for(const root of battle.fireRoots??[]){
+    if(!root.rallyTriggered&&root.tileIds.length>=4){root.rallyTriggered=true;const near=newlyAdded.filter((entry)=>entry.root.id===root.id).map((entry)=>entry.point);for(const unit of battle.units.filter((item)=>item.troops>0&&near.some((point)=>Math.abs(item.x-point.x)+Math.abs(item.y-point.y)<=1)))events.push(applyFireDamage(state,unit,0,4,root.id,root.id,'','camp-chain'));}
+  }
+  for(const tile of oldBurning.filter((item)=>(item.bornRound??0)<round&&item.hasWarehouse&&!item.warehouseDetonated).sort((a,b)=>a.y*9+a.x-(b.y*9+b.x))){
+    const warehouse=tileAt(battle,tile);if(!warehouse||warehouse.warehouseDetonated)continue;warehouse.warehouseDetonated=true;
+    for(const point of [{x:tile.x,y:tile.y},{x:tile.x+1,y:tile.y},{x:tile.x-1,y:tile.y},{x:tile.x,y:tile.y+1},{x:tile.x,y:tile.y-1}]){
+      for(const unit of battle.units.filter((item)=>item.troops>0&&item.x===point.x&&item.y===point.y).sort((a,b)=>a.id.localeCompare(b.id)))events.push(applyFireDamage(state,unit,adjustedDamage(unit,state,Math.floor(unit.troops*.04)),6,tile.rootId??'',tile.rootId??'',key(point),'depot-blast'));
+    }
+    events.push(fireEvent(state,'depot-blast',{rootId:tile.rootId,tileId:key(tile),sourceId:tile.rootId,reason:'warehouse',before:false,after:true}));
+  }
+  return events;
+}
+
+export function advanceV3Environment(state: State) {
+  const battle=state.battle!; const round=battle.round; ensureRoundLedgers(battle);
+  const oldBurning=activeFire(battle).map((tile)=>({...tile}));
+  const events=spreadAndDamage(state,oldBurning,round);
+  for(const tile of battle.tiles){
+    if(tile.burnState==='burning'&&(tile.bornRound??round)<round){const before={burnState:tile.burnState,ttl:tile.ttl};tile.ttl=(tile.ttl??0)-1;if(tile.ttl<=0){tile.ttl=0;tile.burnState='charred';events.push(fireEvent(state,'tile-char',{rootId:tile.rootId,tileId:key(tile),before,after:{burnState:tile.burnState,ttl:tile.ttl},reason:'ttl-expired'}));}}
+    if(tile.wetThrough===round)tile.wetThrough=null;
+  }
+  if(battle.windOverride){battle.windOverride.remainingEnvSteps-=1;if(battle.windOverride.remainingEnvSteps<=0)battle.windOverride=null;}
+  for(const unit of battle.units){unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);}
+  if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0).reduce((sum,unit)=>sum+unit.troops,0);const use=Math.ceil(alive/50);battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
+  const nextRound=round+1;
+  if(battle.plannedWindRound===nextRound){const before=battle.naturalWind??'e'; battle.naturalWind=battle.plannedNaturalWind??before;const windEvent=fireEvent(state,'wind-shift',{before:{wind:before},after:{wind:battle.naturalWind},reason:'natural',cursor:battle.windCursor});windEvent.round=nextRound;events.push(windEvent);battle.plannedWindRound=nextRound+3;battle.plannedNaturalWind=drawWindPlan(battle,battle.naturalWind??'n');}
+  battle.round=nextRound;battle.fireAttempts=[];
+  ensureRoundLedgers(battle);
+  return events;
+}
