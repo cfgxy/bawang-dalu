@@ -7,7 +7,8 @@ export type RouteKind = 'road' | 'water' | 'mountain';
 export type TroopType = 'mobile' | 'guard' | 'naval' | 'archer';
 export type AiDifficulty = 'classic' | 'standard' | 'advanced';
 export type ScenarioId = 'five-city' | 'national-campaign';
-export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; }
+export type Ruleset = 'v2' | 'v3-p1';
+export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; ruleset?: Ruleset; mapRevision?: string; }
 export type DelegationPolicy = 'balanced' | 'farm' | 'commerce' | 'defense' | 'pacify';
 export interface DiplomaticRelation { factionIds: [string, string]; status: 'war' | 'truce'; truceRemainingMonths: number; }
 export interface UndoAuditEntry { step: number; undoneCommandType: string; restoredStep: number; }
@@ -38,7 +39,7 @@ export interface Officer {
 export interface Equipment { id: string; name: string; category: 'weapon' | 'armor' | 'mount' | 'book' | 'aid'; defenseModifier: number; martialModifier?: number; intellectModifier?: number; commandModifier?: number; politicsModifier?: number; movementModifier?: number; holderOfficerId: string | null; ownerType?: 'officer' | 'cityVault' | 'factionVault' | 'lost'; ownerCityId?: string | null; ownerFactionId?: string | null; discoveryCityId?: string | null; }
 export interface Tactic { id: string; name: string; category: 'control' | 'support'; range: number; staminaCost: number; effect?: StatusEffect['kind']; }
 export interface Edge { id: string; from: string; to: string; transitLoss: number; routeKind?: RouteKind; corridor?: string; }
-export interface BattleTile { x: number; y: number; terrain: Terrain; }
+export interface BattleTile { x: number; y: number; terrain: Terrain; surface?: string; fuel?: 0 | 1 | 2 | 3; structure?: string | null; burnState?: 'dry' | 'burning' | 'charred'; ttl?: number; bornRound?: number | null; rootId?: string | null; spent?: boolean; wetThrough?: number | null; hasWarehouse?: boolean; warehouseDetonated?: boolean; }
 export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; stamina: number; morale?: number; initialTroops?: number; damageDealt?: number; tacticSuccesses?: number; acted: boolean; statusEffects: StatusEffect[]; }
 export interface PendingDuel { challengerUnitId: string; challengedUnitId: string; }
 export interface ActiveDuel {
@@ -47,7 +48,7 @@ export interface ActiveDuel {
   challengerMartial: number; defenderMartial: number; log: string[]; status: 'active' | 'resolved';
   winnerUnitId?: string | null; reason?: string;
 }
-export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; sourceCityId: string; targetCityId: string; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
+export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; sourceCityId: string; targetCityId: string; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; scenarioId?: ScenarioId; ruleset?: Ruleset; mapRevision?: string; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
 export interface RestorePoint { kind: 'month-start' | 'pre-dispatch' | 'post-battle'; month: number; step: number; }
 export interface SimEvent { type: string; step: number; [key: string]: unknown; }
 export interface EventLog { readonly events: readonly SimEvent[]; }
@@ -57,7 +58,7 @@ export interface State {
   tactics: Tactic[]; edges: Edge[]; battle: Battle | null; prng: PrngSnapshot; events: SimEvent[];
   scenarioId: ScenarioId; aiDifficulty: AiDifficulty; diplomacy: DiplomaticRelation[];
   lastRestorePoint: RestorePoint; undoState: State | null; undoAudit: UndoAuditEntry[]; awards: string[];
-  economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b';
+  economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b'; ruleset?: Ruleset; mapRevision?: string;
 }
 export type DomesticCommand =
   | { type: 'developFarm' | 'developCommerce'; factionId: string; cityId: string; officerId?: string }
