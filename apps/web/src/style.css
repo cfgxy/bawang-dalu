@@ -378,8 +378,9 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .shell[data-ruleset=v3-p1] .drawer-close { justify-self: end; min-height: 30px; }
 .strategic-dock { position: absolute; z-index: 9; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: stretch; gap: 5px; padding: 4px; border: 1px solid #77684B; background: #EEE2C8E8; }
 .strategic-dock button { min-width: 78px; min-height: 48px; color: #25271F; background: #E8D9B7; border-color: #81724F; }
-.strategic-dock .dock-end { display: flex; min-width: 92px; margin-left: 5px; background: #B08752; color: #201D17; }
-.strategic-dock .dock-end [data-testid=action-end-turn] { display: flex; align-items: center; justify-content: center; width: 100%; min-width: inherit; min-height: inherit; }
+.strategic-dock .dock-end { display: flex; margin-left: 5px; background: transparent; padding: 0; }
+.strategic-dock .dock-end button { min-width: 92px; background: #B08752; color: #201D17; }
+.strategic-dock .dock-end [data-testid=action-end-turn] { display: flex; align-items: center; justify-content: center; width: 100%; min-height: inherit; }
 .shell[data-ruleset=v3-p1] .inspector[data-active-dock=domestic] .city-tabs button:not([data-testid=city-tab-domestic]),
 .shell[data-ruleset=v3-p1] .inspector[data-active-dock=personnel] .city-tabs button:not([data-testid=city-tab-personnel]),
 .shell[data-ruleset=v3-p1] .inspector[data-active-dock=military] .city-tabs button:not([data-testid=city-tab-military]) { display: none; }
@@ -400,7 +401,7 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .gate-spacer { min-height: 0; height: 0; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector { position: static; inset: auto; width: auto; max-height: 100%; height: 100%; overflow: auto; display: grid; align-content: start; gap: 6px; padding: 8px; background: #202827; color: #F4E6C5; border: 1px solid #6E6247; border-radius: 6px; font-size: .78rem; box-shadow: none; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector h2, .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector h3 { color: #F4E6C5; }
-.shell[data-ruleset=v3-p1]:has(.tactical-art) .unit-list { max-height: 120px; overflow: auto; }
+.shell[data-ruleset=v3-p1]:has(.tactical-art) .unit-list { min-height: 84px; max-height: 112px; overflow: auto; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .panel-heading { display: flex; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .actions.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector .actions { gap: 4px; }
@@ -494,8 +495,8 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
   .atlas-controls button { padding-inline: 5px; min-height: 40px; font-size: .72rem; }
   .strategic-dock { bottom: 8px; gap: 2px; padding: 2px; }
   .strategic-dock button { min-width: 48px; min-height: 44px; padding-inline: 4px; font-size: .72rem; }
-  .strategic-dock .dock-end { min-width: 55px; margin-left: 2px; }
-  .strategic-dock .dock-end [data-testid=action-end-turn] { min-height: 44px; }
+  .strategic-dock .dock-end { margin-left: 2px; }
+  .strategic-dock .dock-end button { min-width: 55px; min-height: 44px; }
   .result-card { right: 4px; left: auto; bottom: 60px; width: min(340px, calc(100vw - 8px)); max-height: 140px; grid-template-columns: 78px minmax(0, 1fr); }
   .result-illustration { height: 68px; }
   .result-values { grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: .62rem; }

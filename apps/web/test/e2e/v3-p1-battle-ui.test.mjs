@@ -81,6 +81,7 @@ test(`v3-p1 battle canvas fire metadata and wind controls (${browser})`, async (
       assert.equal(await game.attr('action-water-quench', 'aria-pressed'), 'true');
       await game.click(`tile-btn-${water.candidate.x}-${water.candidate.y}`);
       assert.equal(await game.attr(`tile-btn-${water.candidate.x}-${water.candidate.y}`, 'data-state'), 'wet');
+      assert.equal(await game.attr(`tile-btn-${water.candidate.x}-${water.candidate.y}`, 'data-effective-fuel'), '0');
     });
     await harness.run(t, SMALL, async (game) => {
       await enterBattle(game, 'officer-022');
@@ -103,6 +104,8 @@ test(`v3-p1 battle canvas fire metadata and wind controls (${browser})`, async (
       assert.match(await game.text('battle-map-template'), /一城一图 · 柴桑/);
       assert.equal(await game.get('battle-board-9x7').locator('button').count(), 63);
       assert.ok(await game.page.locator('[data-testid^="unit-btn-"]').count() >= 2, 'multi-officer expedition should show at least two units');
+      const unitListBox = await game.page.locator('.unit-list').boundingBox();
+      assert.ok(unitListBox && unitListBox.height >= 80, `unit list height ${JSON.stringify(unitListBox)}`);
       for (const id of ['wind-now', 'wind-next', 'supply-left', 'supply-next-cost', 'fire-risk-attacker', 'fire-risk-defender', 'action-wind', 'action-water-quench', 'action-douse']) assert.equal(await game.get(id).isVisible(), true, id);
       const boardBox = await game.get('battle-map-city-012').boundingBox();
       const inspectorBox = await game.get('inspector-panel').boundingBox();
@@ -147,6 +150,7 @@ test(`v3-p1 battle canvas fire metadata and wind controls (${browser})`, async (
       assert.equal(await game.get('melee-queue-attacker').isVisible(), true);
       assert.equal(await game.get('melee-queue-defender').isVisible(), true);
       assert.equal(await game.page.locator('[data-testid^="melee-unit-"]').count(), 2);
+      assert.doesNotMatch(await game.text('melee-stage'), /\b(naval|mobile|guard|archer)\b/i);
       await game.page.screenshot({ path: meleeShot, animations: 'disabled' });
       const digest = await game.digest();
       await game.click('skip-fx');
