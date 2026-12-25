@@ -8,7 +8,7 @@ import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollO
 import { initializeV3FireBattle } from './v3Fire.js';
 import { traitIdForOfficer } from './v3Traits.js';
 import { validFormation } from './v3Formations.js';
-import type { Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile } from './types.js';
+import type { Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile, RearDelegationPolicy } from './types.js';
 
 export function cloneState<T>(value: T): T {
   if (!value || typeof value !== 'object' || !('scenarioId' in value) || !('undoState' in value) || !('events' in value) || !('cities' in value)) {
@@ -54,6 +54,11 @@ export function cloneState<T>(value: T): T {
     undoState: state.undoState && cloneState(state.undoState),
     undoAudit: state.undoAudit.map((entry) => ({ ...entry })), awards: state.awards.slice(),
   };
+  if (state.gameRules) copy.gameRules = { ...state.gameRules };
+  if (state.searchMissStreaks) copy.searchMissStreaks = { ...state.searchMissStreaks };
+  if (state.searchClues) copy.searchClues = Object.fromEntries(Object.entries(state.searchClues).map(([key, value]) => [key, value.slice()]));
+  if (state.rearDelegation) copy.rearDelegation = Object.fromEntries(Object.entries(state.rearDelegation).map(([key, value]) => [key, { ...value }]));
+  if (state.rearDelegationCursor) copy.rearDelegationCursor = { ...state.rearDelegationCursor };
   if (state.ruleset) Object.defineProperty(copy, 'ruleset', { value: state.ruleset, writable: true, configurable: true, enumerable: Object.prototype.propertyIsEnumerable.call(state, 'ruleset') });
   if (copy.battle && state.battle?.scenarioId) Object.defineProperties(copy.battle, {
     scenarioId: { value: state.battle.scenarioId, writable: true, configurable: true, enumerable: state.battle.ruleset === 'v3-p1' },
@@ -320,6 +325,20 @@ function performDomestic(draft: State, command: DomesticCommand, apply = true) {
 }
 
 const policies: readonly DelegationPolicy[] = ['balanced', 'farm', 'commerce', 'defense', 'pacify'];
+function rearCityAssessment(state: State, city: State['cities'][number], factionId: string, ignorePaused = false) {
+  const entry = state.rearDelegation?.[city.id];
+  if (city.factionId !== factionId) return { cityId: city.id, status: 'excluded' as const, reason: '非本方城池' };
+  if (entry?.paused && !ignorePaused) return { cityId: city.id, status: 'paused' as const, reason: entry.pausedReason ?? '已暂停' };
+  const adjacent = city.edges.map((edgeId) => state.edges.find((edge) => edge.id === edgeId)).map((edge) => edge && (edge.from === city.id ? edge.to : edge.to === city.id ? edge.from : undefined)).filter((id): id is string => Boolean(id));
+  if (adjacent.some((id) => state.cities.find((item) => item.id === id)?.factionId !== factionId)) return { cityId: city.id, status: 'excluded' as const, reason: '邻境出现非己方城池' };
+  if (state.battle && (state.battle.sourceCityId === city.id || state.battle.targetCityId === city.id)) return { cityId: city.id, status: 'excluded' as const, reason: '城池正在战斗锁定' };
+  if ((city.cooldownMonths ?? 0) !== 0) return { cityId: city.id, status: 'excluded' as const, reason: '城池冷却中' };
+  if (!state.officers.some((officer) => officer.status === 'stationed' && officer.cityId === city.id && officer.factionId === factionId && officer.stamina >= 15)) return { cityId: city.id, status: 'excluded' as const, reason: '无体力足够的驻城武将' };
+  return { cityId: city.id, status: 'eligible' as const, reason: '符合后方委任条件' };
+}
+export function evaluateRearCities(state: State, factionId: string) {
+  return state.cities.filter((city) => city.factionId === factionId).map((city) => rearCityAssessment(state, city, factionId));
+}
 function setDelegation(state: State, command: Extract<Command, { type: 'setDelegation' | 'clearDelegation' }>): Transition {
   const gate = commandGate(state, command.factionId, false); if (gate) return illegal(state, gate);
   const city = cityFor(state, command.cityId);
@@ -327,8 +346,25 @@ function setDelegation(state: State, command: Extract<Command, { type: 'setDeleg
   if (command.type === 'setDelegation' && !policies.includes(command.policy)) return illegal(state, 'invalid delegation policy');
   const next = strategicDraft(state); saveUndo(state, next);
   cityFor(next, city.id)!.delegation = command.type === 'setDelegation' ? command.policy : null;
+  if (next.rearDelegation) delete next.rearDelegation[city.id];
   // Configuring a policy is not a domestic action; only enacted orders spend quota.
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type, factionId: command.factionId, cityId: city.id })]);
+}
+
+function setRearDelegation(state: State, command: Extract<Command, { type: 'setRearDelegation' | 'clearRearDelegation' }>): Transition {
+  if (state.ruleset !== 'v3-p2') return illegal(state, 'rear delegation requires v3-p2');
+  const gate = commandGate(state, command.factionId, false); if (gate) return illegal(state, gate);
+  const next = strategicDraft(state);
+  if (command.type === 'clearRearDelegation') {
+    if (command.cityId) delete next.rearDelegation?.[command.cityId];
+    else for (const city of next.cities) if (city.factionId === command.factionId) delete next.rearDelegation?.[city.id];
+    return applied(state, next, [event(state, 'event-rear-delegation-cleared', { factionId: command.factionId, cityId: command.cityId ?? null })]);
+  }
+  const city = cityFor(next, command.cityId); const assessment = city && rearCityAssessment(next, city, command.factionId, true);
+  if (!city || assessment?.status !== 'eligible' || !['grain', 'levy', 'balanced'].includes(command.policy)) return illegal(state, assessment?.reason ?? 'invalid rear delegation');
+  city.delegation = null;
+  next.rearDelegation = { ...(next.rearDelegation ?? {}), [city.id]: { policy: command.policy } };
+  return applied(state, next, [event(state, 'event-rear-delegation-set', { factionId: command.factionId, cityId: city.id, policy: command.policy })]);
 }
 
 function runDelegation(next: State, factionId: string): SimEvent[] {
@@ -350,6 +386,47 @@ function runDelegation(next: State, factionId: string): SimEvent[] {
       break;
     }
   }
+  if (next.ruleset !== 'v3-p2') return events;
+  const configured = Object.entries(next.rearDelegation ?? {}).filter(([cityId, entry]) => Boolean(entry) && next.cities.some((city) => city.id === cityId));
+  for (const [cityId, entry] of configured) {
+    const city = cityFor(next, cityId); if (!city || city.factionId !== factionId) continue;
+    const assessment = rearCityAssessment(next, city, factionId);
+    if (assessment.status === 'excluded' && assessment.reason === '邻境出现非己方城池') {
+      next.rearDelegation![cityId] = { ...entry, paused: true, pausedReason: '邻境出现非己方城池，已自动暂停' };
+    }
+  }
+  if (![0, 3, 6, 9].includes(next.month) || factionFor(next, factionId)!.commandsRemaining <= 0) return events;
+  const entries = Object.entries(next.rearDelegation ?? {}).filter(([cityId, entry]) => next.cities.find((city) => city.id === cityId)?.factionId === factionId && !entry.paused);
+  const ordered = entries.sort(([a], [b]) => a.localeCompare(b));
+  if (!ordered.length) return events;
+  const cursor = next.rearDelegationCursor?.[factionId];
+  const start = cursor ? Math.max(0, ordered.findIndex(([cityId]) => cityId > cursor) % ordered.length) : 0;
+  for (let index = 0; index < ordered.length && factionFor(next, factionId)!.commandsRemaining > 0; index += 1) {
+    const [cityId, entry] = ordered[(start + index) % ordered.length]!; const city = cityFor(next, cityId)!;
+    if (rearCityAssessment(next, city, factionId).status !== 'eligible') continue;
+    let type: DomesticCommand['type'] = entry.policy === 'grain' ? 'developFarm' : entry.policy === 'levy' ? 'levyTroops' : ((city.order ?? 50) < 60 ? 'pacifyCity' : city.farm <= city.commerce ? (city.farm < 100 ? 'developFarm' : 'developCommerce') : (city.commerce < 100 ? 'developCommerce' : 'developFarm'));
+    if (entry.policy === 'balanced' && city.farm >= 100 && city.commerce >= 100 && (city.order ?? 50) >= 60) type = 'buildDefense';
+    const candidates = type === 'levyTroops' ? [undefined] : next.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id && officer.factionId === factionId && officer.stamina >= 15).map((officer) => officer.id);
+    let best: { command: DomesticCommand; delta: number; stamina: number; id: string } | undefined;
+    for (const officerId of candidates) {
+      const command = type === 'levyTroops' ? { type, factionId, cityId, amount: 50 } as DomesticCommand : { type, factionId, cityId, officerId } as DomesticCommand;
+      const scratch = strategicDraft(next); const before = cityFor(scratch, cityId)!; const reason = performDomestic(scratch, command, true); if (reason) continue;
+      const after = cityFor(scratch, cityId)!; const delta = type === 'developFarm' ? after.farm - before.farm : type === 'developCommerce' ? after.commerce - before.commerce : type === 'pacifyCity' ? (after.order ?? 0) - (before.order ?? 0) : type === 'buildDefense' ? after.defense - before.defense : after.garrison - before.garrison;
+      const officer = officerId ? next.officers.find((item) => item.id === officerId)! : undefined; const candidate = { command, delta, stamina: officer?.stamina ?? 0, id: officerId ?? '' };
+      if (!best || candidate.delta > best.delta || candidate.delta === best.delta && (candidate.stamina > best.stamina || candidate.stamina === best.stamina && candidate.id < best.id)) best = candidate;
+    }
+    if (!best) { events.push(event(next, 'event-rear-delegation-skipped', { factionId, cityId, policy: entry.policy, reason: '没有可执行的委任指令' })); next.rearDelegationCursor = { ...(next.rearDelegationCursor ?? {}), [factionId]: cityId }; continue; }
+    const preview = strategicDraft(next); const reason = performDomestic(preview, best.command, true);
+    const monthsToNextOct = (9 - next.month + 12) % 12; const post = cityFor(preview, cityId)!;
+    const postFoodUse = monthlyFoodUse(post, preview.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === cityId).reduce((sum, officer) => sum + officer.troops, 0));
+    if (reason || post.gold < 50 || (post.order ?? 50) < 50 || post.food < Math.max(3, monthsToNextOct + 1) * postFoodUse) {
+      events.push(event(next, 'event-rear-delegation-skipped', { factionId, cityId, policy: entry.policy, reason: reason ?? '触发资源安全底线' }));
+    } else {
+      Object.assign(next, preview); events.push(event(next, 'event-rear-delegation-executed', { factionId, cityId, policy: entry.policy, command: best.command.type }));
+    }
+    next.rearDelegationCursor = { ...(next.rearDelegationCursor ?? {}), [factionId]: cityId };
+  }
+  next.undoState = null;
   return events;
 }
 
@@ -425,9 +502,53 @@ function searchCity(state: State, command: Extract<Command, { type: 'searchCity'
   const candidate = next.officers.filter((item) => item.status === 'inactive' && !item.discovered && item.discoveryCityId === city.id && state.year >= (item.availableFromYear ?? 200)).sort((a, b) => a.id.localeCompare(b.id))[0];
   const gear = next.equipment.filter((item) => item.ownerType === 'lost' && item.discoveryCityId === city.id).sort((a, b) => a.id.localeCompare(b.id))[0];
   const events: SimEvent[] = [];
-  if (candidate) { candidate.discovered = true; events.push(event(state, 'event-officer-discovered', { officerId: candidate.id, cityId: city.id })); }
-  else if (gear) { gear.ownerType = 'cityVault'; gear.ownerCityId = city.id; gear.ownerFactionId = command.factionId; gear.discoveryCityId = city.id; events.push(event(state, 'event-equipment-discovered', { equipmentId: gear.id, cityId: city.id })); }
-  else { const draw = drawUint32(next.prng); next.prng = draw.next; const gain = draw.value % 100 < 35 ? 25 + (draw.value % 21) : 0; if (gain) c.gold = Math.min(999999, c.gold + gain); events.push(event(state, 'event-search-empty', { cityId: city.id, gain })); }
+  if (candidate) {
+    candidate.discovered = true;
+    if (next.ruleset === 'v3-p2') next.searchMissStreaks = { ...(next.searchMissStreaks ?? {}), [command.factionId]: 0 };
+    events.push(event(state, 'event-officer-discovered', { officerId: candidate.id, cityId: city.id }));
+  } else if (gear) {
+    gear.ownerType = 'cityVault'; gear.ownerCityId = city.id; gear.ownerFactionId = command.factionId; gear.discoveryCityId = city.id;
+    if (next.ruleset === 'v3-p2') next.searchMissStreaks = { ...(next.searchMissStreaks ?? {}), [command.factionId]: (next.searchMissStreaks?.[command.factionId] ?? 0) + 1 };
+    events.push(event(state, 'event-equipment-discovered', { equipmentId: gear.id, cityId: city.id }));
+  } else {
+    const draw = drawUint32(next.prng); next.prng = draw.next; const gain = draw.value % 100 < 35 ? 25 + (draw.value % 21) : 0;
+    if (gain) c.gold = Math.min(999999, c.gold + gain);
+    if (next.ruleset !== 'v3-p2' || gain > 0) {
+      if (next.ruleset === 'v3-p2') next.searchMissStreaks = { ...(next.searchMissStreaks ?? {}), [command.factionId]: (next.searchMissStreaks?.[command.factionId] ?? 0) + 1 };
+      events.push(event(state, 'event-search-empty', { cityId: city.id, gain }));
+    } else {
+      const streak = (next.searchMissStreaks?.[command.factionId] ?? 0) + 1;
+      const refundGold = Math.min(Math.floor(20 / 2), 2 + Math.floor(person.baseAttributes.intellect / 25));
+      const clues = next.searchClues?.[command.factionId] ?? [];
+      let clueCityId: string | null = null;
+      if (streak >= 2) {
+        const queue: Array<[string, number]> = [[city.id, 0]], seen = new Set([city.id]); const candidates: Array<{ cityId: string; officerId: string; distance: number }> = [];
+        while (queue.length) {
+          const [current, distance] = queue.shift()!;
+          if (distance > 0) {
+            for (const officer of next.officers.filter((item) => item.status === 'inactive' && !item.discovered && item.discoveryCityId === current && next.year >= (item.availableFromYear ?? 200))) {
+              if (!clues.includes(current)) candidates.push({ cityId: current, officerId: officer.id, distance });
+            }
+          }
+          const currentCity = cityFor(next, current); if (!currentCity) continue;
+          const adjacent = currentCity.edges.map((edgeId) => next.edges.find((edge) => edge.id === edgeId)).map((edge) => edge && (edge.from === current ? edge.to : edge.to === current ? edge.from : undefined)).filter((id): id is string => Boolean(id));
+          for (const id of adjacent.sort()) if (!seen.has(id)) { seen.add(id); queue.push([id, distance + 1]); }
+        }
+        candidates.sort((a, b) => a.distance - b.distance || a.cityId.localeCompare(b.cityId) || a.officerId.localeCompare(b.officerId));
+        clueCityId = candidates[0]?.cityId ?? null;
+      }
+      if (clueCityId) {
+        next.searchMissStreaks = { ...(next.searchMissStreaks ?? {}), [command.factionId]: 0 };
+        next.searchClues = { ...(next.searchClues ?? {}), [command.factionId]: [...clues, clueCityId] };
+        events.push(event(state, 'event-search-empty', { cityId: city.id, gain: 0, paidGold: 20, refundGold: 0, clueCityId }));
+      } else {
+        c.gold = Math.min(999999, c.gold + refundGold);
+        next.searchMissStreaks = { ...(next.searchMissStreaks ?? {}), [command.factionId]: streak === 1 ? 1 : 0 };
+        events.push(event(state, 'event-search-empty', { cityId: city.id, gain: 0, paidGold: 20, refundGold, clueCityId: null, ...(streak >= 2 ? { clueMessage: '当前无可核线索' } : {}) }));
+      }
+    }
+  }
+  if (next.ruleset === 'v3-p2') next.undoState = null;
   return applied(state, next, events);
 }
 function rewardOfficer(state: State, command: Extract<Command, { type: 'rewardOfficer' }>): Transition {
@@ -604,6 +725,7 @@ export function dispatchStrategicCommand(state: State, command: Command): Transi
   if (command.type === 'endFactionTurn') return endTurn(state, command);
   if (command.type === 'dispatchExpedition') return dispatch(state, command);
   if (command.type === 'setDelegation' || command.type === 'clearDelegation') return setDelegation(state, command);
+  if (command.type === 'setRearDelegation' || command.type === 'clearRearDelegation') return setRearDelegation(state, command);
   if (command.type === 'proposeTruce' || command.type === 'demandSurrender' || command.type === 'persuadePrisoner') return attemptPersuasion(state, command);
   if (command.type === 'releasePrisoner' || command.type === 'dismissPrisoner') return disposePrisoner(state, command);
   if (isDomestic(command) || command.type === 'batchDomestic') {

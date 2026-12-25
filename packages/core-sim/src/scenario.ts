@@ -6,7 +6,7 @@ import type { City, Edge, Equipment, Faction, GameOptions, Officer, State, Tacti
 
 const names = ['曹操', '夏侯惇', '荀彧', '许褚', '郭嘉', '庞统', '赵云', '诸葛亮', '刘备', '关羽', '张飞', '简雍'];
 
-export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1): State {
+export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1, options: GameOptions = {}): State {
   const edges: Edge[] = [
     { id: 'edge-001', from: 'city-001', to: 'city-002', transitLoss: 5 },
     { id: 'edge-002', from: 'city-002', to: 'city-003', transitLoss: 5 },
@@ -71,10 +71,11 @@ export function createGame(ruleMode: RuleMode = 'classic', seed = 1, options: Ga
     if (options.mapRevision) state.mapRevision = options.mapRevision;
     return state;
   }
-  const state = createSliceScenario(ruleMode, seed);
+  const state = createSliceScenario(ruleMode, seed, options);
   Object.defineProperty(state, 'ruleset', { value: options.ruleset ?? 'v2', writable: true, configurable: true, enumerable: options.ruleset === 'v3-p1' || options.ruleset === 'v3-p2' });
   if (options.mapRevision) state.mapRevision = options.mapRevision;
   if (options.aiDifficulty) state.aiDifficulty = options.aiDifficulty;
+  if (options.ruleset === 'v3-p2') state.gameRules = { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard', ...(options.gameRules ?? {}) };
   if (options.playerFactionId !== undefined) {
     if (!state.factions.some(({ id }) => id === options.playerFactionId)) throw new RangeError('Unknown player faction');
     for (const faction of state.factions) faction.player = faction.id === options.playerFactionId;

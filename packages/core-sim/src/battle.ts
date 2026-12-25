@@ -280,6 +280,23 @@ function settle(state: State, attackerWon: boolean, defenderRetreatId?: string):
       events.push(event(state, 'event-equipment-looted', { equipmentId, fromOfficerId: officer.id, targetCityId: target.id, factionId: battle.attackerFactionId }));
     }
   }
+  if (state.ruleset === 'v3-p2' && state.gameRules?.noBattleDeath === false) {
+    for (const unit of battle.units) {
+      if (!unit.officerId || unit.troops > 0) continue;
+      const officer = state.officers.find((item) => item.id === unit.officerId);
+      if (!officer || officer.status === 'captured' || officer.status === 'dead') continue;
+      const draw = drawUint32(state.prng); state.prng = draw.next;
+      if (draw.value % 100 >= 5) continue;
+      const city = officer.cityId ? state.cities.find((item) => item.id === officer.cityId) : undefined;
+      if (city) city.stationedOfficers = city.stationedOfficers.filter((id) => id !== officer.id);
+      for (const equipmentId of officer.equipmentIds) {
+        const item = state.equipment.find((gear) => gear.id === equipmentId); if (!item) continue;
+        item.holderOfficerId = null; item.ownerType = city ? 'cityVault' : 'lost'; item.ownerCityId = city?.id ?? null; item.ownerFactionId = city?.factionId ?? null;
+      }
+      officer.equipmentIds = []; officer.status = 'dead'; officer.cityId = null; officer.factionId = null; officer.expeditionUnitId = null; officer.captorFactionId = null; officer.troops = 0;
+      events.push(event(state, 'event-officer-died', { officerId: officer.id, cause: 'battle' }));
+    }
+  }
   state.battle = null; state.phase = 'strategic'; state.lastRestorePoint = { kind: 'post-battle', month: state.month, step: state.step + 1 };
   state.undoState = null;
   events.push(...settleFactions(state));

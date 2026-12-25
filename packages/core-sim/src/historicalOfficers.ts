@@ -2474,6 +2474,12 @@ export const historicalRosterV2: readonly HistoricalOfficer[] = [
   }
 ];
 
+// Only births with explicit historical dates are included; missing officers are exempt from aging checks.
+export const officerBirthYears: Readonly<Record<string, number>> = {
+  'officer-001': 155, 'officer-011': 154, 'officer-021': 182, 'officer-035': 147,
+  'officer-051': 161, 'officer-052': 160, 'officer-061': 181,
+};
+
 export const historicalRoster = historicalRosterV2.map((entry) => [entry.name, entry.courtesyName ?? undefined, entry.archetype, entry.bio, entry.troopType, entry.attributes] as const);
 
 export function historicalMetadata([, courtesyName, archetype, bio]: readonly [string, string | undefined, OfficerArchetype, string, TroopType, readonly [number, number, number, number, number, number]]): Pick<Officer, 'courtesyName' | 'archetype' | 'bio'> { return { ...(courtesyName ? { courtesyName } : {}), archetype, bio }; }

@@ -19,7 +19,7 @@ export const scenarioLabel = { 'five-city': '中原初战 · 五城教学剧本'
 export const aiDifficultyLabel = { classic: '经典 AI', standard: '标准 AI', advanced: '进阶 AI' } as const;
 export const delegationLabel = { balanced: '均衡发展', farm: '优先农田', commerce: '优先商贸', defense: '优先城防', pacify: '优先安民' } as const;
 export const delegationDisclaimer = '委任仅限内政与城防，不自动出征、卖装备或处置俘虏。';
-export const officerStatusLabel = { stationed: '驻守', 'on-expedition': '出征', inactive: '在野', captured: '俘虏' } as const;
+export const officerStatusLabel = { stationed: '驻守', 'on-expedition': '出征', inactive: '在野', captured: '俘虏', dead: '已故' } as const;
 export const equipmentLabel = { weapon: '兵刃', armor: '甲胄', mount: '坐骑', book: '兵书', aid: '医护' } as const;
 export const tacticEffect = {
   'tactic-fire': '火攻敌军并附加灼烧；林地增伤，水域伤害减半',
@@ -35,7 +35,7 @@ export const tacticEffect = {
 export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', pacifyCity: '安抚民心', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
 const commandLabels: Record<Command['type'], string> = {
   ...domesticLabel, transportSupply: '运输粮草', tradeFood: '米市交易', assignTroops: '编练部队', moveOfficer: '调动将领', searchCity: '寻访名士', rewardOfficer: '赏赐将领', recruitOfficer: '招募将领', transferEquipment: '调配装备',
-  changeTroopType: '更换兵种', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任',
+  changeTroopType: '更换兵种', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任', setRearDelegation: '设定后方委任', clearRearDelegation: '解除后方委任',
   proposeTruce: '提议停战', demandSurrender: '劝降势力', persuadePrisoner: '说服俘虏', releasePrisoner: '释放俘虏', dismissPrisoner: '遣散俘虏',
   dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
   battleMove: '移动', battleAttack: '攻击', battleUseTactic: '施计', battleChallengeDuel: '发起单挑',

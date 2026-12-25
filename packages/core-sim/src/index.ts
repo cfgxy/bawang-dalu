@@ -10,6 +10,7 @@ export * from './m1Formulas.js';
 export * from './nationalEconomy.js';
 export * from './scenario.js';
 export { createNationalGame, SCENARIO_START_YEAR } from './nationalScenario.js';
+export { officerBirthYears } from './historicalOfficers.js';
 export * from './invariants.js';
 export * from './strategic.js';
 export * from './battle.js';

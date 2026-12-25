@@ -105,11 +105,12 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
       : rank === 'commandery' ? { population: 40000, order: 60, farm: 55, commerce: 45, defense: 25, garrison: 800, gold: 420, food: 1300, cityMultiplier: 1 }
         : rank === 'pass' && factionId ? { population: 28000, order: 55, farm: 45, commerce: 30, defense: 45, garrison: 650, gold: 280, food: 1050, cityMultiplier: .9 }
           : { population: 30000, order: 50, farm: 48, commerce: 40, defense: 15, garrison: 600, gold: 250, food: 1000, cityMultiplier: .9 };
+    const resourceFactor = options.ruleset === 'v3-p2' ? ({ tight: .9, standard: 1, abundant: 1.1 } as const)[options.gameRules?.resourceTier ?? 'standard'] : 1;
     return {
       id: cityId, name, factionId, ...base, fortified: base.defense > 0, stationedOfficers: [],
       x, y, rank,
       region: regions[group]!, population: base.population,
-      farm: base.farm, commerce: base.commerce, food: base.food, gold: base.gold, garrison: base.garrison,
+      farm: base.farm, commerce: base.commerce, food: Math.floor(base.food * resourceFactor), gold: Math.floor(base.gold * resourceFactor), garrison: base.garrison,
       edges: edges.filter((edge) => edge.from === cityId || edge.to === cityId).map((edge) => edge.id),
     };
   });
@@ -152,6 +153,6 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
       factionIds: [left.id, right.id], status: 'war', truceRemainingMonths: 0,
     }))),
     battle: null, prng: seedPrng(seed), events: [], economyModel: 'seasonal-v2', contentRevision: 'v2.0-b', lastRestorePoint: { kind: 'month-start', month: 0, step: 0 },
-    undoState: null, undoAudit: [], awards: [],
+    undoState: null, undoAudit: [], awards: [], ...(options.ruleset === 'v3-p2' ? { gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' as const, ...(options.gameRules ?? {}) } } : {}),
   };
 }

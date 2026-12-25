@@ -10,11 +10,15 @@ export type ScenarioId = 'five-city' | 'national-campaign';
 export type Ruleset = 'v2' | 'v3-p1' | 'v3-p2';
 export type FormationId = 'fish' | 'arrow' | 'snake' | 'crane' | 'round';
 export type WindDir = 'n' | 'e' | 's' | 'w';
-export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; ruleset?: Ruleset; mapRevision?: string; }
+export type ResourceTier = 'tight' | 'standard' | 'abundant';
+export interface GameRules { noAgingDeath: boolean; noBattleDeath: boolean; resourceTier: ResourceTier; }
+export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; ruleset?: Ruleset; mapRevision?: string; gameRules?: Partial<GameRules>; }
 export type DelegationPolicy = 'balanced' | 'farm' | 'commerce' | 'defense' | 'pacify';
+export type RearDelegationPolicy = 'grain' | 'levy' | 'balanced';
+export interface RearDelegationEntry { policy: RearDelegationPolicy; paused?: boolean; pausedReason?: string; }
 export interface DiplomaticRelation { factionIds: [string, string]; status: 'war' | 'truce'; truceRemainingMonths: number; }
 export interface UndoAuditEntry { step: number; undoneCommandType: string; restoredStep: number; }
-export type OfficerStatus = 'stationed' | 'on-expedition' | 'inactive' | 'captured';
+export type OfficerStatus = 'stationed' | 'on-expedition' | 'inactive' | 'captured' | 'dead';
 export type OfficerArchetype = 'ruler' | 'strategist' | 'warrior' | 'commander' | 'admiral' | 'civil';
 export type Phase = 'strategic' | 'battle' | 'ended';
 export type BattleType = 'field' | 'siege';
@@ -63,6 +67,9 @@ export interface State {
   lastRestorePoint: RestorePoint; undoState: State | null; undoAudit: UndoAuditEntry[]; awards: string[];
   economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b'; ruleset?: Ruleset; mapRevision?: string;
   traitMonthlyCommerce?: Record<string, string>;
+  searchMissStreaks?: Record<string, number>; searchClues?: Record<string, string[]>;
+  rearDelegation?: Record<string, RearDelegationEntry>; rearDelegationCursor?: Record<string, string>;
+  gameRules?: GameRules;
 }
 export type DomesticCommand =
   | { type: 'developFarm' | 'developCommerce'; factionId: string; cityId: string; officerId?: string }
@@ -74,6 +81,8 @@ export type Command =
   | DomesticCommand
   | { type: 'setDelegation'; factionId: string; cityId: string; policy: DelegationPolicy }
   | { type: 'clearDelegation'; factionId: string; cityId: string }
+  | { type: 'setRearDelegation'; factionId: string; cityId: string; policy: RearDelegationPolicy }
+  | { type: 'clearRearDelegation'; factionId: string; cityId?: string }
   | { type: 'persuadePrisoner'; factionId: string; cityId: string; officerId: string }
   | { type: 'releasePrisoner'; factionId: string; officerId: string }
   | { type: 'dismissPrisoner'; factionId: string; officerId: string }
