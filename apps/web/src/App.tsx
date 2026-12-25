@@ -118,7 +118,7 @@ function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session
     <div className="duel-matchup" data-testid="duel-matchup">{units.map((unit, index) => {
       const officer = state.officers.find((item) => item.id === unit?.officerId);
       return <div className="duel-side" key={unit?.id ?? index}><span className="eyebrow">{index === 0 ? '搦战' : '应战'}</span>
-        {officer && <OfficerPortrait officer={officer} size={140} eager historical={state.scenarioId === 'national-campaign'} />}<strong>{officer?.name ?? '无名将领'}</strong>
+        {officer && <OfficerPortrait officer={officer} size={140} eager />}<strong>{officer?.name ?? '无名将领'}</strong>
         <span data-testid={`duel-martial-${index}`}>武力 {values[index]![0]}</span>
         <label className="duel-meter"><span>体力</span><progress data-testid={`duel-stamina-${index}`} value={values[index]![1]} max={100} /><b>{values[index]![1]}</b></label>
         <label className="duel-meter"><span>体魄</span><progress data-testid={`duel-hp-${index}`} value={values[index]![2]} max={100} /><b>{values[index]![2]}</b></label></div>;

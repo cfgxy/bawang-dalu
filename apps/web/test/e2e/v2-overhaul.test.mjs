@@ -126,8 +126,9 @@ async function verifyPortraitsAndFiveCity(t, harness, viewport) {
     await game.click('btn-close-dashboard');
     await game.click('btn-new-game');
     await game.start('modernized', 1, { scenarioId: 'five-city' });
-    assert.ok(await game.page.locator('svg.officer-portrait[data-portrait-sig]').count() > 0);
-    assert.equal(await game.page.locator('img.officer-portrait[data-portrait-src]').count(), 0);
+    const fiveCityPortraits = game.page.locator('.inspector img.officer-portrait[data-portrait-src]');
+    assert.ok(await fiveCityPortraits.count() > 0);
+    assert.equal(await game.page.locator('svg.officer-portrait[data-portrait-mode="svg"]').count(), 0);
   });
 }
 
@@ -365,7 +366,10 @@ async function verifyActiveDuel(t, harness, viewport) {
     await game.start('modernized', 3, { scenarioId: 'national-campaign' });
     await openActiveDuel(game);
     const modal = game.get('modal-active-duel');
-    assert.equal(await modal.locator('img.officer-portrait[width="140"]').count(), 2);
+    const duelPortraits = modal.locator('img.officer-portrait[width="140"]');
+    assert.equal(await duelPortraits.count(), 2);
+    assert.equal(await duelPortraits.evaluateAll((nodes) => nodes.every((node) => node.complete && node.naturalWidth === 256 && node.naturalHeight === 256)), true);
+    assert.equal(await modal.locator('svg.officer-portrait[data-portrait-mode="svg"]').count(), 0);
     for (const id of ['duel-round', 'duel-martial-0', 'duel-martial-1', 'duel-stamina-0', 'duel-stamina-1', 'duel-hp-0', 'duel-hp-1']) {
       assert.equal(await modal.getByTestId(id).isVisible(), true, id);
     }

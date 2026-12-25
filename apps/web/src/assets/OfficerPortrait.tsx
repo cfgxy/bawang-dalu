@@ -1,7 +1,21 @@
 import { useEffect, useState } from 'react';
 import type { Officer } from '@bawang-dalu/core-sim';
 import { buildOfficerPortraitSpec, officerPortraitSignature, portraitPalettes } from './portraitModel.js';
-import { portraitManifestById } from './portraitManifest.js';
+import { portraitManifest, portraitManifestById, type PortraitManifestEntry } from './portraitManifest.js';
+
+const portraitManifestByName = new Map<string, PortraitManifestEntry[]>();
+for (const entry of portraitManifest) {
+  const matches = portraitManifestByName.get(entry.name) ?? [];
+  matches.push(entry);
+  portraitManifestByName.set(entry.name, matches);
+}
+
+export function resolvePortraitEntry(officer: Pick<Officer, 'id' | 'name'>): PortraitManifestEntry | null {
+  const byId = portraitManifestById.get(officer.id);
+  if (byId?.name === officer.name) return byId;
+  const byName = portraitManifestByName.get(officer.name);
+  return byName?.length === 1 ? byName[0] ?? null : null;
+}
 
 const heads: Record<string, string> = {
   'court-crown': 'M14 26l3-10 8-2 2-8 14 1 3 11 6 8-14-5z',
@@ -42,14 +56,14 @@ const props: Record<string, string> = {
   'folded-fan': 'M-7-4L0 5l7-9-7 2zM0 5V-2', slips: 'M-5-4V4m4-8v8m4-8v8', blade: 'M-5 5L5-5 4 1l-5 4', waves: 'M-7 2q4-5 8-1t6 0',
 };
 
-export function OfficerPortrait({ officer, size = 48, eager = true, historical = false }: { officer: Officer; size?: number; eager?: boolean; historical?: boolean }) {
-  const entry = historical ? portraitManifestById.get(officer.id) : undefined;
+export function OfficerPortrait({ officer, size = 48, eager = true }: { officer: Officer; size?: number; eager?: boolean; /** Legacy flag; manifest matches are always preferred. */ historical?: boolean }) {
+  const entry = resolvePortraitEntry(officer);
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [officer.id]);
-  if (!failed && entry && entry.name === officer.name) {
-    const src = `./portraits/${officer.id}.webp`;
+  useEffect(() => setFailed(false), [officer.id, entry?.id]);
+  if (!failed && entry) {
+    const src = `./portraits/${entry.id}.webp`;
     return <img className="officer-portrait" src={src} width={size} height={size} decoding="async" loading={eager ? 'eager' : 'lazy'} alt={entry.alt}
-      data-officer-id={officer.id} data-portrait-sig={officerPortraitSignature(officer)} data-portrait-src={src} onError={() => setFailed(true)} />;
+      data-officer-id={officer.id} data-portrait-sig={officerPortraitSignature(officer)} data-portrait-src={src} data-portrait-mode="webp" onError={() => setFailed(true)} />;
   }
   const s = buildOfficerPortraitSpec(officer);
   const [field, cloth, rim] = portraitPalettes[s.palette];
@@ -57,7 +71,7 @@ export function OfficerPortrait({ officer, size = 48, eager = true, historical =
   const hair = '#211C20';
   const brow = s.expression === 'fierce' ? 25 : s.expression === 'raised' || s.expression === 'asymmetric' ? 26 : 28;
   const eye = s.expression === 'narrow' ? .75 : 1.35;
-  return <svg className="officer-portrait" width={size} height={size} viewBox="0 0 64 64" data-portrait-sig={officerPortraitSignature(officer)} data-portrait-costume={s.archetype} role="img" aria-label={`${officer.name}肖像`}>
+  return <svg className="officer-portrait" width={size} height={size} viewBox="0 0 64 64" data-officer-id={officer.id} data-portrait-sig={officerPortraitSignature(officer)} data-portrait-mode="svg" data-portrait-costume={s.archetype} role="img" aria-label={`${officer.name}肖像`}>
     <rect x="1" y="1" width="62" height="62" rx="7" fill={field} stroke={rim} />
     <path d="M7 43a26 26 0 1 1 50 0M7 15V7h8m42 8V7h-8" fill="none" stroke={rim} opacity=".35" />
     <path d={shoulders[s.shoulder]} fill={s.shoulder === 'green-armor' ? '#3E604B' : cloth} stroke={rim} strokeWidth="1.3" />
