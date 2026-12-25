@@ -225,8 +225,11 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
       next.battle!.traitTriggers![popularWillId] = [...(next.battle!.traitTriggers![popularWillId] ?? []), 'popular-will'];
     }
     if (side === next.battle!.defenderFactionId && commanderId && commanderPresent && trait === 'river-lord') {
-      for (const unit of own) if (state.officers.find((officer) => officer.id === unit.officerId)?.troopType === 'naval') unit.morale = Math.min(100, (unit.morale ?? 80) + 6);
-      next.battle!.traitTriggers![commanderId] = [...(next.battle!.traitTriggers![commanderId] ?? []), 'river-lord'];
+      const navalUnits = own.filter((unit) => state.officers.find((officer) => officer.id === unit.officerId)?.troopType === 'naval');
+      if (navalUnits.length > 0) {
+        for (const unit of navalUnits) unit.morale = Math.min(100, (unit.morale ?? 80) + 6);
+        next.battle!.traitTriggers![commanderId] = [...(next.battle!.traitTriggers![commanderId] ?? []), 'river-lord'];
+      }
     }
   }
   next.phase = 'battle';
