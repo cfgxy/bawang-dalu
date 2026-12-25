@@ -50,7 +50,7 @@ function PrisonerCard({ session, onCommand, player, officer, cities }: CommandPr
   const cityId = cities.find(({ id }) => id === selected)?.id ?? cities.find((city) => city.stationedOfficers.length < 4)?.id ?? cities[0]?.id ?? '';
   const shared = { factionId: player.id, officerId: officer.id };
   return <article className="dashboard-card diplomatic-card prisoner-card">
-    <strong className="emblem-label"><OfficerPortrait officer={officer} size={36} historical={state.scenarioId === 'national-campaign'} />{officer.name}</strong>
+    <strong className="emblem-label"><OfficerPortrait officer={officer} size={36} />{officer.name}</strong>
     <SelectField id={`prisoner-city-${officer.id}`} label="安置城市" value={cityId} change={setCity}>
       {!cities.length && <option value="">无己方城市</option>}
       {cities.map((city) => <option key={city.id} value={city.id}>{city.name}{city.stationedOfficers.length >= 4 ? '（已满）' : ''}</option>)}
@@ -173,7 +173,7 @@ export function Dashboard({ session, onCommand, onClose, onJump, onReject }: Com
         const city = state.cities.find(({ id }) => id === officer.cityId);
         const name = factionName(state, officer.factionId);
         return <article className="dashboard-card officer-card" key={officer.id}>
-          <OfficerPortrait officer={officer} size={52} eager={false} historical={state.scenarioId === 'national-campaign'} />
+          <OfficerPortrait officer={officer} size={52} eager={false} />
           <div><strong>{officer.name}{officer.courtesyName && <small> 字 {officer.courtesyName}</small>}</strong><p className="emblem-label"><FactionEmblem factionId={officer.factionId} name={name} size={18} />{name} · {officerStatusLabel[officer.status]} · {city?.name ?? (officer.status === 'on-expedition' ? '战场' : '无驻地')}</p>
             <OfficerBio officer={officer} />
             <OfficerStats officer={officer} />

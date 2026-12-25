@@ -23,7 +23,7 @@ export function OfficerDetail({ state, officer, onClose }: { state: State; offic
   const city = state.cities.find(({ id }) => id === officer.cityId);
   const carryCap = officerCarryCap(officer);
   return <section className="officer-detail" data-testid="officer-detail-card" aria-label={`${officer.name}详情`}>
-    <div className="panel-heading"><div className="emblem-label"><div className="officer-detail-portrait" data-testid="officer-detail-portrait"><OfficerPortrait officer={officer} size={80} eager historical={state.scenarioId === 'national-campaign'} /></div>
+    <div className="panel-heading"><div className="emblem-label"><div className="officer-detail-portrait" data-testid="officer-detail-portrait"><OfficerPortrait officer={officer} size={80} eager /></div>
       <div><h3>{officer.name}{officer.courtesyName && <small className="officer-detail-courtesy" data-testid="officer-detail-courtesy"> 字 {officer.courtesyName}</small>}</h3>
         <p>{factionName(state, officer.factionId)} · {costumes[officer.archetype ?? buildOfficerPortraitSpec(officer).archetype]} · {city?.name} {officerStatusLabel[officer.status]}</p></div></div>
       <button type="button" data-testid="officer-detail-close" onClick={onClose}>收起</button></div>

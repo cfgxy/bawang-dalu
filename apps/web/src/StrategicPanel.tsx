@@ -161,7 +161,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
     <div className="city-roster" data-testid="inspector-city-roster" aria-label="驻守将领">{city.stationedOfficers.length === 0 ? '驻将：无' : city.stationedOfficers.map((id) => {
       const item = state.officers.find((entry) => entry.id === id);
       return item && <button type="button" key={id} className="roster-chip" data-testid={`roster-officer-${id}`} aria-expanded={detail?.id === id} aria-pressed={officerId === id}
-        disabled={Boolean(session.ending)} onClick={(event) => { openingChip.current = event.currentTarget; setOfficer(id); setDetail(id); }}><OfficerPortrait officer={item} size={28} historical={state.scenarioId === 'national-campaign'} />
+        disabled={Boolean(session.ending)} onClick={(event) => { openingChip.current = event.currentTarget; setOfficer(id); setDetail(id); }}><OfficerPortrait officer={item} size={28} />
         <span>{item.name}<small>{troopLabel[item.troopType]} · {equipmentSummary(state, item.equipmentIds)}</small></span></button>;
     })}</div>
     {detail && <OfficerDetail state={state} officer={detail} onClose={closeDetail} />}

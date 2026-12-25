@@ -122,7 +122,9 @@ for (const mode of ['classic', 'modernized']) test(`M4.2 direct movement, duel t
     await g.expedition('city-001', 'city-005', 'officer-001');
     await g.command('battle-action-duel', { type: 'battleChallengeDuel', challengerUnitId: 'unit-attacker', challengedUnitId: 'unit-defender' });
     const duel = g.get('modal-pending-duel');
-    assert.equal(await duel.locator('svg.officer-portrait[width="64"]').count(), 2);
+    const duelPortraits = duel.locator('img.officer-portrait[width="64"]');
+    assert.equal(await duelPortraits.count(), 2);
+    assert.equal(await duelPortraits.evaluateAll((nodes) => nodes.every((node) => node.complete && node.naturalWidth === 256)), true);
     assert.match(await duel.innerText(), /孟德/);
     assert.match(await duel.innerText(), /体力与防御亦影响胜负/);
     for (const index of [0, 1]) assert.ok(Number(await g.attr(`duel-martial-${index}`, 'value')) > 0);

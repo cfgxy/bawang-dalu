@@ -33,7 +33,7 @@ export function DuelMatchup({ state, pending }: { state: State; pending: Pending
       const martial = officer ? derivedOfficerAttributes(state, officer.id).martial : 0;
       return <div className="duel-side" key={id}>
         <span className="eyebrow">{index ? '应战' : '搦战'}</span>
-        {officer && <OfficerPortrait officer={officer} size={64} historical={state.scenarioId === 'national-campaign'} />}
+        {officer && <OfficerPortrait officer={officer} size={64} />}
         <strong>{officer?.name ?? '守军'}{officer?.courtesyName && <small> 字 {officer.courtesyName}</small>}</strong>
         <label className="duel-martial">武力 <progress data-testid={`duel-martial-${index}`} value={martial} max={100} /><b>{martial}</b></label>
       </div>;
@@ -159,7 +159,7 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
         const officer = state.officers.find(({ id }) => id === unit.officerId);
         return <button key={unit.id} data-testid={`unit-btn-${unit.id}`} data-selected={actorId === unit.id ? 'actor' : targetId === unit.id ? 'target' : 'false'}
           disabled={blocked || ai} onClick={() => view.chooseUnit(unit.id)}>
-          {officer && <OfficerPortrait officer={officer} size={28} eager historical={state.scenarioId === 'national-campaign'} />}<strong>{unitName(state, unit)}</strong>
+          {officer && <OfficerPortrait officer={officer} size={28} eager />}<strong>{unitName(state, unit)}</strong>
           <span className="status">{troopLabel[officer?.troopType ?? 'guard']}</span><span>{unit.troops} 兵 · {unit.stamina} 体力 · {unit.acted ? '已行动' : '待行动'}</span>
           <span data-testid={`unit-troops-${unit.id}`} className="unit-meter troops" aria-label={`兵力 ${unit.troops}`}><i style={{ width: `${Math.min(100, unit.troops / Math.max(1, unit.initialTroops ?? unit.troops) * 100)}%` }} /></span>
           <span data-testid={`unit-morale-${unit.id}`} className="unit-meter morale" aria-label={`士气 ${unit.morale ?? 80}`}><i style={{ width: `${unit.morale ?? 80}%` }} /></span>
