@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { commandQuotaForCityCount, derivedOfficerAttributes, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
+import { commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
 import type { Command, GameOptions, RuleMode, Ruleset, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
 import { seedPrng, stateDigest, upgradeV2SaveToV3 } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayer, runCommand, saveSession, startSession } from './controller.js';
@@ -135,11 +135,12 @@ function formatDuelLogEntry(entry: string): string {
 }
 
 function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session['state']>; playerId: string; onCommand: (command: Command) => void }) {
+  const [resolveRest, setResolveRest] = useState(false);
   const duel = state.battle?.activeDuel;
   if (!duel || duel.status !== 'active' || !state.battle || !isPlayerBattle(state)) return null;
   const units = [duel.challengerId, duel.defenderId].map((id) => state.battle!.units.find((unit) => unit.id === id));
   const values = [[duel.challengerMartial, duel.challengerStamina, duel.challengerHp], [duel.defenderMartial, duel.defenderStamina, duel.defenderHp]] as const;
-  return <Dialog testId="modal-active-duel" label="逐轮单挑" placement="duel-dialog">
+  const inner = <>
     <span className="eyebrow">两军阵前 · 逐轮单挑</span><h2 data-testid="duel-round">第 {duel.round} 轮／最多 {duel.maxRounds} 轮</h2>
     <div className="duel-matchup" data-testid="duel-matchup">{units.map((unit, index) => {
       const officer = state.officers.find((item) => item.id === unit?.officerId);
@@ -150,12 +151,16 @@ function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session
         <label className="duel-meter"><span>体魄</span><progress data-testid={`duel-hp-${index}`} value={values[index]![2]} max={100} /><b>{values[index]![2]}</b></label></div>;
     })}</div>
     <div className="duel-round-log" data-testid="duel-round-log" role="log">{duel.log.map((entry, index) => <p key={index}>{formatDuelLogEntry(entry)}</p>)}</div>
-    <div className="actions three duel-actions"><button data-testid="duel-action-steady" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady' })}>沉稳交锋</button>
+    <div className="actions three duel-actions"><button data-testid="duel-action-steady" disabled={!previewDuelAction(state, 'steady').valid} onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady' })}>沉稳交锋</button>
       <button data-testid="duel-action-strike" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'strike' })}>奋力猛击</button>
       <button data-testid="duel-action-guard" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'guard' })}>谨慎守御</button>
       <button data-testid="duel-action-retreat" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'retreat' })}>鸣金退回</button>
-      <button data-testid="duel-action-skip" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady', skipToEnd: true })}>速战到底</button></div>
-  </Dialog>;
+      {state.ruleset === 'v3-p1' ? <><button data-testid="skip-fx" onClick={(event) => event.currentTarget.closest('.duel-inline')?.setAttribute('data-fx', 'skipped')}>略过演出</button><button data-testid="duel-resolve-rest" onClick={() => setResolveRest(true)}>速决余战</button></> : <button data-testid="duel-action-skip" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady', skipToEnd: true })}>速战到底</button>}</div>
+    {resolveRest && state.ruleset === 'v3-p1' && <div className="duel-confirm" role="group" aria-label="确认速决"><p>按当前规则推演剩余轮次？</p><button data-testid="duel-resolve-confirm" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady', skipToEnd: true })}>确认速决</button><button onClick={() => setResolveRest(false)}>返回</button></div>}
+  </>;
+  return state.ruleset === 'v3-p1'
+    ? <section className="duel-inline" data-testid="modal-active-duel" data-event-id={state.step} data-phase="active">{inner}</section>
+    : <Dialog testId="modal-active-duel" label="逐轮单挑" placement="duel-dialog">{inner}</Dialog>;
 }
 
 function downloadJson(payload: string, scenarioId: ScenarioId) {
@@ -346,13 +351,17 @@ export function App() {
       </section>
     </Dialog>}
     {activeDuel && state && player && <ActiveDuel state={state} playerId={player.id} onCommand={onCommand} />}
-    {pending && state?.battle && (state.scenarioId === 'five-city' || isPlayerBattle(state)) && <Dialog testId="modal-pending-duel" label="单挑等待回应" placement="duel-dialog">
+    {pending && state?.battle && (state.scenarioId === 'five-city' || isPlayerBattle(state)) && (state.ruleset === 'v3-p1' ? <section className="duel-inline pending-duel" data-testid="modal-pending-duel" data-phase="pending">
       <span className="eyebrow">两军阵前 · 单挑擂台</span><h2>单挑等待回应</h2>
       <DuelMatchup state={state} pending={pending} />
       <p>两将已至阵前。武力之外，体力与防御亦影响胜负；接受后当场较量，避战则应战方损兵十人；回应前战局暂停。</p>
       <div className="actions two duel-actions"><button className="primary" data-testid="duel-accept" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'accept' })}>接受单挑</button>
         <button data-testid="duel-decline" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'decline' })}>拒绝单挑</button></div>
-    </Dialog>}
+    </section> : <Dialog testId="modal-pending-duel" label="单挑等待回应" placement="duel-dialog">
+      <span className="eyebrow">两军阵前 · 单挑擂台</span><h2>单挑等待回应</h2><DuelMatchup state={state} pending={pending} />
+      <p>两将已至阵前。武力之外，体力与防御亦影响胜负；接受后当场较量，避战则应战方损兵十人；回应前战局暂停。</p>
+      <div className="actions two duel-actions"><button className="primary" data-testid="duel-accept" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'accept' })}>接受单挑</button><button data-testid="duel-decline" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'decline' })}>拒绝单挑</button></div>
+    </Dialog>)}
     {ending && state && player && <Dialog testId="modal-ending" label="战局结束" ending={ending}>
       <div className="emblem-label"><FactionEmblem factionId={player.id} name={player.name} size={48} />
         <div><span className="eyebrow">战役终章 · {player.name}</span><h2>{ending === 'unification' ? '统一 · 战役胜利' : '败亡 · 战役结束'}</h2></div></div>

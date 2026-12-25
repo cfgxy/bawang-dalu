@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { createGame, previewDuelAction, previewWindAndFire } from '@bawang-dalu/core-sim';
+
+test('v3 fire and wind previews expose deterministic HUD data without sampling randomness', () => {
+  const state = createGame('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p1' });
+  const preview = previewWindAndFire(state);
+  assert.equal(preview.effectiveWind, null);
+  assert.equal(preview.activeFires.length, 0);
+  assert.equal(preview.projectedNextSupplyCost, 0);
+});
+
+test('v3 battle UI carries per-tile fire state and tactical command controls', () => {
+  const source = readFileSync(new URL('../../src/BattleView.tsx', import.meta.url), 'utf8');
+  for (const id of ['wind-now', 'wind-next', 'supply-left', 'supply-next-cost', 'fire-risk-attacker', 'fire-risk-defender', 'action-wind', 'action-water-quench', 'action-douse', 'data-fuel=', 'data-effective-fuel=', 'data-state=', 'data-ttl=', 'skip-fx', 'melee-stage']) assert.ok(source.includes(id), `${id} should be wired into the battle view`);
+});
+
+test('duel preview only permits an action during an active duel and keeps the UI skip separate', () => {
+  const state = createGame('modernized', 7, { scenarioId: 'national-campaign', ruleset: 'v3-p1' });
+  assert.equal(previewDuelAction(state, 'steady').valid, false);
+  const source = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(source, /data-testid="skip-fx"/);
+  assert.match(source, /data-testid="duel-resolve-rest"/);
+  assert.match(source, /data-testid="duel-resolve-confirm"/);
+});

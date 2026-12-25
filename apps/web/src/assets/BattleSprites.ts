@@ -130,6 +130,27 @@ export function paintTerrain(ctx: Brush, terrain: Terrain, x: number, y: number,
   ctx.restore();
 }
 
+export function paintV3Tile(ctx: Brush, tile: { terrain: Terrain; fuel?: number; burnState?: string; ttl?: number; wetThrough?: number | null; hasWarehouse?: boolean }, x: number, y: number, w: number, h: number, round: number) {
+  paintTerrain(ctx, tile.terrain, x, y, w, h);
+  ctx.save();
+  if (tile.wetThrough !== undefined && tile.wetThrough !== null && tile.wetThrough >= round) {
+    ctx.strokeStyle = '#74B9D4A8'; ctx.lineWidth = 2;
+    for (let offset = -h; offset < w; offset += 10) { ctx.beginPath(); ctx.moveTo(x + offset, y + h); ctx.lineTo(x + offset + h, y); ctx.stroke(); }
+  }
+  if (tile.burnState === 'burning') {
+    ctx.fillStyle = '#D45F2D88'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+    ctx.fillStyle = '#FFD17D'; ctx.font = `700 ${Math.max(9, Math.min(14, h * .18))}px serif`; ctx.textAlign = 'center'; ctx.fillText(`火 ${tile.ttl ?? 0}`, x + w / 2, y + h * .27);
+  } else if (tile.burnState === 'charred') {
+    ctx.strokeStyle = '#302722'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x + w * .25, y + h * .68); ctx.lineTo(x + w * .42, y + h * .48); ctx.lineTo(x + w * .5, y + h * .7); ctx.lineTo(x + w * .7, y + h * .38); ctx.stroke();
+  } else if ((tile.fuel ?? 0) > 0) {
+    const fuel = tile.fuel ?? 0; ctx.fillStyle = fuel === 1 ? '#E6D69F' : fuel === 2 ? '#D8E3D4' : '#FFD28E';
+    ctx.font = `700 ${Math.max(8, Math.min(12, h * .16))}px serif`; ctx.textAlign = 'right'; ctx.fillText(fuel === 1 ? '火·' : fuel === 2 ? '火··' : '火···', x + w - 4, y + h - 5);
+  }
+  if (tile.hasWarehouse) { ctx.strokeStyle = '#F1D57B'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + w - 12, y + 12, Math.max(7, Math.min(14, w * .11)), 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#FFE28A'; ctx.font = '700 13px serif'; ctx.textAlign = 'center'; ctx.fillText('★', x + w - 12, y + 16); }
+  ctx.restore();
+}
+
 // Silhouettes are drawn around a common origin so they scale with any tactical tile.
 const formations: Record<TroopType, readonly [string, string]> = {
   mobile: ['M-22 13L-21 4L-16-5L-5-7L2 0L7-12L15-16L21-10L18-2L11-1L8 10L15 18H11L3 12L-8 12L-16 18H-20L-13 7L-18 8Z', 'M-12-2V-23L8-19L-1-14L-12-15M9-10L14-8'],
