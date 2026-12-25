@@ -59,7 +59,7 @@ const props: Record<string, string> = {
 export function OfficerPortrait({ officer, size = 48, eager = true }: { officer: Officer; size?: number; eager?: boolean; /** Legacy flag; manifest matches are always preferred. */ historical?: boolean }) {
   const entry = resolvePortraitEntry(officer);
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [officer.id]);
+  useEffect(() => setFailed(false), [officer.id, entry?.id]);
   if (!failed && entry) {
     const src = `./portraits/${entry.id}.webp`;
     return <img className="officer-portrait" src={src} width={size} height={size} decoding="async" loading={eager ? 'eager' : 'lazy'} alt={entry.alt}

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { SMALL, startHarness } from './browser-harness.mjs';
 
-const proofDir = resolve(process.cwd(), '../../' + 're' + 'search/rom-analysis/v2-0-1-proof');
+const requestedProofDir = process.env.PORTRAIT_PROOF_DIR;
+const keepProofDir = requestedProofDir !== undefined;
+const proofDir = keepProofDir ? resolve(requestedProofDir) : await mkdtemp(join(tmpdir(), 'portrait-resolution-'));
 const screenshotNames = ['01-national-hover-and-panel.png', '02-five-city-unified.png', '03-battle-portraits.png'];
 
 async function assertLoaded(locator, expected) {
@@ -38,9 +41,10 @@ async function takeShot(harness, game, name) {
 
 for (const browserName of process.env.PLAYWRIGHT_BROWSER ? [process.env.PLAYWRIGHT_BROWSER] : ['chromium', 'firefox']) {
   test(`portrait resolution ${browserName}: both scenarios, battle fallback and screenshots`, { timeout: 120_000 }, async (t) => {
-    const harness = await startHarness(browserName);
-    await mkdir(proofDir, { recursive: true });
+    let harness;
     try {
+      harness = await startHarness(browserName);
+      await mkdir(proofDir, { recursive: true });
       await harness.run(t, SMALL, async (game) => {
         await game.start('modernized', 1, { scenarioId: 'national-campaign' });
         const nationalHover = await hoverCity(game, 'city-001');
@@ -87,20 +91,24 @@ for (const browserName of process.env.PLAYWRIGHT_BROWSER ? [process.env.PLAYWRIG
         await game.page.locator('svg.officer-portrait[data-officer-id="officer-001"][data-portrait-mode="svg"]').waitFor();
         assert.ok(await game.page.locator('svg.officer-portrait[data-portrait-mode="svg"]').count() >= 1);
       });
-    } finally {
-      await harness.close();
-    }
-    if (browserName === 'chromium') {
-      const records = [];
-      for (const name of screenshotNames) {
-        const path = resolve(proofDir, name);
-        const bytes = await stat(path);
-        const sha256 = createHash('sha256').update(await readFile(path)).digest('hex');
-        assert.ok(bytes.size > 10_000, `${name} has ${bytes.size} bytes`);
-        records.push(sha256);
-        t.diagnostic(`${name} bytes=${bytes.size} sha256=${sha256}`);
+      if (browserName === 'chromium') {
+        const records = [];
+        for (const name of screenshotNames) {
+          const path = resolve(proofDir, name);
+          const bytes = await stat(path);
+          const sha256 = createHash('sha256').update(await readFile(path)).digest('hex');
+          assert.ok(bytes.size > 10_000, `${name} has ${bytes.size} bytes`);
+          records.push(sha256);
+          t.diagnostic(`${name} bytes=${bytes.size} sha256=${sha256}`);
+        }
+        assert.equal(new Set(records).size, screenshotNames.length);
       }
-      assert.equal(new Set(records).size, screenshotNames.length);
+    } finally {
+      try {
+        await harness?.close();
+      } finally {
+        if (!keepProofDir) await rm(proofDir, { recursive: true, force: true });
+      }
     }
   });
 }
