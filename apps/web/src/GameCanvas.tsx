@@ -3,7 +3,7 @@ import type { BattleUnit, State } from '@bawang-dalu/core-sim';
 import { factionName, officerName, scenarioTitle } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { paintStatus, paintTerrain, paintTroop } from './assets/BattleSprites.js';
-import { drawMap } from './strategicMap.js';
+import { drawMap, type StrategicLayers, type StrategicSeason } from './strategicMap.js';
 
 export type Point = { x: number; y: number };
 export const pointKey = ({ x, y }: Point) => `${x}-${y}`;
@@ -106,8 +106,8 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
   }
 }
 
-export function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '' }: {
-  state: State; reachable?: ReadonlySet<string>; actor?: string; target?: string; selectedCity?: string;
+export function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '', layers, season }: {
+  state: State; reachable?: ReadonlySet<string>; actor?: string; target?: string; selectedCity?: string; layers?: StrategicLayers; season?: StrategicSeason;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
@@ -121,13 +121,13 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
       canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       if (state.battle) drawBattle(ctx, state, width, height, reachable ?? new Set(), actor, target);
-      else drawMap(ctx, state, width, height, selectedCity);
+      else drawMap(ctx, state, width, height, selectedCity, layers, season);
     };
     paint();
     const observer = new ResizeObserver(paint);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [state, reachable, actor, target, selectedCity]);
+  }, [state, reachable, actor, target, selectedCity, layers, season]);
   const board = state.battle ? `${state.battle.width ?? 7}×${state.battle.height ?? 5}` : '';
   return <canvas ref={ref} data-testid="game-canvas" role="img" aria-label={state.battle ? `${board}战术地图` : `${scenarioTitle[state.scenarioId]}战略地图`} />;
 }

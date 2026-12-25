@@ -21,7 +21,10 @@ function cityFor(state: State, command: Command) {
 
 function illustration(scene: string) {
   return <svg className="result-illustration" viewBox="0 0 180 76" role="img" aria-label={`${categories[scene]?.title ?? '用计'}插画`}>
-    <path d="M0 54Q40 34 78 53T180 46V76H0Z" fill="#515D4A" />
+    <defs><linearGradient id={`sky-${scene}`} x2="0" y2="1"><stop stopColor="#A7B9A5" /><stop offset="1" stopColor="#E6D5AD" /></linearGradient><linearGradient id={`hill-${scene}`} x2="0" y2="1"><stop stopColor="#78866A" /><stop offset="1" stopColor="#4D604C" /></linearGradient></defs>
+    <path d="M0 0H180V76H0Z" fill={`url(#sky-${scene})`} />
+    <path d="M0 48Q26 27 54 43T104 39T180 43V76H0Z" fill="#90977A" opacity=".55" />
+    <path d="M0 56Q40 34 78 53T180 46V76H0Z" fill={`url(#hill-${scene})`} />
     <path d="M8 55H172M18 64H156" stroke="#D2B66F" strokeWidth="2" opacity=".75" />
     {scene === 'farm' && <><path d="M22 54L46 31l20 23m16 0 20-27 18 27m8 0 18-17 16 17" fill="none" stroke="#C6A15B" strokeWidth="3" /><path d="M51 31v22m50-27v27" stroke="#F4E6C5" strokeWidth="2" /></>}
     {scene === 'market' && <><path d="M38 54V28h62v26m-70-26h78L90 12Z" fill="#B08752" stroke="#25271F" strokeWidth="2" /><path d="M54 36h9v12h-9zm24 0h9v12h-9zm24 0h9v12h-9z" fill="#D8C89F" /></>}
@@ -47,7 +50,7 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss }: {
   const remainingBefore = before.factions.find((item) => item.id === factionId)?.commandsRemaining ?? 0;
   const remainingAfter = after.factions.find((item) => item.id === factionId)?.commandsRemaining ?? 0;
   return <section className="result-card" data-testid="result-card" data-scene={category.id} data-step={step} aria-label="指令结果">
-    <div className="result-art">{illustration(category.id)}{officer && <OfficerPortrait officer={officer} size={52} />}</div>
+    <div className="result-art">{illustration(category.id)}{officer && <OfficerPortrait officer={officer} size={56} />}</div>
     <div className="result-copy"><div className="result-heading"><strong>{category.title} · {commandLabel(command.type)}</strong><button type="button" data-testid="result-dismiss" aria-label="收起结果" onClick={onDismiss}>收起</button></div>
       {beforeCity && afterCity && <div className="result-values">{fields.map((field) => {
         const oldValue = beforeCity[field] ?? 0; const newValue = afterCity[field] ?? 0; const delta = newValue - oldValue;

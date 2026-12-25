@@ -22,10 +22,19 @@ test('new game defaults to v3-p1 for national campaign and routes five-city to v
 test('v3 atlas renders the four independent layer controls and keeps city coordinates outside season styling', () => {
   const state = createGame('classic', 1, { scenarioId: 'national-campaign', ruleset: 'v3-p1' });
   const markup = render(StrategicMap, { state, selectedCity: 'city-001', onCity() {}, locked: false, summaryHost: null });
+  assert.match(markup, /data-testid="atlas"/);
   for (const layer of ['factions', 'supply', 'forces', 'roads']) assert.match(markup, new RegExp(`data-testid="layer-${layer}" aria-pressed="true"`));
   for (const control of ['atlas-zoom-in', 'atlas-zoom-out', 'atlas-fit', 'atlas-locate']) assert.ok(markup.includes(`data-testid="${control}"`));
   assert.match(markup, /data-season="spring"/);
   assert.match(markup, /data-testid="city-btn-city-001"[^>]*style="left:[^;]+;top:[^;]+/);
+  const mapSource = readFileSync(new URL('../../src/strategicMap.ts', import.meta.url), 'utf8');
+  assert.match(mapSource, /drawV3Atlas\(ctx, state, w, h, selectedCity, layers/);
+  assert.match(mapSource, /state\.scenarioId === 'national-campaign' && state\.ruleset === 'v3-p1'/);
+  assert.match(mapSource, /const seasonColor: Record<StrategicSeason, string>/);
+  assert.match(mapSource, /const x = nx \* w, y = ny \* h;/, 'v3 canvas city centers track DOM hit areas without a seasonal transform');
+  const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(appSource, /data-active-dock=\{activeDock \?\? 'none'\}/);
+  for (const key of ['domestic', 'personnel', 'military', 'diplomacy', 'intel']) assert.ok(appSource.includes(key));
 });
 
 test('repeat preview rejects commands outside the four atomic domestic commands', () => {

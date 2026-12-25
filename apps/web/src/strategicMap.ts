@@ -4,6 +4,8 @@ import { factionColors } from './assets/FactionEmblem.js';
 
 type Ctx = CanvasRenderingContext2D;
 type Point = readonly [number, number];
+export type StrategicLayers = { factions: boolean; supply: boolean; forces: boolean; roads: boolean };
+export type StrategicSeason = 'spring' | 'summer' | 'autumn' | 'winter';
 const ring = [[.50, .14], [.82, .40], [.70, .78], [.30, .78], [.18, .40]] as const;
 export function cityPosition(state: State, city: City, index: number): Point {
   if (state.scenarioId === 'five-city') return ring[index] ?? ring[0];
@@ -122,7 +124,66 @@ const markings = {
   commandery: 'M6 0A6 6 0 1 1-6 0A6 6 0 1 1 6 0M-9 1v5h3m15-5v5h-3',
   pass: 'M-2 6L-8 0 0-8 8 0 2 6M-3 3V0H3V3', neutral: 'M-6-6h12l2 3v9H-8v-9zM-3 0h6',
 } as const;
-export function drawMap(ctx: Ctx, state: State, w: number, h: number, selectedCity: string) {
+function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity: string, layers: StrategicLayers, season: StrategicSeason) {
+  const sea = ctx.createLinearGradient(0, 0, w, h);
+  sea.addColorStop(0, '#5D7884'); sea.addColorStop(1, '#4A6572'); ctx.fillStyle = sea; ctx.fillRect(0, 0, w, h);
+  ctx.save(); ctx.strokeStyle = '#DCE5DC30'; ctx.lineWidth = 1;
+  for (let y = 8; y < h; y += 18) for (let x = w * .64 + (y % 36); x < w; x += 30) { ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 6, y - 4, x + 14, y); ctx.stroke(); }
+  ctx.restore();
+  const coast = new Path2D(); coast.moveTo(0, 0); coast.lineTo(w * .86, 0); coast.bezierCurveTo(w * .9, h * .06, w * .85, h * .12, w * .95, h * .18); coast.bezierCurveTo(w, h * .25, w * .9, h * .33, w * .97, h * .43); coast.bezierCurveTo(w * .9, h * .59, w * .98, h * .72, w * .88, h * .9); coast.quadraticCurveTo(w * .8, h, w * .65, h); coast.lineTo(0, h); coast.closePath();
+  const land = ctx.createRadialGradient(w * .43, h * .47, 5, w * .43, h * .47, w * .76); land.addColorStop(0, '#D9C79E'); land.addColorStop(1, '#CBB582');
+  ctx.fillStyle = land; ctx.fill(coast); ctx.strokeStyle = '#E8D8B4'; ctx.lineWidth = 2; ctx.stroke(coast);
+  ctx.save(); ctx.clip(coast);
+  const paper = ctx.createLinearGradient(0, 0, w, h); paper.addColorStop(0, '#FFFFFF0C'); paper.addColorStop(.5, '#755E3212'); paper.addColorStop(1, '#FFFFFF0A'); ctx.fillStyle = paper; ctx.fillRect(0, 0, w, h);
+  const seasonColor: Record<StrategicSeason, string> = { spring: '#94A678', summer: '#698D6B', autumn: '#B08752', winter: '#A7ADA0' };
+  const wash = ctx.createRadialGradient(w * .48, h * .5, 4, w * .48, h * .5, w * .58); wash.addColorStop(0, `${seasonColor[season]}35`); wash.addColorStop(1, `${seasonColor[season]}00`); ctx.fillStyle = wash; ctx.fillRect(0, 0, w, h);
+  const places = new Map(state.cities.map((city, i) => [city.id, { city, position: cityPosition(state, city, i) }]));
+  if (layers.factions) {
+    for (const faction of state.factions) {
+      const owned = state.cities.filter((city) => city.factionId === faction.id); if (!owned.length) continue;
+      const cx = owned.reduce((sum, city) => sum + cityPosition(state, city, state.cities.indexOf(city))[0], 0) / owned.length * w;
+      const cy = owned.reduce((sum, city) => sum + cityPosition(state, city, state.cities.indexOf(city))[1], 0) / owned.length * h;
+      const radius = Math.min(w, h) * (.16 + Math.sqrt(owned.length) * .045); const area = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius); const color = factionColors[faction.name] ?? '#78806A'; area.addColorStop(0, `${color}30`); area.addColorStop(1, `${color}00`); ctx.fillStyle = area; ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+      ctx.strokeStyle = `${color}70`; ctx.lineWidth = 1; ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.arc(cx, cy, radius * .7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  const riverPaths = [
+    ['黄河', 'M0 0.36 C.09 .45 .12 .27 .21 .31 S.29 .36 .31 .29 .28 .13 .36 .14 .37 .33 .45 .34 .52 .35 .58 .29 .66 .23 .76 .23 .83 .27 .87 .25'],
+    ['长江', 'M0 .64 C.11 .72 .05 .9 .2 .87 S.35 .79 .42 .78 .52 .8 .58 .74 .65 .67 .72 .69 .82 .56 .91 .52'],
+    ['汉水', 'M.16 .42 C.23 .43 .26 .43 .3 .49 S.37 .6 .44 .62 .47 .72 .55 .765'], ['淮水', 'M.51 .56 C.57 .52 .64 .59 .73 .525 S.83 .49 .95 .47'],
+    ['湘水', 'M.48 .75 C.44 .72 .4 .76 .38 .82'], ['渭水', 'M.22 .31 C.28 .28 .32 .3 .36 .32'],
+  ] as const;
+  for (const [index, [name, path]] of riverPaths.entries()) { const line = new Path2D(); const normalized = new Path2D(path); line.addPath(normalized, new DOMMatrix([w, 0, 0, h, 0, 0])); ctx.strokeStyle = '#477A8170'; ctx.lineWidth = 5; ctx.stroke(line); ctx.strokeStyle = '#D9E4D398'; ctx.lineWidth = 1.2; ctx.stroke(line); ctx.fillStyle = '#355D66B0'; ctx.font = '11px serif'; ctx.fillText(name, w * .48, h * (.31 + index * .055)); }
+  const ranges = [['燕山', .72, .09, .028, -.003, 7], ['太行', .47, .16, -.012, .04, 7], ['秦岭', .1, .39, .035, .005, 9], ['巫山', .34, .76, .022, -.012, 6], ['南岭', .53, .86, .028, -.002, 8], ['浙东', .77, .7, .02, -.014, 5]] as const;
+  for (const [name, x, y, dx, dy, count] of ranges) {
+    for (let i = 0; i < count; i++) { const px = (x + i * dx) * w, py = (y + i * dy) * h, ht = 9 + i % 3 * 4; ctx.fillStyle = '#8B8062A0'; ctx.beginPath(); ctx.moveTo(px - 15, py + 6); ctx.lineTo(px, py - ht); ctx.lineTo(px + 15, py + 6); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#F0E4C6'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px - 15, py + 6); ctx.lineTo(px, py - ht); ctx.lineTo(px + 15, py + 6); ctx.stroke(); ctx.strokeStyle = '#5E604D88'; ctx.beginPath(); ctx.moveTo(px, py - ht); ctx.lineTo(px + 8, py + 4); ctx.stroke(); }
+    ctx.fillStyle = '#514F40B0'; ctx.font = '11px serif'; ctx.fillText(name, (x + dx * count / 2) * w, (y + dy * count / 2) * h + 20);
+  }
+  if (layers.roads || layers.supply) for (const edge of state.edges) {
+    const a = places.get(edge.from), b = places.get(edge.to); if (!a || !b) continue;
+    const highlight = edge.from === selectedCity || edge.to === selectedCity;
+    const relation = routeRelation(state, a.city, b.city);
+    if (!layers.roads && !(layers.supply && relation !== 'neutral') && !highlight) continue;
+    const ax = a.position[0] * w, ay = a.position[1] * h, bx = b.position[0] * w, by = b.position[1] * h;
+    const path = new Path2D(); path.moveTo(ax, ay); path.quadraticCurveTo((ax + bx) / 2 - (by - ay) * .12, (ay + by) / 2 + (bx - ax) * .12, bx, by);
+    if (layers.roads) { ctx.strokeStyle = '#75634575'; ctx.lineWidth = 3; ctx.setLineDash(edge.routeKind === 'water' ? [7, 3, 1, 3] : []); ctx.stroke(path); }
+    if (layers.supply && relation !== 'neutral') { ctx.strokeStyle = relation === 'supply' ? '#397A6A' : relation === 'truce' ? '#F2E5C6' : '#AC5F4B'; ctx.lineWidth = 1.5; ctx.setLineDash(relation === 'supply' ? [] : [2, 4]); ctx.stroke(path); }
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+  for (const { city, position: [nx, ny] } of places.values()) {
+    const x = nx * w, y = ny * h; const rank = cityRank(city); const color = factionColors[factionName(state, city.factionId)] ?? '#68634F';
+    if (layers.forces) { ctx.fillStyle = '#5F523D90'; ctx.fillRect(x - 10, y - 8, 20, 14); ctx.strokeStyle = '#4F4837'; ctx.lineWidth = 1.3; ctx.strokeRect(x - 10, y - 8, 20, 14); ctx.beginPath(); ctx.moveTo(x - 13, y - 8); ctx.lineTo(x, y - 15); ctx.lineTo(x + 13, y - 8); ctx.stroke(); if (rank === 'capital') { ctx.beginPath(); ctx.moveTo(x - 14, y - 9); ctx.lineTo(x - 14, y - 17); ctx.lineTo(x + 14, y - 17); ctx.lineTo(x + 14, y - 9); ctx.stroke(); } }
+    ctx.fillStyle = color; ctx.strokeStyle = '#F6E8C8'; ctx.lineWidth = 1.5; ctx.beginPath(); if (rank === 'pass') { ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath(); } else if (rank === 'capital') ctx.rect(x - 7, y - 7, 14, 14); else ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (selectedCity === city.id) { ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.strokeStyle = '#8C5B36'; ctx.lineWidth = 2; ctx.stroke(); }
+  }
+}
+
+export function drawMap(ctx: Ctx, state: State, w: number, h: number, selectedCity: string, layers?: StrategicLayers, season?: StrategicSeason) {
+  if (state.scenarioId === 'national-campaign' && state.ruleset === 'v3-p1') {
+    drawV3Atlas(ctx, state, w, h, selectedCity, layers ?? { factions: true, supply: true, forces: true, roads: true }, season ?? 'spring');
+    return;
+  }
   const national = state.scenarioId === 'national-campaign';
   landscape(ctx, w, h, national);
   const places = new Map(state.cities.map((city, i) => [city.id, { city, position: cityPosition(state, city, i) }]));

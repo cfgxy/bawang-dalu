@@ -10,6 +10,7 @@ import { BattlePanel, BattleStage, combatFeedback, DuelMatchup, useBattleView, t
 import { StrategicMap } from './StrategicMap.js';
 import { factionName, loadIssueLabel, modeLabel, narrate, phaseLabel, restoreLabel, saveIssueLabel, scenarioTitle } from './labels.js';
 import { StrategicPanel } from './StrategicPanel.js';
+import { MonthlyBriefing } from './MonthlyBriefing.js';
 import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 import { createSoundEngine, type SoundCue } from './audio.js';
@@ -31,9 +32,9 @@ const eventCues: Record<string, SoundCue> = {
 type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: AiScope) => void };
 type Drawer = 'load' | 'dashboard' | 'tutorial' | 'help';
 
-function Layout({ stage, panel, panelOpen = false }: { stage: ReactNode; panel: ReactNode; panelOpen?: boolean }) {
+function Layout({ stage, panel, panelOpen = false, activeDock = null }: { stage: ReactNode; panel: ReactNode; panelOpen?: boolean; activeDock?: string | null }) {
   return <div className="layout"><section className="stage" aria-label="地图">{stage}</section>
-    <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
+    <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} data-active-dock={activeDock ?? 'none'} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
 }
 
 function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, ...props }: CommandsProps & {
@@ -52,7 +53,16 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     details.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   };
   const [summaryHost, setSummaryHost] = useState<HTMLDivElement | null>(null);
-  const [dockOpen, setDockOpen] = useState(false);
+  const [activeDock, setActiveDock] = useState<'domestic' | 'personnel' | 'military' | 'diplomacy' | 'intel' | null>(null);
+  const dockButtons = useRef<Record<string, HTMLButtonElement | null>>({});
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !activeDock || document.querySelector('dialog[open]')) return;
+      event.preventDefault(); setActiveDock(null); dockButtons.current[activeDock]?.focus();
+    };
+    document.addEventListener('keydown', escape); return () => document.removeEventListener('keydown', escape);
+  }, [activeDock]);
+  useEffect(() => { setActiveDock(null); }, [cityId]);
   const player = state.factions.find(({ player }) => player);
   const city = state.cities.find((item) => item.id === cityId) ?? state.cities.find(({ factionId }) => factionId === player?.id) ?? state.cities[0];
   if (!city) return null;
@@ -69,13 +79,18 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     </div>
     <div className="map-grammar" aria-label="舆图标记"><span>■ 都城　● 郡治　◇ 关隘　□ 无主</span><span><i className="supply" />可补给　<i className="hostile" />敌境　<i className="truce" />停战　<i className="neutral" />无主　<i className="pass" />山隘</span></div>
     {state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' && <nav className="strategic-dock" aria-label="战略指令">
-      {(['domestic', 'personnel', 'military', 'diplomacy', 'intel'] as const).map((key) => <button type="button" key={key} data-testid={`dock-${key}`} aria-expanded={dockOpen} onClick={() => setDockOpen((open) => !open)}>{({ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' })[key]}</button>)}
-      <button className="dock-end" type="button" data-testid="action-end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button>
+      {(['domestic', 'personnel', 'military', 'diplomacy', 'intel'] as const).map((key) => <button ref={(node) => { dockButtons.current[key] = node; }} type="button" key={key} data-testid={`dock-${key}`} aria-expanded={activeDock === key} aria-pressed={activeDock === key} onClick={() => setActiveDock((open) => open === key ? null : key)}>{({ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' })[key]}</button>)}
+      <button className="dock-end" type="button" data-testid="end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}><span data-testid="action-end-turn">结束</span></button>
     </nav>}
   </>} panel={<>
-    {state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' && <button className="drawer-close" type="button" onClick={() => setDockOpen(false)}>收起命令</button>}
-    <StrategicPanel {...props} city={city} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} hideEndTurn={state.ruleset === 'v3-p1'} />
-  </>} panelOpen={dockOpen} />;
+    {state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' && <button className="drawer-close" type="button" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起命令</button>}
+    {activeDock === 'diplomacy' && <section className="dock-content" data-dock-content="diplomacy"><h2>外交与俘虏</h2><p>查看势力关系、停战协定与俘虏处置。</p><button data-testid="dock-open-diplomacy" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览外交</button></section>}
+    {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}<button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
+    {activeDock === 'domestic' && <section className="dock-content" data-dock-content="domestic"><h2>城池内政与米市</h2><p>发展农田、商贸、安抚、城防、买卖粮草、批量内政与委任。</p></section>}
+    {activeDock === 'personnel' && <section className="dock-content" data-dock-content="personnel"><h2>寻访名士</h2><p>登庸、赏赐、调将与装备调配。</p></section>}
+    {activeDock === 'military' && <section className="dock-content" data-dock-content="military"><h2>征募守军</h2><p>编兵、改兵种、运输补给与多将编队出征。</p></section>}
+    {activeDock !== 'diplomacy' && activeDock !== 'intel' && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} hideEndTurn={state.ruleset === 'v3-p1'} />}
+  </>} panelOpen={activeDock !== null} activeDock={activeDock} />;
 }
 
 function BattleScreen({ speed, feedback, ...props }: CommandsProps & { speed: ReactNode; feedback: CombatFeedback | null }) {
@@ -230,7 +245,8 @@ export function App() {
   function onCommand(command: Command) {
     if (!session) return;
     const next = runCommand(session, command, browserStorage);
-    if (session.state.ruleset === 'v3-p1' && !session.state.battle && next.state.step > session.state.step) {
+    const resultCommands = new Set(['developFarm', 'developCommerce', 'pacifyCity', 'buildDefense', 'tradeFood', 'buyFood', 'sellFood', 'searchCity', 'recruitOfficer', 'rewardOfficer', 'levyTroops', 'assignTroops', 'moveOfficer', 'dispatchExpedition', 'transportSupply', 'transferEquipment', 'changeTroopType']);
+    if (session.state.ruleset === 'v3-p1' && !session.state.battle && resultCommands.has(command.type) && next.state.step > session.state.step) {
       setStrategicResult({ command, before: session.state, after: next.state, step: next.state.step });
     }
     setFeedback(combatFeedback(session, next, command, speed));

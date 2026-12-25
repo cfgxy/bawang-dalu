@@ -12,8 +12,8 @@ import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 type Action = { id: string; label: string; command: Command };
 
-export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, hideEndTurn = false }: {
-  session: Session; city: City; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; summaryHostRef: RefCallback<HTMLDivElement>;
+export function StrategicPanel({ session, city, activeDock = null, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, hideEndTurn = false }: {
+  session: Session; city: City; activeDock?: 'domestic' | 'personnel' | 'military' | 'diplomacy' | 'intel' | null; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; summaryHostRef: RefCallback<HTMLDivElement>;
   briefing: Briefing | null; briefingRef: Ref<HTMLDetailsElement>; manualAi: boolean; onManualAi: (enabled: boolean) => void; hideEndTurn?: boolean;
 }) {
   const { state } = session;
@@ -46,10 +46,17 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
     return () => document.removeEventListener('keydown', escape);
   }, [detail]);
   useEffect(() => {
+    setTarget(''); setAmount('100'); setEquipment(''); setTroopType('mobile'); setQueue([]); setPolicy('');
+    setDetail(''); setWithTroops(true); setTransportResource('food');
     setFormationOpen(false);
     setFormation([]);
     setFormationCommander('');
   }, [city.id]);
+  useEffect(() => {
+    if (activeDock === 'domestic') setCityTab('domestic');
+    if (activeDock === 'personnel') setCityTab('personnel');
+    if (activeDock === 'military') setCityTab('military');
+  }, [activeDock]);
   const targets = state.cities.filter((item) => item.id !== city.id);
   const routes = new Map(state.edges.flatMap((edge) => {
     const neighbor = neighborId(edge, city.id); return neighbor ? [[neighbor, edge] as const] : [];
@@ -68,6 +75,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
   const stationed = state.officers.filter(({ id }) => city.stationedOfficers.includes(id));
   const formationCandidates = stationed.filter(({ troops }) => troops > 0);
   const officerId = officer || stationed.find(({ stamina }) => stamina >= 15)?.id || city.stationedOfficers[0] || '';
+  const recruitOfficerId = officer || state.officers.find(({ discoveryCityId, discovered, status }) => discoveryCityId === city.id && discovered && status === 'inactive')?.id || '';
   const equipmentOptions = state.equipment;
   const equipmentId = equipment || equipmentOptions[0]?.id || '';
   const prices = marketFoodPrices(state.month, city.order ?? 50, city.commerce);
@@ -97,7 +105,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
     { id: 'action-reward-officer', label: '赏赐将领', command: { type: 'rewardOfficer', factionId, officerId, reward: 'gold', amount: quantity } },
     { id: 'action-levy-troops', label: '征募守军', command: { type: 'levyTroops', ...shared, amount: quantity } },
     { id: 'action-transport-supply', label: transportResource === 'food' ? '运输粮草' : '运输金钱', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity, resource: transportResource } },
-    { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId } },
+    { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId: recruitOfficerId } },
     { id: 'action-transfer-equipment', label: '调配装备', command: { type: 'transferEquipment', factionId, officerId, equipmentId } },
     { id: 'action-change-troop-type', label: '更换兵种', command: { type: 'changeTroopType', factionId, officerId, troopType } },
     { id: 'action-dispatch-expedition', label: '派兵出征', command: { type: 'dispatchExpedition', factionId, sourceCityId: cityId, targetCityId: toCityId, commanderId: officerId, ...(amount === '' ? {} : { troops: quantity }) } },
@@ -180,7 +188,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
       </div>
       {cityTab === 'domestic' && <section id="city-tabpanel-domestic" role="tabpanel" data-testid="city-tabpanel-domestic" className="city-tabpanel">
         <div className="actions two">
-          {['action-develop-farm', 'action-develop-commerce', 'action-pacify-city', 'action-build-defense', 'action-levy-troops'].map((id) => {
+          {['action-develop-farm', 'action-develop-commerce', 'action-pacify-city', 'action-build-defense'].map((id) => {
             const item = actions.find((entry) => entry.id === id)!;
             return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
           })}
@@ -206,7 +214,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
           </select>
         </label>
         <div className="actions two">
-          {['action-assign-troops', 'action-move-officer', 'action-transport-supply'].map((id) => {
+          {['action-levy-troops', 'action-assign-troops', 'action-change-troop-type', 'action-move-officer', 'action-transport-supply'].map((id) => {
             const item = actions.find((entry) => entry.id === id)!;
             return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
           })}

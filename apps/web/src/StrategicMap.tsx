@@ -100,7 +100,7 @@ export function StrategicMap({ state, selectedCity, onCity, locked, summaryHost 
   const season = state.month < 3 ? 'spring' : state.month < 6 ? 'summer' : state.month < 9 ? 'autumn' : 'winter';
   const toggleLayer = (key: keyof typeof layers) => setLayers((value) => ({ ...value, [key]: !value[key] }));
   return <>
-    {v3Atlas && <nav className="atlas-controls" aria-label="舆图控制">
+    {v3Atlas && <nav className="atlas-controls" data-testid="atlas-controls" aria-label="舆图控制">
       {(['factions', 'supply', 'forces', 'roads'] as const).map((key) => <button key={key} type="button" data-testid={`layer-${key}`} aria-pressed={layers[key]} onClick={() => toggleLayer(key)}>{({ factions: '势力', supply: '补给', forces: '军势', roads: '道路' })[key]}</button>)}
       <span className="atlas-spacer" />
       <button type="button" data-testid="atlas-zoom-out" aria-label="缩小地图" onClick={() => setZoom((value) => Math.max(.72, value - .12))}>−</button>
@@ -108,13 +108,13 @@ export function StrategicMap({ state, selectedCity, onCity, locked, summaryHost 
       <button type="button" data-testid="atlas-fit" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>全图</button>
       <button type="button" data-testid="atlas-locate" onClick={() => { setZoom((value) => Math.max(1, value)); setPan({ x: 0, y: 0 }); }}>定位</button>
     </nav>}
-    <div className={`map-art${v3Atlas ? ' atlas-art' : ''}`} ref={surface} data-season={season} onPointerLeave={() => setHovered('')}
+    <div className={`map-art${v3Atlas ? ' atlas-art' : ''}`} ref={surface} data-testid={v3Atlas ? 'atlas' : undefined} data-season={season} onPointerLeave={() => setHovered('')}
       onPointerDown={v3Atlas ? (event) => { if (event.target instanceof HTMLCanvasElement) { panDrag.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y }; event.currentTarget.setPointerCapture(event.pointerId); } } : undefined}
       onPointerMove={v3Atlas ? (event) => { const drag = panDrag.current; if (drag) setPan({ x: drag.panX + event.clientX - drag.x, y: drag.panY + event.clientY - drag.y }); } : undefined}
       onPointerUp={v3Atlas ? () => { panDrag.current = null; } : undefined}
       onWheel={v3Atlas ? (event) => { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); const next = Math.max(.72, Math.min(1.8, zoom + (event.deltaY < 0 ? .08 : -.08))); const ax = event.clientX - box.left - box.width / 2; const ay = event.clientY - box.top - box.height / 2; setPan({ x: ax - (ax - pan.x) * next / zoom, y: ay - (ay - pan.y) * next / zoom }); setZoom(next); } : undefined}>
       <div className="atlas-world" style={v3Atlas ? { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` } : undefined}>
-      <GameCanvas state={state} selectedCity={selectedCity} />
+      <GameCanvas state={state} selectedCity={selectedCity} {...(v3Atlas ? { layers, season } : {})} />
       <div className="city-overlay" role="group" aria-label="选择城市">
         {state.cities.map((item, index) => {
           const [x, y] = cityPosition(state, item, index);
