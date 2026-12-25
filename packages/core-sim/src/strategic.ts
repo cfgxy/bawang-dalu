@@ -6,6 +6,8 @@ import { monthlyCityConsumption } from './factions.js';
 import { creditCityInventory } from './m1Formulas.js';
 import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollOverMonth, settleFactions, syncEquipmentOwnership } from './factions.js';
 import { initializeV3FireBattle } from './v3Fire.js';
+import { traitIdForOfficer } from './v3Traits.js';
+import { validFormation } from './v3Formations.js';
 import type { Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile } from './types.js';
 
 export function cloneState<T>(value: T): T {
@@ -106,6 +108,7 @@ function endTurn(state: State, command: Extract<Command, { type: 'endFactionTurn
 
 function dispatch(state: State, command: Extract<Command, { type: 'dispatchExpedition' }>): Transition {
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate);
+  if (command.formation !== undefined && !validFormation(command.formation)) return illegal(state, 'invalid formation');
   const national = state.scenarioId === 'national-campaign';
   const source = cityFor(state, command.sourceCityId); const target = cityFor(state, command.targetCityId);
   if (!source || !target || source.factionId !== command.factionId) return illegal(state, 'invalid source');
@@ -182,7 +185,7 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
   let gateDefense = target.defense;
   let battleMap: ReturnType<typeof generateBattleMap> | ReturnType<typeof createV3CityBattleMap> | undefined;
   if (national) {
-    battleMap = state.ruleset === 'v3-p1'
+    battleMap = state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2'
       ? createV3CityBattleMap(target.id, target.defense)
       : generateBattleMap(mapTemplateForCity(target), state.prng.state, target.defense);
     tiles = battleMap.tiles.map((item) => ({ ...item }));
@@ -197,14 +200,22 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
     });
   }
   if (national && troops < totalOfficerTroops) sourceNext.garrison = Math.min(10000, sourceNext.garrison + totalOfficerTroops - troops);
-  next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides, activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense, ...(state.ruleset === 'v3-p1' ? { ruleset: 'v3-p1', scenarioId: state.scenarioId, ...(national ? { mapRevision: 'v3-p1-24maps' } : {}) } : {}), maxGateHp: gateDefense, width: national ? 9 : 7, height: national ? 7 : 5, ...(mapTemplate ? { mapTemplate } : {}), attackerSupply: supply, tiles, units, pendingDuel: null, activeDuel: null, ...(national && battleMap ? { gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [] } : {}), attackerInitialTroops: troops, defenderInitialTroops: defenderTroops };
-  if (state.ruleset !== 'v3-p1') Object.defineProperties(next.battle, {
+  next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides, activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense, ...(state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2' ? { ruleset: state.ruleset, scenarioId: state.scenarioId, ...(national ? { mapRevision: 'v3-p1-24maps' } : {}) } : {}), maxGateHp: gateDefense, width: national ? 9 : 7, height: national ? 7 : 5, ...(mapTemplate ? { mapTemplate } : {}), attackerSupply: supply, tiles, units, pendingDuel: null, activeDuel: null, ...(national && battleMap ? { gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [] } : {}), attackerInitialTroops: troops, defenderInitialTroops: defenderTroops,
+    ...(state.ruleset === 'v3-p2' ? { formations: { [command.factionId]: command.formation ?? 'fish', ...(target.factionId ? { [target.factionId]: 'fish' as const } : {}) }, formationChangedSides: [], traitTriggers: Object.fromEntries(units.filter((unit) => unit.officerId).map((unit) => [unit.officerId!, []])) } : {}) };
+  if (state.ruleset !== 'v3-p1' && state.ruleset !== 'v3-p2') Object.defineProperties(next.battle, {
     scenarioId: { value: state.scenarioId, writable: true, configurable: true, enumerable: false },
     ruleset: { value: 'v2', writable: true, configurable: true, enumerable: false },
   });
-  if (state.ruleset === 'v3-p1' && national) {
+  if ((state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2') && national) {
     const windRoll = drawUint32(next.prng); next.prng = windRoll.next;
     initializeV3FireBattle(next.battle, windRoll.value);
+  }
+  if (state.ruleset === 'v3-p2') {
+    const lead = units.find((unit) => unit.officerId === command.commanderId);
+    const trait = traitIdForOfficer(command.commanderId);
+    if (lead && trait === 'order') { for (const unit of units.filter((item) => item.factionId === command.factionId)) unit.morale = Math.min(100, (unit.morale ?? 80) + 4); next.battle!.traitTriggers![command.commanderId] = ['order']; }
+    if (lead && trait === 'popular-will' && units.filter((item) => item.factionId === command.factionId).length >= 4) { for (const unit of units.filter((item) => item.factionId === command.factionId && item.officerId !== command.commanderId)) unit.morale = Math.min(100, (unit.morale ?? 80) + 5); next.battle!.traitTriggers![command.commanderId] = ['popular-will']; }
+    if (lead && trait === 'river-lord') { for (const unit of units.filter((item) => item.factionId === command.factionId && next.battle!.tiles.find((tile) => tile.x === item.x && tile.y === item.y)?.terrain === 'water')) unit.morale = Math.min(100, (unit.morale ?? 80) + 6); next.battle!.traitTriggers![command.commanderId] = ['river-lord']; }
   }
   next.phase = 'battle';
   next.undoState = null;
@@ -255,7 +266,17 @@ function performDomestic(draft: State, command: DomesticCommand, apply = true) {
       const politics = worker!.baseAttributes.politics ?? 50, charisma = worker!.baseAttributes.charisma ?? 50;
       const bonus = clamp(0, 6, Math.floor(politics / 30) + Math.floor(charisma / 50));
       const amount = clamp(8, 22, 8 + bonus + Math.floor(worker!.stamina / 50));
-      if (apply) { city.gold -= costGold; city.food -= costFood; if (command.type === 'developFarm') city.farm = Math.min(100, city.farm + amount); else city.commerce = Math.min(100, city.commerce + amount); worker!.stamina -= 15; }
+      if (apply) {
+        city.gold -= costGold; city.food -= costFood;
+        if (command.type === 'developFarm') city.farm = Math.min(100, city.farm + amount);
+        else {
+          const key = `${draft.year}-${draft.month}`;
+          const bonus = draft.ruleset === 'v3-p2' && worker!.id === 'officer-003' && draft.traitMonthlyCommerce?.[worker!.id] !== key ? 2 : 0;
+          city.commerce = Math.min(100, city.commerce + amount + bonus);
+          if (bonus) draft.traitMonthlyCommerce = { ...(draft.traitMonthlyCommerce ?? {}), [worker!.id]: key };
+        }
+        worker!.stamina -= 15;
+      }
     } else if (command.type === 'pacifyCity') {
       if (city.gold < 10 || city.food < 20) return 'pacify unavailable';
       const charisma = worker!.baseAttributes.charisma ?? 50, politics = worker!.baseAttributes.politics ?? 50;

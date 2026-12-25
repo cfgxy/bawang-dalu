@@ -7,7 +7,8 @@ export type RouteKind = 'road' | 'water' | 'mountain';
 export type TroopType = 'mobile' | 'guard' | 'naval' | 'archer';
 export type AiDifficulty = 'classic' | 'standard' | 'advanced';
 export type ScenarioId = 'five-city' | 'national-campaign';
-export type Ruleset = 'v2' | 'v3-p1';
+export type Ruleset = 'v2' | 'v3-p1' | 'v3-p2';
+export type FormationId = 'fish' | 'arrow' | 'snake' | 'crane' | 'round';
 export type WindDir = 'n' | 'e' | 's' | 'w';
 export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; ruleset?: Ruleset; mapRevision?: string; }
 export type DelegationPolicy = 'balanced' | 'farm' | 'commerce' | 'defense' | 'pacify';
@@ -50,7 +51,7 @@ export interface ActiveDuel {
   winnerUnitId?: string | null; reason?: string;
 }
 export interface FireRoot { id: string; createdRound: number; createdOrder: number; tileIds: string[]; rallyTriggered: boolean; }
-export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; scenarioId?: ScenarioId; ruleset?: Ruleset; mapRevision?: string; naturalWind?: WindDir; plannedNaturalWind?: WindDir; plannedWindRound?: number; windCursor?: number; fireCursor?: number; windOverride?: { dir: WindDir; remainingEnvSteps: number; lockedRound: number } | null; windUsedSides?: Array<'attacker' | 'defender'>; fireAttempts?: Array<'attacker' | 'defender'>; fireRoots?: FireRoot[]; fireRootSequence?: number; fireRound?: number; fireRoundStartTroops?: Record<string, number>; fireDamageByUnit?: Record<string, number>; fireMoraleByUnit?: Record<string, number>; fireChain?: number; sourceCityId: string; targetCityId: string; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
+export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; scenarioId?: ScenarioId; ruleset?: Ruleset; mapRevision?: string; formations?: Partial<Record<string, FormationId>>; formationChangedSides?: string[]; traitTriggers?: Record<string, string[]>; traitMonthlyCommerce?: Record<string, string>; naturalWind?: WindDir; plannedNaturalWind?: WindDir; plannedWindRound?: number; windCursor?: number; fireCursor?: number; windOverride?: { dir: WindDir; remainingEnvSteps: number; lockedRound: number } | null; windUsedSides?: Array<'attacker' | 'defender'>; fireAttempts?: Array<'attacker' | 'defender'>; fireRoots?: FireRoot[]; fireRootSequence?: number; fireRound?: number; fireRoundStartTroops?: Record<string, number>; fireDamageByUnit?: Record<string, number>; fireMoraleByUnit?: Record<string, number>; fireChain?: number; sourceCityId: string; targetCityId: string; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
 export interface RestorePoint { kind: 'month-start' | 'pre-dispatch' | 'post-battle'; month: number; step: number; }
 export interface SimEvent { type: string; step: number; [key: string]: unknown; }
 export interface EventLog { readonly events: readonly SimEvent[]; }
@@ -61,6 +62,7 @@ export interface State {
   scenarioId: ScenarioId; aiDifficulty: AiDifficulty; diplomacy: DiplomaticRelation[];
   lastRestorePoint: RestorePoint; undoState: State | null; undoAudit: UndoAuditEntry[]; awards: string[];
   economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b'; ruleset?: Ruleset; mapRevision?: string;
+  traitMonthlyCommerce?: Record<string, string>;
 }
 export type DomesticCommand =
   | { type: 'developFarm' | 'developCommerce'; factionId: string; cityId: string; officerId?: string }
@@ -86,7 +88,7 @@ export type Command =
   | { type: 'transferEquipment'; factionId: string; equipmentId: string; officerId: string }
   | { type: 'recruitOfficer'; factionId: string; cityId: string; officerId: string }
   | { type: 'changeTroopType'; factionId: string; officerId: string; troopType: TroopType }
-  | { type: 'dispatchExpedition'; factionId: string; sourceCityId: string; targetCityId: string; commanderId: string; officerIds?: string[]; supplyFood?: number; troops?: number }
+  | { type: 'dispatchExpedition'; factionId: string; sourceCityId: string; targetCityId: string; commanderId: string; officerIds?: string[]; supplyFood?: number; troops?: number; formation?: FormationId }
   | { type: 'endFactionTurn'; factionId: string }
   | { type: 'batchDomestic'; factionId: string; commands: DomesticCommand[] }
   | { type: 'undoLastCommand' }
@@ -96,6 +98,7 @@ export type Command =
   | { type: 'battleBorrowWind'; unitId: string; direction: WindDir }
   | { type: 'battleQuenchWater'; unitId: string; x: number; y: number }
   | { type: 'battleDouseFire'; unitId: string; x: number; y: number }
+  | { type: 'battleChangeFormation'; formation: FormationId }
   | { type: 'battleChallengeDuel'; challengerUnitId: string; challengedUnitId: string }
   | { type: 'battleRespondDuel'; response: 'accept' | 'decline' }
   | { type: 'duelAction'; factionId: string; action: 'steady' | 'strike' | 'guard' | 'retreat'; skipToEnd?: boolean }

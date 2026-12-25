@@ -67,12 +67,12 @@ export function listScenarios() {
 export function createGame(ruleMode: RuleMode = 'classic', seed = 1, options: GameOptions = {}): State {
   if (options.scenarioId === 'national-campaign') {
     const state = createNationalGame(ruleMode, seed, options);
-    Object.defineProperty(state, 'ruleset', { value: options.ruleset ?? 'v2', writable: true, configurable: true, enumerable: options.ruleset === 'v3-p1' });
+    Object.defineProperty(state, 'ruleset', { value: options.ruleset ?? 'v2', writable: true, configurable: true, enumerable: options.ruleset === 'v3-p1' || options.ruleset === 'v3-p2' });
     if (options.mapRevision) state.mapRevision = options.mapRevision;
     return state;
   }
   const state = createSliceScenario(ruleMode, seed);
-  Object.defineProperty(state, 'ruleset', { value: options.ruleset ?? 'v2', writable: true, configurable: true, enumerable: options.ruleset === 'v3-p1' });
+  Object.defineProperty(state, 'ruleset', { value: options.ruleset ?? 'v2', writable: true, configurable: true, enumerable: options.ruleset === 'v3-p1' || options.ruleset === 'v3-p2' });
   if (options.mapRevision) state.mapRevision = options.mapRevision;
   if (options.aiDifficulty) state.aiDifficulty = options.aiDifficulty;
   if (options.playerFactionId !== undefined) {

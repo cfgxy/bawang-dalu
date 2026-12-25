@@ -40,7 +40,7 @@ const commandLabels: Record<Command['type'], string> = {
   dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
   battleMove: '移动', battleAttack: '攻击', battleUseTactic: '施计', battleChallengeDuel: '发起单挑',
   battleRespondDuel: '回应单挑', duelAction: '单挑招式', battleRetreat: '撤退', battleEndTurn: '结束战术回合',
-  battleBorrowWind: '借风', battleQuenchWater: '水计灭火', battleDouseFire: '扑火',
+  battleBorrowWind: '借风', battleQuenchWater: '水计灭火', battleDouseFire: '扑火', battleChangeFormation: '更换阵型',
 };
 export function commandLabel(type: string) {
   return Object.hasOwn(commandLabels, type) ? commandLabels[type as Command['type']] : '指令';

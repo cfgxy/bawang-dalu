@@ -7,7 +7,7 @@ import { SaveRejectedError as Rejection } from './types.js';
 
 function clean(state: State): Omit<State, 'undoState'> { const copy = JSON.parse(JSON.stringify(state)) as State; copy.undoState = null; delete (copy as Partial<State>).undoState; return copy as Omit<State, 'undoState'>; }
 export function serializeSave(state: State): string {
-  const v3 = state.ruleset === 'v3-p1' || state.battle?.ruleset === 'v3-p1';
+  const v3 = state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2' || state.battle?.ruleset === 'v3-p1' || state.battle?.ruleset === 'v3-p2';
   if (state.phase === 'battle' && !v3) throw new Rejection(`event-save-rejected restorePoint=${JSON.stringify(state.lastRestorePoint)}`, 'event-save-rejected');
   if (!validateStateInvariants(state).valid) throw new Rejection('invariant failure', 'event-save-rejected');
   let prng: State['prng'];
@@ -24,7 +24,7 @@ export function deserializeSave(payload: string): SaveEnvelope {
   if ((envelope.saveVersion !== 1 && envelope.saveVersion !== 2 && envelope.saveVersion !== 3) || (envelope.ruleMode !== 'classic' && envelope.ruleMode !== 'modernized') || !envelope.state || !envelope.prng || typeof envelope.stateDigest !== 'string') throw new Rejection('unsupported or malformed save', 'event-load-rejected');
   const state = envelope.state as State;
   if (envelope.saveVersion === 2 && (state.scenarioId !== 'national-campaign' || state.economyModel !== 'seasonal-v2')) throw new Rejection('unsupported save version for scenario', 'event-load-rejected');
-  if (envelope.saveVersion === 3 && state.ruleset !== 'v3-p1') throw new Rejection('unsupported save version for ruleset', 'event-load-rejected');
+  if (envelope.saveVersion === 3 && state.ruleset !== 'v3-p1' && state.ruleset !== 'v3-p2') throw new Rejection('unsupported save version for ruleset', 'event-load-rejected');
   if (state.version !== 1 || state.ruleMode !== envelope.ruleMode || state.phase === 'battle' && envelope.saveVersion !== 3 || Object.hasOwn(state, 'undoState')) throw new Rejection('unsupported or malformed save', 'event-load-rejected');
   if (!Array.isArray(state.events) || state.events.some((entry) => !entry || typeof entry.type !== 'string' || !Number.isSafeInteger(entry.step))
     || !Array.isArray(state.awards) || !state.lastRestorePoint) throw new Rejection('malformed state', 'event-load-rejected');
