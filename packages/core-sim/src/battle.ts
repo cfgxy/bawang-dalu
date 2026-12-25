@@ -5,7 +5,7 @@ import { derivedOfficerAttributes } from './scenario.js';
 import { settleFactions } from './factions.js';
 import { officerCarryCap } from './nationalEconomy.js';
 import { resolveDuelRound, canTriggerDuel, type DuelAction } from './duel.js';
-import { advanceV3Environment, borrowWind, douseFire, useFireTactic, useWaterQuench, validateBorrowWind, validateDouse, validateFireAttempt, validateWaterQuench, wetV3FloodLanding } from './v3Fire.js';
+import { advanceV3Environment, advanceV3Round, borrowWind, douseFire, useFireTactic, useWaterQuench, validateBorrowWind, validateDouse, validateFireAttempt, validateWaterQuench, wetV3FloodLanding } from './v3Fire.js';
 import type { Battle, BattleTile, BattleUnit, Command, CommandPreview, Officer, SimEvent, State, Transition, TroopType, Terrain } from './types.js';
 
 export const troopProfiles: Record<TroopType, { movement: number; terrainCosts: Record<Terrain, number>; attackRange: number }> = {
@@ -614,7 +614,7 @@ export function previewBattleCommand(state: State, command: Command): CommandPre
   }
   if (command.type === 'battleUseTactic') {
     if (state.ruleset === 'v3-p1' && command.tacticId === 'tactic-fire') {
-      const actor = getUnit(state,command.unitId); const target = command.targetPoint ?? (command.targetUnitId && getUnit(state,command.targetUnitId) ? getUnit(state,command.targetUnitId)! : actor);
+      const target = command.targetPoint ?? (command.targetUnitId ? getUnit(state,command.targetUnitId) : undefined);
       if (!target) return { valid:false,reason:'invalid fire target' };
       const reason = validateFireAttempt(state,command.unitId,target);
       return reason ? { valid:false,reason } : { valid:true };
@@ -673,7 +673,7 @@ export function dispatchBattleCommand(state: State, command: Command): Transitio
     const next=battleDraft(state); return transitionApplied(state,next,douseFire(next,command.unitId,point));
   }
   if (command.type === 'battleUseTactic' && state.ruleset === 'v3-p1' && command.tacticId === 'tactic-fire') {
-    const actor=getUnit(state,command.unitId); const target=command.targetPoint ?? (command.targetUnitId && getUnit(state,command.targetUnitId) ? getUnit(state,command.targetUnitId)! : actor);
+    const target=command.targetPoint ?? (command.targetUnitId ? getUnit(state,command.targetUnitId) : undefined);
     if(!target)return illegal(state,'invalid fire target');
     const reason=validateFireAttempt(state,command.unitId,target);if(reason)return illegal(state,reason);
     const next=battleDraft(state);const events=useFireTactic(next,command.unitId,target);
@@ -706,10 +706,13 @@ export function dispatchBattleCommand(state: State, command: Command): Transitio
     if (next.battle.activeFactionId === next.battle.attackerFactionId) {
       if (next.battle.ruleset === 'v3-p1') {
         events.push(...advanceV3Environment(next));
-        const limitReached=next.battle.round>next.battle.turnLimit;
+        const limitReached=next.battle.round+1>next.battle.turnLimit;
         const supplyGone=next.battle.attackerSupply===0;
         if(limitReached||supplyGone)events.push(...settle(next,false).events);
-        else events.push(...maybeSettle(next).events);
+        else {
+          const settled=maybeSettle(next);events.push(...settled.events);
+          if(!settled.settled)events.push(...advanceV3Round(next));
+        }
         return transitionApplied(state,next,events);
       }
       next.battle.round += 1;

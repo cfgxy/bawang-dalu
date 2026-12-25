@@ -7,11 +7,12 @@ import { SaveRejectedError as Rejection } from './types.js';
 
 function clean(state: State): Omit<State, 'undoState'> { const copy = JSON.parse(JSON.stringify(state)) as State; copy.undoState = null; delete (copy as Partial<State>).undoState; return copy as Omit<State, 'undoState'>; }
 export function serializeSave(state: State): string {
-  if (state.phase === 'battle') throw new Rejection(`event-save-rejected restorePoint=${JSON.stringify(state.lastRestorePoint)}`, 'event-save-rejected');
+  const v3 = state.ruleset === 'v3-p1' || state.battle?.ruleset === 'v3-p1';
+  if (state.phase === 'battle' && !v3) throw new Rejection(`event-save-rejected restorePoint=${JSON.stringify(state.lastRestorePoint)}`, 'event-save-rejected');
   if (!validateStateInvariants(state).valid) throw new Rejection('invariant failure', 'event-save-rejected');
   let prng: State['prng'];
   try { prng = restorePrng(state.prng); } catch { throw new Rejection('PRNG mismatch', 'event-save-rejected'); }
-  const version = state.scenarioId === 'national-campaign' && state.economyModel === 'seasonal-v2' ? 2 : 1;
+  const version = v3 ? 3 : state.scenarioId === 'national-campaign' && state.economyModel === 'seasonal-v2' ? 2 : 1;
   const envelope: SaveEnvelope = { saveVersion: version, ruleMode: state.ruleMode, state: clean(state), prng, stateDigest: stateDigest(state), ...(version === 2 ? { economyModel: 'seasonal-v2' as const, contentRevision: 'v2.0-b' as const } : {}) };
   return JSON.stringify(envelope);
 }
@@ -20,10 +21,11 @@ export function deserializeSave(payload: string): SaveEnvelope {
   let value: unknown; try { value = JSON.parse(payload); } catch { throw new Rejection('malformed JSON', 'event-load-rejected'); }
   if (!value || typeof value !== 'object') throw new Rejection('malformed save', 'event-load-rejected');
   const envelope = value as Partial<SaveEnvelope>;
-  if ((envelope.saveVersion !== 1 && envelope.saveVersion !== 2) || (envelope.ruleMode !== 'classic' && envelope.ruleMode !== 'modernized') || !envelope.state || !envelope.prng || typeof envelope.stateDigest !== 'string') throw new Rejection('unsupported or malformed save', 'event-load-rejected');
+  if ((envelope.saveVersion !== 1 && envelope.saveVersion !== 2 && envelope.saveVersion !== 3) || (envelope.ruleMode !== 'classic' && envelope.ruleMode !== 'modernized') || !envelope.state || !envelope.prng || typeof envelope.stateDigest !== 'string') throw new Rejection('unsupported or malformed save', 'event-load-rejected');
   const state = envelope.state as State;
   if (envelope.saveVersion === 2 && (state.scenarioId !== 'national-campaign' || state.economyModel !== 'seasonal-v2')) throw new Rejection('unsupported save version for scenario', 'event-load-rejected');
-  if (state.version !== 1 || state.ruleMode !== envelope.ruleMode || state.phase === 'battle' || Object.hasOwn(state, 'undoState')) throw new Rejection('unsupported or malformed save', 'event-load-rejected');
+  if (envelope.saveVersion === 3 && state.ruleset !== 'v3-p1') throw new Rejection('unsupported save version for ruleset', 'event-load-rejected');
+  if (state.version !== 1 || state.ruleMode !== envelope.ruleMode || state.phase === 'battle' && envelope.saveVersion !== 3 || Object.hasOwn(state, 'undoState')) throw new Rejection('unsupported or malformed save', 'event-load-rejected');
   if (!Array.isArray(state.events) || state.events.some((entry) => !entry || typeof entry.type !== 'string' || !Number.isSafeInteger(entry.step))
     || !Array.isArray(state.awards) || !state.lastRestorePoint) throw new Rejection('malformed state', 'event-load-rejected');
   try {
@@ -45,6 +47,24 @@ export function deserializeSave(payload: string): SaveEnvelope {
   if (!result.valid) throw new Rejection(`invariant failure: ${result.errors.join(',')}`, 'event-load-rejected');
   return envelope as SaveEnvelope;
 }
-export function loadSave(payload: string): State { const envelope = deserializeSave(payload); return { ...(envelope.state as State), prng: restorePrng(envelope.prng), undoState: null }; }
+export function loadSave(payload: string): State {
+  const envelope = deserializeSave(payload); const state = { ...(envelope.state as State), prng: restorePrng(envelope.prng), undoState: null };
+  if (envelope.saveVersion < 3 && !state.ruleset) Object.defineProperty(state, 'ruleset', { value: 'v2', writable: true, configurable: true, enumerable: false });
+  if (state.battle && envelope.saveVersion < 3 && !state.battle.ruleset) Object.defineProperty(state.battle, 'ruleset', { value: 'v2', writable: true, configurable: true, enumerable: false });
+  return state;
+}
+export function upgradeV2SaveToV3(rawOrEnvelope: string | SaveEnvelope): string {
+  let raw: string;
+  try { raw = typeof rawOrEnvelope === 'string' ? rawOrEnvelope : JSON.stringify(rawOrEnvelope); }
+  catch { throw new Rejection('malformed save', 'event-load-rejected'); }
+  const envelope = deserializeSave(raw);
+  const state = envelope.state as State;
+  if (envelope.saveVersion !== 2 || state.phase !== 'strategic' || state.battle !== null || state.lastRestorePoint.kind !== 'month-start') {
+    throw new Rejection('v2 upgrade requires a month-start strategic save without battle or pending commands', 'event-load-rejected');
+  }
+  const upgraded: State = { ...state, ruleset: 'v3-p1', battle: null, undoState: null };
+  const result: SaveEnvelope = { saveVersion: 3, ruleMode: upgraded.ruleMode, state: clean(upgraded), prng: restorePrng(envelope.prng), stateDigest: stateDigest(upgraded), economyModel: 'seasonal-v2', contentRevision: 'v2.0-b' };
+  return JSON.stringify(result);
+}
 export { serializeSave as saveGame, loadSave as loadGame };
 export { SaveRejectedError } from './types.js';

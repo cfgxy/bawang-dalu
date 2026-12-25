@@ -1,8 +1,9 @@
-import { previewCommand } from './index.js';
+import { computeReachableTiles, previewCommand } from './index.js';
 import { monthlyCityConsumption, relationBetween } from './factions.js';
 import { SCENARIO_START_YEAR } from './nationalScenario.js';
 import { derivedOfficerAttributes } from './scenario.js';
 import type { AiDifficulty, City, Command, Officer, RouteKind, State } from './types.js';
+import { previewWindAndFire } from './v3Previews.js';
 
 const bounded = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const stationed = (state: State, city: City) => state.officers.filter((officer) =>
@@ -22,6 +23,62 @@ export function evaluateCityDefensePower(state: State, city: City, routeKind?: R
     0,
   );
   return garrisonDefense + officerDefense + city.defense * 0.5 + (city.rank ? rank[city.rank] : 0) + (routeKind === 'mountain' ? 12 : 0);
+}
+
+export function chooseV3NationalBattleCommand(state: State): Command | undefined {
+  const battle=state.battle;
+  if(!battle||battle.ruleset!=='v3-p1'||battle.scenarioId!=='national-campaign')return undefined;
+  const preview=previewWindAndFire(state);
+  const riskIds=new Set([...preview.unitRisks.attackerUnitIds,...preview.unitRisks.defenderUnitIds]);
+  const actors=battle.units.filter((unit)=>unit.troops>0&&!unit.acted&&unit.factionId===battle.activeFactionId).sort((a,b)=>a.id.localeCompare(b.id));
+  if(!actors.length)return undefined;
+  const fires=battle.tiles.filter((tile)=>tile.burnState==='burning').sort((a,b)=>Number(b.hasWarehouse)-Number(a.hasWarehouse)||a.y*9+a.x-(b.y*9+b.x));
+  const legal=(command:Command)=>previewCommand(state,command).valid;
+  const rescue=actors.flatMap((actor)=>{
+    const officer=state.officers.find((item)=>item.id===actor.officerId);
+    const commands: Array<{command:Command;score:number}> = [];
+    for(const fire of fires){
+      const range=Math.abs(actor.x-fire.x)+Math.abs(actor.y-fire.y);
+      const threatened=riskIds.has(actor.id)||fire.hasWarehouse||battle.units.some((unit)=>unit.troops>0&&Math.abs(unit.x-fire.x)+Math.abs(unit.y-fire.y)<=1);
+      if(!threatened)continue;
+      if(range<=1){const command:Command={type:'battleDouseFire',unitId:actor.id,x:fire.x,y:fire.y};if(legal(command))commands.push({command,score:fire.hasWarehouse?180:120});}
+      if(officer?.tacticIds.includes('tactic-flood')&&range<=2){const command:Command={type:'battleQuenchWater',unitId:actor.id,x:fire.x,y:fire.y};if(legal(command))commands.push({command,score:fire.hasWarehouse?220:140});}
+    }
+    return commands;
+  }).sort((a,b)=>b.score-a.score||JSON.stringify(a.command).localeCompare(JSON.stringify(b.command)));
+  if(rescue[0])return rescue[0].command;
+  const fireChoices=actors.flatMap((actor)=>{
+    const officer=state.officers.find((item)=>item.id===actor.officerId);
+    if(!officer?.tacticIds.includes('tactic-fire'))return [];
+    return battle.tiles.filter((tile)=>(tile.fuel??0)>0&&tile.burnState==='dry'&&!tile.spent).sort((a,b)=>Number(b.hasWarehouse)-Number(a.hasWarehouse)||(b.fuel??0)-(a.fuel??0)||a.y*9+a.x-(b.y*9+b.x)).map((tile)=>{
+      const command:Command={type:'battleUseTactic',unitId:actor.id,tacticId:'tactic-fire',targetPoint:{x:tile.x,y:tile.y}};
+      const followsFire=battle.tiles.some((fire)=>fire.burnState==='burning'&&Math.abs(fire.x-tile.x)+Math.abs(fire.y-tile.y)<=2);
+      return {command,score:(tile.hasWarehouse?80:0)+(tile.fuel??0)*12+(followsFire?24:0)};
+    }).filter((candidate)=>legal(candidate.command));
+  }).sort((a,b)=>b.score-a.score||JSON.stringify(a.command).localeCompare(JSON.stringify(b.command)));
+  if(fireChoices[0]&&fireChoices[0].score>=36)return fireChoices[0].command;
+  const windChoices=actors.flatMap((actor)=>{
+    const officer=state.officers.find((item)=>item.id===actor.officerId);
+    if(!officer||officer.baseAttributes.intellect<90||!officer.tacticIds.some((id)=>id==='tactic-fire'||id==='tactic-flood'))return [];
+    return (['n','e','s','w'] as const).filter((direction)=>direction!==preview.effectiveWind).map((direction)=>{
+      const command:Command={type:'battleBorrowWind',unitId:actor.id,direction};
+      const vector=direction==='n'?{x:0,y:-1}:direction==='e'?{x:1,y:0}:direction==='s'?{x:0,y:1}:{x:-1,y:0};
+      const projected=battle.tiles.filter((tile)=>(tile.fuel??0)>0&&tile.burnState==='dry'&&battle.tiles.some((fire)=>fire.burnState==='burning'&&fire.x+vector.x===tile.x&&fire.y+vector.y===tile.y)).length;
+      return {command,score:projected};
+    }).filter((candidate)=>candidate.score>0&&legal(candidate.command));
+  }).sort((a,b)=>b.score-a.score||JSON.stringify(a.command).localeCompare(JSON.stringify(b.command)));
+  if(windChoices[0])return windChoices[0].command;
+  if(fires.some((fire)=>riskIds.has(battle.units.find((unit)=>unit.x===fire.x&&unit.y===fire.y)?.id??''))){
+    const unsafe=new Set([...fires.map((tile)=>`${tile.x},${tile.y}`),...preview.spreadCandidates.map((item)=>item.targetTileId)]);
+    for(const actor of actors){
+      if(!unsafe.has(`${actor.x},${actor.y}`))continue;
+      const enemies=battle.units.filter((unit)=>unit.troops>0&&unit.factionId!==actor.factionId);
+      const destination=enemies[0]??battle.defenderCamp??{x:4,y:3};
+      const moves=computeReachableTiles(state,actor.id).filter((point)=>!unsafe.has(`${point.x},${point.y}`)).sort((a,b)=>Math.abs(a.x-destination.x)+Math.abs(a.y-destination.y)-Math.abs(b.x-destination.x)-Math.abs(b.y-destination.y)||a.y*9+a.x-b.y*9-b.x);
+      const point=moves[0];const command=point&&{type:'battleMove' as const,unitId:actor.id,...point};if(command&&legal(command))return command;
+    }
+  }
+  return undefined;
 }
 
 export function chooseNationalCommand(state: State, factionId: string, difficulty: AiDifficulty): Command {

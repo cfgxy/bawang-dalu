@@ -15,6 +15,7 @@ export * from './strategic.js';
 export * from './battle.js';
 export * from './battleMaps.js';
 export * from './v3Fire.js';
+export * from './v3Previews.js';
 export * from './duel.js';
 export * from './saveLoad.js';
 export { chooseStrategicAiCommand, chooseBattleAiCommand, stepAiOnce, runAiGame } from './ai.js';

@@ -104,6 +104,6 @@ export type Command =
 export interface Transition { outcome: 'applied' | 'invalid' | 'cancelled'; state: State; eventLog: SimEvent[]; reason?: string; }
 export interface CommandPreview { valid: boolean; reason?: string; damageBounds?: { min: number; max: number }; successProbability?: number; reachable?: Array<{ x: number; y: number }>; }
 export interface ValidationResult { valid: boolean; errors: string[]; }
-export interface SaveEnvelope { saveVersion: 1 | 2; ruleMode: RuleMode; state: Omit<State, 'undoState'>; prng: PrngSnapshot; stateDigest: string; economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b'; }
+export interface SaveEnvelope { saveVersion: 1 | 2 | 3; ruleMode: RuleMode; state: Omit<State, 'undoState'>; prng: PrngSnapshot; stateDigest: string; economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b'; }
 export class SaveRejectedError extends Error { readonly eventType: 'event-save-rejected' | 'event-load-rejected'; constructor(message: string, eventType: 'event-save-rejected' | 'event-load-rejected') { super(message); this.name = 'SaveRejectedError'; this.eventType = eventType; } }
 export interface DerivedAttributes { martial: number; intellect: number; command: number; defense: number; troopLimit: number; stamina: number; }
