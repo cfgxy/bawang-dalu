@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { commandQuotaForCityCount, derivedOfficerAttributes, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
-import type { Command, GameOptions, RuleMode, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
-import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
+import type { Command, GameOptions, RuleMode, Ruleset, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
+import { seedPrng, stateDigest, upgradeV2SaveToV3 } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayer, runCommand, saveSession, startSession } from './controller.js';
 import { buildMonthlyBriefing } from './briefing.js';
 import type { LoadResult, SaveResult, Session, StorageAdapter } from './controller.js';
@@ -16,6 +16,7 @@ import { createSoundEngine, type SoundCue } from './audio.js';
 import { SpeedControls, type AiScope, type Speed } from './controls.js';
 import { Dashboard } from './Dashboard.js';
 import { Help, NewGame, Tutorial } from './GameGuide.js';
+import { ResultCard, type ResultSnapshot } from './ResultCard.js';
 
 const browserStorage: StorageAdapter = {
   getItem: (key) => window.localStorage.getItem(key),
@@ -30,14 +31,15 @@ const eventCues: Record<string, SoundCue> = {
 type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: AiScope) => void };
 type Drawer = 'load' | 'dashboard' | 'tutorial' | 'help';
 
-function Layout({ stage, panel }: { stage: ReactNode; panel: ReactNode }) {
+function Layout({ stage, panel, panelOpen = false }: { stage: ReactNode; panel: ReactNode; panelOpen?: boolean }) {
   return <div className="layout"><section className="stage" aria-label="地图">{stage}</section>
-    <aside className="inspector" data-testid="inspector-panel" aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
+    <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
 }
 
-function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, ...props }: CommandsProps & {
+function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, ...props }: CommandsProps & {
   cityId: string; onCity: (id: string) => void; speed: ReactNode; settlement?: SimEvent; onDismissSettlement: () => void;
   manualAi: boolean; onManualAi: (enabled: boolean) => void;
+  result: ResultSnapshot | null; onResultDismiss: () => void; onReselect: () => void;
 }) {
   const { state, ending, eventLog } = props.session;
   const briefingRef = useRef<HTMLDetailsElement>(null);
@@ -50,6 +52,7 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     details.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   };
   const [summaryHost, setSummaryHost] = useState<HTMLDivElement | null>(null);
+  const [dockOpen, setDockOpen] = useState(false);
   const player = state.factions.find(({ player }) => player);
   const city = state.cities.find((item) => item.id === cityId) ?? state.cities.find(({ factionId }) => factionId === player?.id) ?? state.cities[0];
   if (!city) return null;
@@ -58,13 +61,21 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     {settlement && <div className="settlement-banner" data-testid="battle-settlement-banner" role="status">
       <span>{narrate(settlement, state)}</span><button data-testid="btn-dismiss-settlement" disabled={Boolean(ending)} onClick={onDismissSettlement}>收起</button>
     </div>}
+    {result && state.ruleset === 'v3-p1' && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} />}
     <StrategicMap state={state} selectedCity={city.id} onCity={onCity} locked={Boolean(ending)} summaryHost={summaryHost} />
     <div className="stage-key" aria-label="势力图例">
       {state.factions.filter(({ ended }) => !ended).map(({ id, name }) => <span key={id}><FactionEmblem factionId={id} name={name} size={19} />{name}</span>)}
       <span><FactionEmblem factionId={null} name="中立" size={19} />中立</span>
     </div>
     <div className="map-grammar" aria-label="舆图标记"><span>■ 都城　● 郡治　◇ 关隘　□ 无主</span><span><i className="supply" />可补给　<i className="hostile" />敌境　<i className="truce" />停战　<i className="neutral" />无主　<i className="pass" />山隘</span></div>
-  </>} panel={<StrategicPanel {...props} city={city} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} />} />;
+    {state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' && <nav className="strategic-dock" aria-label="战略指令">
+      {(['domestic', 'personnel', 'military', 'diplomacy', 'intel'] as const).map((key) => <button type="button" key={key} data-testid={`dock-${key}`} aria-expanded={dockOpen} onClick={() => setDockOpen((open) => !open)}>{({ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' })[key]}</button>)}
+      <button className="dock-end" type="button" data-testid="action-end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button>
+    </nav>}
+  </>} panel={<>
+    {state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' && <button className="drawer-close" type="button" onClick={() => setDockOpen(false)}>收起命令</button>}
+    <StrategicPanel {...props} city={city} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} hideEndTurn={state.ruleset === 'v3-p1'} />
+  </>} panelOpen={dockOpen} />;
 }
 
 function BattleScreen({ speed, feedback, ...props }: CommandsProps & { speed: ReactNode; feedback: CombatFeedback | null }) {
@@ -148,6 +159,7 @@ export function App() {
     try { return browserStorage.getItem(MANUAL_AI_KEY) === 'true'; } catch { return false; }
   });
   const [draftScenario, setDraftScenario] = useState<ScenarioId>('national-campaign');
+  const [draftRuleset, setDraftRuleset] = useState<Ruleset>('v3-p1');
   const [seed, setSeed] = useState('1');
   const [generation, setGeneration] = useState(0);
   const [drawer, setDrawer] = useState<Drawer | null>(null);
@@ -155,6 +167,7 @@ export function App() {
   const [dismissedSettlement, dismissSettlement] = useState(-1);
   const [speed, setSpeed] = useState<Speed>('1x');
   const [feedback, setFeedback] = useState<CombatFeedback | null>(null);
+  const [strategicResult, setStrategicResult] = useState<ResultSnapshot | null>(null);
   const [sound] = useState(() => createSoundEngine(browserStorage));
   const [muted, setMuted] = useState(sound.muted);
   const [saveResult, setSaveResult] = useState<Extract<SaveResult, { ok: false }> | null>(null);
@@ -173,8 +186,8 @@ export function App() {
   }
 
   function initialize(next: Session | null) {
-    setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCityId(''); dismissSettlement(-1); setFeedback(null);
-    if (next) { setDraftMode(next.state.ruleMode); setDraftScenario(next.state.scenarioId); }
+    setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCityId(''); dismissSettlement(-1); setFeedback(null); setStrategicResult(null);
+    if (next) { setDraftMode(next.state.ruleMode); setDraftScenario(next.state.scenarioId); setDraftRuleset(next.state.ruleset ?? 'v2'); }
   }
   function start(options: GameOptions) { initialize(startSession(draftMode, Number(seed), options, browserStorage)); }
   function closeDrawer() { setDrawer(null); }
@@ -192,6 +205,16 @@ export function App() {
     if (result.ok) { setLoadResult(null); initialize(result.session); }
     else { setSession(result.session); setLoadResult(result); sound.play('illegalBuzz'); }
   }
+  function saveUpgradedV3() {
+    try {
+      const payload = upgradeV2SaveToV3(json);
+      downloadJson(payload, 'national-campaign');
+      setNotice('v3.0 升级档已另存下载；原存档未覆盖。');
+      setLoadResult(null);
+    } catch {
+      setNotice('此存档不符合升级条件：仅支持月初、无战斗且无待决单挑的 v2 全国战役。');
+    }
+  }
   function commit(next: Session) {
     // Use the last meaningful cue in a burst, rather than overlapping all skipped actions.
     const cue = next.eventLog.slice(session?.eventLog.length ?? 0).reverse().find(({ type }) => Object.hasOwn(eventCues, type));
@@ -207,6 +230,9 @@ export function App() {
   function onCommand(command: Command) {
     if (!session) return;
     const next = runCommand(session, command, browserStorage);
+    if (session.state.ruleset === 'v3-p1' && !session.state.battle && next.state.step > session.state.step) {
+      setStrategicResult({ command, before: session.state, after: next.state, step: next.state.step });
+    }
     setFeedback(combatFeedback(session, next, command, speed));
     const auto = next.state.scenarioId === 'national-campaign' && !manualAi
       && (!next.state.battle?.activeDuel || next.state.battle.activeDuel.status !== 'active')
@@ -233,8 +259,8 @@ export function App() {
   return <div className="application" style={{ '--motion-ms': `${speedMs[speed]}ms` } as CSSProperties} onClickCapture={(event) => {
     if (event.target instanceof Element && event.target.closest('button:not(:disabled):not([data-testid="btn-audio-mute"])')) sound.play('uiClick');
   }}>
-    {!session || !state ? <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onOpen={openDrawer} onStart={start} /> : <main className="shell">
-      <header className="hud" data-testid="hud-bar">
+    {!session || !state ? <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} ruleset={draftRuleset} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onRuleset={setDraftRuleset} onOpen={openDrawer} onStart={start} /> : <main className="shell" data-ruleset={state.ruleset ?? 'v2'}>
+      <header className="hud" data-testid="hud-bar" data-ruleset={state.ruleset ?? 'v2'}>
         <div className="brand"><span className="eyebrow">三国策略</span><strong>汉末风云</strong></div>
         <dl>
           <div><dt>规则</dt><dd data-testid="hud-mode" data-mode={state.ruleMode}>{modeLabel[state.ruleMode]}</dd></div>
@@ -268,7 +294,7 @@ export function App() {
         </div>
       </header>
       {state.battle && (state.scenarioId === 'five-city' || isPlayerBattle(state)) ? <BattleScreen key={`${generation}-${state.battle.id}`} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} />
-        : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={setCityId} manualAi={manualAi} onManualAi={changeManualAi} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
+        : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={setCityId} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
       <EventLog session={session} />
     </main>}
     {drawer === 'dashboard' && session && !locked && <Dialog testId="modal-dashboard" label="行军总览" onDismiss={closeDrawer} placement="dashboard-dialog">
@@ -286,6 +312,7 @@ export function App() {
       </div>
       <label className="field">粘贴存档 JSON<textarea data-testid="input-import-json" rows={4} spellCheck={false} value={json} onChange={(event) => setJson(event.currentTarget.value)} /></label>
       <button className="primary" data-testid="btn-import-json" onClick={() => load('json')}>导入 JSON</button>
+      {(() => { try { return JSON.parse(json).saveVersion === 2; } catch { return false; } })() && <button data-testid="btn-upgrade-v3-save" onClick={saveUpgradedV3}>另存升级至 v3.0</button>}
       {notice && <p role="status" data-testid="save-notice">{notice}</p>}
       {saveResult && <p role="alert" className="error" data-testid="save-error-banner" data-event-type="event-save-rejected" data-restore-point={saveResult.lastRestorePoint?.kind}>
         {saveIssueLabel[saveResult.issue]}{saveResult.lastRestorePoint && <> 最近恢复点：{restoreLabel[saveResult.lastRestorePoint.kind]}，{saveResult.lastRestorePoint.month + 1} 月 · 步 {saveResult.lastRestorePoint.step}。已有存档未覆盖。</>}

@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "outDir": "build/test", "lib": ["ES2022", "DOM"], "jsx": "react-jsx" },
-  "include": ["src/controller.ts", "src/briefing.ts", "src/MonthlyBriefing.tsx", "src/labels.ts", "src/audio.ts", "src/strategicMap.ts", "src/assets/FactionEmblem.tsx", "src/assets/OfficerPortrait.tsx"]
+  "include": ["src/controller.ts", "src/briefing.ts", "src/MonthlyBriefing.tsx", "src/labels.ts", "src/audio.ts", "src/strategicMap.ts", "src/StrategicMap.tsx", "src/GameCanvas.tsx", "src/GameGuide.tsx", "src/ResultCard.tsx", "src/assets/FactionEmblem.tsx", "src/assets/OfficerPortrait.tsx"]
 }

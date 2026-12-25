@@ -12,9 +12,9 @@ import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 type Action = { id: string; label: string; command: Command };
 
-export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi }: {
+export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, hideEndTurn = false }: {
   session: Session; city: City; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; summaryHostRef: RefCallback<HTMLDivElement>;
-  briefing: Briefing | null; briefingRef: Ref<HTMLDetailsElement>; manualAi: boolean; onManualAi: (enabled: boolean) => void;
+  briefing: Briefing | null; briefingRef: Ref<HTMLDetailsElement>; manualAi: boolean; onManualAi: (enabled: boolean) => void; hideEndTurn?: boolean;
 }) {
   const { state } = session;
   const factionId = state.activeFactionId;
@@ -152,7 +152,7 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
   }
 
   return <>
-    <div className="city-overview">
+    <div className="city-overview" data-testid="city-card">
       <div className="city-summary-host" ref={summaryHostRef} />
       <div className="panel-heading"><div><span className="eyebrow">城池军简 · {rankLabel[cityRank(city)]}</span><h2 data-testid="inspector-city">{city.name}</h2></div><span className="tag emblem-label"><FactionEmblem factionId={city.factionId} name={owner} size={24} />{owner}</span></div>
       <div className="city-facts" data-testid="inspector-city-stats"><div className="city-metrics"><span>粮 <b>{city.food}</b></span><span>金 <b>{city.gold}</b></span><span>守军 <b>{city.garrison}</b></span><span>城防 <b>{city.defense}</b></span></div><small>农田 {city.farm} · 商贸 {city.commerce} · 人口 {city.population}</small></div>
@@ -334,6 +334,6 @@ export function StrategicPanel({ session, city, onCommand, onAi, summaryHostRef,
       <p className="tag" data-testid="undo-audit-count">撤销审计 {state.undoAudit.length} 次{lastUndo && ` · 最近：${commandLabel(lastUndo.undoneCommandType)}`}</p>
     </>}
     <PreviewReason issues={modernized ? [...actions, { label: '加入队列', preview: addPreview }, { label: '整体提交', preview: batchPreview }] : actions} hint="军令校验 · 仅可执行的按钮可提交。" />
-    <div className="turn-footer"><span>本月剩余 <strong>{remaining}</strong> 令</span>{briefing && <ManualAiToggle checked={manualAi} disabled={Boolean(session.ending)} onChange={onManualAi} />}<CommandButton {...endTurn} run={() => onCommand(endTurn.command)} /></div>
+    <div className="turn-footer"><span>本月剩余 <strong>{remaining}</strong> 令</span>{briefing && <ManualAiToggle checked={manualAi} disabled={Boolean(session.ending)} onChange={onManualAi} />}{!hideEndTurn && <CommandButton {...endTurn} run={() => onCommand(endTurn.command)} />}</div>
   </>;
 }

@@ -74,6 +74,10 @@ export function StrategicMap({ state, selectedCity, onCity, locked, summaryHost 
   const [focused, setFocused] = useState('');
   const [touch, setTouch] = useState('');
   const [position, setPosition] = useState<readonly [number, number] | null | undefined>();
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [layers, setLayers] = useState({ factions: true, supply: true, forces: true, roads: true });
+  const panDrag = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const surface = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
   const id = useId();
@@ -83,7 +87,7 @@ export function StrategicMap({ state, selectedCity, onCity, locked, summaryHost 
   useLayoutEffect(() => {
     const map = surface.current, floating = card.current;
     if (!map || !floating || !city) return;
-    const buttons = [...map.querySelectorAll<HTMLButtonElement>('.city-button')];
+    const buttons = Array.from(map.querySelectorAll<HTMLButtonElement>('.city-button'));
     const anchor = buttons.find((button) => button.dataset.city === city.id);
     if (!anchor) return;
     const positionCard = () => setPosition(placeCard(map, anchor, floating, buttons));
@@ -92,20 +96,37 @@ export function StrategicMap({ state, selectedCity, onCity, locked, summaryHost 
     const observer = new ResizeObserver(positionCard); observer.observe(map); observer.observe(floating);
     return () => observer.disconnect();
   }, [city, touch, selectedCity]);
+  const v3Atlas = national && state.ruleset === 'v3-p1';
+  const season = state.month < 3 ? 'spring' : state.month < 6 ? 'summer' : state.month < 9 ? 'autumn' : 'winter';
+  const toggleLayer = (key: keyof typeof layers) => setLayers((value) => ({ ...value, [key]: !value[key] }));
   return <>
-    <div className="map-art" ref={surface} onPointerLeave={() => setHovered('')}>
+    {v3Atlas && <nav className="atlas-controls" aria-label="舆图控制">
+      {(['factions', 'supply', 'forces', 'roads'] as const).map((key) => <button key={key} type="button" data-testid={`layer-${key}`} aria-pressed={layers[key]} onClick={() => toggleLayer(key)}>{({ factions: '势力', supply: '补给', forces: '军势', roads: '道路' })[key]}</button>)}
+      <span className="atlas-spacer" />
+      <button type="button" data-testid="atlas-zoom-out" aria-label="缩小地图" onClick={() => setZoom((value) => Math.max(.72, value - .12))}>−</button>
+      <button type="button" data-testid="atlas-zoom-in" aria-label="放大地图" onClick={() => setZoom((value) => Math.min(1.8, value + .12))}>＋</button>
+      <button type="button" data-testid="atlas-fit" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>全图</button>
+      <button type="button" data-testid="atlas-locate" onClick={() => { setZoom((value) => Math.max(1, value)); setPan({ x: 0, y: 0 }); }}>定位</button>
+    </nav>}
+    <div className={`map-art${v3Atlas ? ' atlas-art' : ''}`} ref={surface} data-season={season} onPointerLeave={() => setHovered('')}
+      onPointerDown={v3Atlas ? (event) => { if (event.target instanceof HTMLCanvasElement) { panDrag.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y }; event.currentTarget.setPointerCapture(event.pointerId); } } : undefined}
+      onPointerMove={v3Atlas ? (event) => { const drag = panDrag.current; if (drag) setPan({ x: drag.panX + event.clientX - drag.x, y: drag.panY + event.clientY - drag.y }); } : undefined}
+      onPointerUp={v3Atlas ? () => { panDrag.current = null; } : undefined}
+      onWheel={v3Atlas ? (event) => { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); const next = Math.max(.72, Math.min(1.8, zoom + (event.deltaY < 0 ? .08 : -.08))); const ax = event.clientX - box.left - box.width / 2; const ay = event.clientY - box.top - box.height / 2; setPan({ x: ax - (ax - pan.x) * next / zoom, y: ay - (ay - pan.y) * next / zoom }); setZoom(next); } : undefined}>
+      <div className="atlas-world" style={v3Atlas ? { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` } : undefined}>
       <GameCanvas state={state} selectedCity={selectedCity} />
       <div className="city-overlay" role="group" aria-label="选择城市">
         {state.cities.map((item, index) => {
           const [x, y] = cityPosition(state, item, index);
           const owner = factionName(state, item.factionId);
           return <button type="button" key={item.id} data-testid={`city-btn-${item.id}`} data-city={item.id} data-faction={item.factionId ?? 'neutral'} data-rank={cityRank(item)}
-            className={`city-button${national ? ' national' : ''}`} style={{ left: `${x * 100}%`, top: `${y * 100}%`, '--faction-ink': factionColors[owner] } as CSSProperties}
+            className={`city-button${national ? ' national' : ''}`} data-layer-faction={layers.factions} data-layer-force={layers.forces} style={{ left: `${x * 100}%`, top: `${y * 100}%`, '--faction-ink': factionColors[owner] } as CSSProperties}
             aria-pressed={selectedCity === item.id} aria-label={`${item.name} · ${rankLabel[cityRank(item)]} · ${owner}`} aria-describedby={city?.id === item.id ? id : undefined}
             disabled={locked} onPointerEnter={(event) => { if (event.pointerType !== 'touch') { setTouch(''); setHovered(item.id); } }} onPointerLeave={() => setHovered('')}
             onPointerDown={(event) => { if (event.pointerType === 'touch') setTouch(item.id); }}
             onFocus={() => setFocused(item.id)} onBlur={() => setFocused('')} onClick={() => onCity(item.id)}>{item.name}</button>;
         })}
+      </div>
       </div>
       {city && <CitySummary state={state} city={city} id={position === null ? `${id}-measure` : id} cardRef={card} {...(position ? { position } : {})} />}
     </div>

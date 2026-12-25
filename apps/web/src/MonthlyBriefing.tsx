@@ -14,7 +14,7 @@ function ReportList({ items, empty }: { items: string[]; empty: string }) {
 }
 
 export function MonthlyBriefing({ briefing, detailsRef }: { briefing: Briefing; detailsRef: Ref<HTMLDetailsElement> }) {
-  return <details className="monthly-briefing" data-testid="monthly-briefing" ref={detailsRef}>
+  return <section data-testid="monthly-brief"><details className="monthly-briefing" data-testid="monthly-briefing" ref={detailsRef}>
     <summary>月度天下军情简报 <span className="muted">· {briefing.count} 项</span></summary>
     <section><h3>本月结论</h3><p>{briefing.conclusion}</p></section>
     <section><h3>领土变化</h3><ReportList items={briefing.territory} empty="本期暂无城池易手。" /></section>
@@ -24,5 +24,5 @@ export function MonthlyBriefing({ briefing, detailsRef }: { briefing: Briefing; 
     <section><h3>下月建议 <small>可跳过</small></h3>{briefing.suggestions.length ? <ul>
       {briefing.suggestions.map(({ status, text }) => <li data-testid="briefing-suggestion" key={text}><strong>{status}</strong> · {text}</li>)}
     </ul> : <p>暂无建议。</p>}</section>
-  </details>;
+  </details></section>;
 }
