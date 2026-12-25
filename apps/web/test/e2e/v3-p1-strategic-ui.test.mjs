@@ -65,6 +65,18 @@ test(`v3-p1 atlas layers, dock focus, result boundaries and desktop proof (${bro
       assert.ok(largeCoverage.visible >= .85, `atlas visible area ${(largeCoverage.visible * 100).toFixed(2)}%`);
       await game.page.setViewportSize(SMALL);
 
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await game.page.setViewportSize(viewport);
+        await game.page.waitForTimeout(40);
+        const endTurn = game.get('action-end-turn');
+        assert.equal(await endTurn.isVisible(), true, `end turn visible at ${viewport.width}x${viewport.height}`);
+        const box = await endTurn.boundingBox();
+        assert.ok(box && box.width >= 44 && box.height >= 44, `end turn touch target at ${viewport.width}x${viewport.height}: ${JSON.stringify(box)}`);
+        const hit = await game.page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('[data-testid="action-end-turn"]')), { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+        assert.equal(hit, true, `end turn center hit at ${viewport.width}x${viewport.height}`);
+      }
+      await game.page.setViewportSize(SMALL);
+
       await game.click('dock-domestic');
       await game.command('action-develop-farm', { type: 'developFarm', factionId: game.playerFactionId, cityId: 'city-001' });
       assert.equal(await game.get('result-card').isVisible(), true);

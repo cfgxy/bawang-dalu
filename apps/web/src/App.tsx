@@ -26,7 +26,7 @@ const browserStorage: StorageAdapter = {
 const speedMs: Record<Speed, number> = { '1x': 320, '2x': 120, skip: 0 };
 const eventCues: Record<string, SoundCue> = {
   'event-command-commit': 'commandCommit', 'event-illegal-command': 'illegalBuzz', 'event-battle-encounter': 'battleEncounter',
-  'event-attack-resolve': 'attackStrike', 'event-tactic-resolve': 'tacticCast', 'event-duel-offer': 'duelHorn',
+  'event-attack-resolve': 'attackStrike', 'event-tactic-resolve': 'tacticCast', 'event-duel-offer': 'duelHorn', 'event-duel-action': 'battleClash',
   'event-month-open': 'monthOpen', 'event-unification-ending': 'victoryFanfare', 'event-defeat-ending': 'defeatChord',
 };
 type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: AiScope) => void };
@@ -80,7 +80,7 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     <div className="map-grammar" aria-label="舆图标记"><span>■ 都城　● 郡治　◇ 关隘　□ 无主</span><span><i className="supply" />可补给　<i className="hostile" />敌境　<i className="truce" />停战　<i className="neutral" />无主　<i className="pass" />山隘</span></div>
     {state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' && <nav className="strategic-dock" aria-label="战略指令">
       {(['domestic', 'personnel', 'military', 'diplomacy', 'intel'] as const).map((key) => <button ref={(node) => { dockButtons.current[key] = node; }} type="button" key={key} data-testid={`dock-${key}`} aria-expanded={activeDock === key} aria-pressed={activeDock === key} onClick={() => setActiveDock((open) => open === key ? null : key)}>{({ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' })[key]}</button>)}
-      <button className="dock-end" type="button" data-testid="end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}><span data-testid="action-end-turn">结束</span></button>
+      <div className="dock-end" data-testid="end-turn"><button type="button" data-testid="action-end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button></div>
     </nav>}
   </>} panel={<>
     {state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' && <button className="drawer-close" type="button" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起命令</button>}
@@ -136,6 +136,12 @@ function formatDuelLogEntry(entry: string): string {
 
 function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session['state']>; playerId: string; onCommand: (command: Command) => void }) {
   const [resolveRest, setResolveRest] = useState(false);
+  useEffect(() => {
+    if (!resolveRest) return;
+    const closeConfirm = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setResolveRest(false); } };
+    window.addEventListener('keydown', closeConfirm);
+    return () => window.removeEventListener('keydown', closeConfirm);
+  }, [resolveRest]);
   const duel = state.battle?.activeDuel;
   if (!duel || duel.status !== 'active' || !state.battle || !isPlayerBattle(state)) return null;
   const units = [duel.challengerId, duel.defenderId].map((id) => state.battle!.units.find((unit) => unit.id === id));
@@ -151,7 +157,7 @@ function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session
         <label className="duel-meter"><span>体魄</span><progress data-testid={`duel-hp-${index}`} value={values[index]![2]} max={100} /><b>{values[index]![2]}</b></label></div>;
     })}</div>
     <div className="duel-round-log" data-testid="duel-round-log" role="log">{duel.log.map((entry, index) => <p key={index}>{formatDuelLogEntry(entry)}</p>)}</div>
-    <div className="actions three duel-actions"><button data-testid="duel-action-steady" disabled={!previewDuelAction(state, 'steady').valid} onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady' })}>沉稳交锋</button>
+    <div className="actions three duel-actions" data-testid="duel-strike"><button data-testid="duel-action-steady" disabled={!previewDuelAction(state, 'steady').valid} onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady' })}>沉稳交锋</button>
       <button data-testid="duel-action-strike" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'strike' })}>奋力猛击</button>
       <button data-testid="duel-action-guard" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'guard' })}>谨慎守御</button>
       <button data-testid="duel-action-retreat" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'retreat' })}>鸣金退回</button>
@@ -354,7 +360,7 @@ export function App() {
     {pending && state?.battle && (state.scenarioId === 'five-city' || isPlayerBattle(state)) && (state.ruleset === 'v3-p1' ? <section className="duel-inline pending-duel" data-testid="modal-pending-duel" data-phase="pending">
       <span className="eyebrow">两军阵前 · 单挑擂台</span><h2>单挑等待回应</h2>
       <DuelMatchup state={state} pending={pending} />
-      <p>两将已至阵前。武力之外，体力与防御亦影响胜负；接受后当场较量，避战则应战方损兵十人；回应前战局暂停。</p>
+      <p>两将已至阵前。武力之外，体力与防御亦影响胜负；接受后当场较量。拒战将使己方全军士气 −8。</p>
       <div className="actions two duel-actions"><button className="primary" data-testid="duel-accept" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'accept' })}>接受单挑</button>
         <button data-testid="duel-decline" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'decline' })}>拒绝单挑</button></div>
     </section> : <Dialog testId="modal-pending-duel" label="单挑等待回应" placement="duel-dialog">

@@ -351,7 +351,7 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .city-button[data-layer-force=false] { box-shadow: none; }
 .atlas-art { overflow: hidden; background: #D1BE93; border: 0; border-radius: 0; }
 .atlas-art canvas { filter: none; }
-.shell[data-ruleset=v3-p1] { grid-template-rows: 44px minmax(0, 1fr) 78px; gap: 0; padding: 0; min-height: 0; background: #D1BE93; }
+.shell[data-ruleset=v3-p1] { grid-template-rows: 44px minmax(0, 1fr); gap: 0; padding: 0; min-height: 0; background: #D1BE93; }
 .shell[data-ruleset=v3-p1] > .hud { z-index: 8; gap: 12px; min-height: 44px; padding: 3px 10px; border: 0; border-bottom: 1px solid #77684B; border-radius: 0; box-shadow: none; color: #25271F; background: #D1BE93; }
 .shell[data-ruleset=v3-p1] > .hud .brand { display: none; }
 .shell[data-ruleset=v3-p1] > .hud dl { grid-template-columns: repeat(5, max-content); gap: 4px; }
@@ -366,7 +366,7 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .shell[data-ruleset=v3-p1] .stage .map-art { position: absolute; inset: 44px 0 0; min-height: 0; margin: 0; }
 .shell[data-ruleset=v3-p1] .inspector { position: absolute; z-index: 6; left: 10px; top: 52px; width: min(268px, 25vw); max-height: min(165px, 24vh); display: block; padding: 6px; overflow: auto; border: 1px solid #77684B; border-radius: 4px; box-shadow: 0 3px 12px #352D1A42; background: #EEE2C8E8; color: #25271F; font-size: .72rem; }
 .shell[data-ruleset=v3-p1] .inspector h2, .shell[data-ruleset=v3-p1] .inspector h3 { color: #25271F; }
-.shell[data-ruleset=v3-p1] .inspector > :not(.city-overview):not(.city-roster):not(.city-facts-detail):not(.officer-detail) { display: none; }
+.shell[data-ruleset=v3-p1]:not(:has(.tactical-art)) .inspector > :not(.city-overview):not(.city-roster):not(.city-facts-detail):not(.officer-detail) { display: none; }
 .shell[data-ruleset=v3-p1] .inspector > .turn-footer { display: none; }
 .intro [data-testid=ruleset-choice] { display: flex; align-items: center; gap: 8px; }
 .intro [data-testid=ruleset-choice] legend { margin: 0; white-space: nowrap; }
@@ -378,7 +378,8 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .shell[data-ruleset=v3-p1] .drawer-close { justify-self: end; min-height: 30px; }
 .strategic-dock { position: absolute; z-index: 9; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: stretch; gap: 5px; padding: 4px; border: 1px solid #77684B; background: #EEE2C8E8; }
 .strategic-dock button { min-width: 78px; min-height: 48px; color: #25271F; background: #E8D9B7; border-color: #81724F; }
-.strategic-dock .dock-end { min-width: 92px; margin-left: 5px; background: #B08752; color: #201D17; }
+.strategic-dock .dock-end { display: flex; min-width: 92px; margin-left: 5px; background: #B08752; color: #201D17; }
+.strategic-dock .dock-end [data-testid=action-end-turn] { display: flex; align-items: center; justify-content: center; width: 100%; min-width: inherit; min-height: inherit; }
 .shell[data-ruleset=v3-p1] .inspector[data-active-dock=domestic] .city-tabs button:not([data-testid=city-tab-domestic]),
 .shell[data-ruleset=v3-p1] .inspector[data-active-dock=personnel] .city-tabs button:not([data-testid=city-tab-personnel]),
 .shell[data-ruleset=v3-p1] .inspector[data-active-dock=military] .city-tabs button:not([data-testid=city-tab-military]) { display: none; }
@@ -398,9 +399,10 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .stage .map-art.tactical-art { position: relative; inset: auto; min-height: 0; height: 100%; width: 100%; margin: 0; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .gate-spacer { min-height: 0; height: 0; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector { position: static; inset: auto; width: auto; max-height: 100%; height: 100%; overflow: auto; display: grid; align-content: start; gap: 6px; padding: 8px; background: #202827; color: #F4E6C5; border: 1px solid #6E6247; border-radius: 6px; font-size: .78rem; box-shadow: none; }
-.shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector > * { display: initial !important; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector h2, .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector h3 { color: #F4E6C5; }
-.shell[data-ruleset=v3-p1]:has(.tactical-art) .unit-list { max-height: 128px; overflow: auto; }
+.shell[data-ruleset=v3-p1]:has(.tactical-art) .unit-list { max-height: 120px; overflow: auto; }
+.shell[data-ruleset=v3-p1]:has(.tactical-art) .panel-heading { display: flex; }
+.shell[data-ruleset=v3-p1]:has(.tactical-art) .actions.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector .actions { gap: 4px; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector button, .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector select { min-height: 28px; padding: 3px 5px; line-height: 1.15; font-size: .72rem; }
 .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector .command-fields { display: grid !important; gap: 4px; }
@@ -442,6 +444,19 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .duel-inline { position: absolute; z-index: 10; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 32px)); max-height: min(75vh, 650px); overflow: auto; padding: 12px; border: 2px solid #C6A15B; border-radius: 5px; background: radial-gradient(ellipse at 50% 20%, #596159, #242C27 75%); color: #F4E6C5; box-shadow: 0 12px 40px #111A17A0; }
 .duel-inline .duel-matchup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .duel-inline.pending-duel { width: min(540px, calc(100vw - 32px)); }
+.duel-inline { background: linear-gradient(180deg, #283B3D 0%, #354747 40%, #252B27 41%, #31382F 100%); }
+.duel-inline .duel-matchup { position: relative; padding: 12px; border: 1px solid #B9975A; background: linear-gradient(180deg, #82969A 0%, #5B7276 44%, #39443C 45%, #30362F 100%); }
+.duel-inline .duel-side { min-width: 0; padding: 8px; border: 1px solid #C4A360; background: #202827D9; }
+.duel-inline .duel-side > .officer-portrait { width: 140px; height: 140px; max-width: 100%; object-fit: cover; }
+.duel-inline .duel-side + .duel-side { transform: none; }
+.duel-actions[data-testid=duel-strike] { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.duel-round-log { max-height: 110px; overflow: auto; padding: 6px; background: #19211EE8; }
+.melee-stage { min-height: 88px; border-radius: 4px; background: linear-gradient(90deg, #22342F, #66533A 50%, #22342F); box-shadow: 0 3px 12px #10161299; }
+.melee-stage .melee-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.melee-stage .melee-side .officer-portrait { width: 52px; height: 52px; }
+.melee-stage .melee-soldiers { color: #E4CC91; font-size: 1.1rem; white-space: nowrap; }
+.melee-stage[data-phase=impact] { animation: melee-impact 90ms ease-out 1; }
+@keyframes melee-impact { 0% { transform: translateX(0); } 35% { transform: translateX(-2px); } 70% { transform: translateX(2px); } 100% { transform: translateX(0); } }
 .duel-confirm { display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--bronze); }
 .duel-confirm p { flex: 1; }
 .shell[data-ruleset=v3-p1] .inspector > [data-testid=monthly-brief] { display: block; position: fixed; z-index: 7; top: 48px; right: 8px; width: min(240px, 22vw); max-height: 40px; padding: 0; overflow: hidden; border: 1px solid #77684B; border-radius: 4px; background: #EEE2C8E8; color: #25271F; }
@@ -450,6 +465,19 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .shell[data-ruleset=v3-p1] .monthly-briefing summary { color: #25271F; font-size: .74rem; white-space: nowrap; }
 .shell[data-ruleset=v3-p1] .city-overview { padding: 4px; }
 .shell[data-ruleset=v3-p1] .city-overview .panel-heading { margin: 0 0 4px; }
+.shell[data-ruleset=v3-p1]:has(.tactical-art) .tile-overlay button { display: flex; align-items: flex-start; justify-content: center; background: transparent; border: 0; padding: 0; min-height: 0; }
+.shell[data-ruleset=v3-p1]:has(.tactical-art) .tile-caption { display: inline-flex; min-height: 0; margin-top: 2px; padding: 1px 3px; color: #FFF0CA; background: #241914E8; border: 1px solid #D7AE68; font-size: .58rem; line-height: 1.2; }
+.warehouse-risk-badge { position: absolute; right: 2px; bottom: 2px; z-index: 2; padding: 1px 3px; border: 1px solid #FFC86F; border-radius: 3px; color: #FFF4D8; background: #9A3327; font-size: .55rem; line-height: 1.15; pointer-events: none; }
+.battle-tile-confirm { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 6px; color: #F4E6C5; background: #202827; border: 1px solid #C6A15B; }
+.battle-tile-confirm button { min-height: 44px; }
+@media (max-width: 900px), (max-height: 460px) {
+  .shell[data-ruleset=v3-p1]:has(.tactical-art) { height: auto; min-height: 100dvh; grid-template-rows: 44px auto; }
+  .shell[data-ruleset=v3-p1]:has(.tactical-art) > .layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(260px, 58dvh) auto; height: auto; min-height: 0; overflow: visible; }
+  .shell[data-ruleset=v3-p1]:has(.tactical-art) .stage { overflow: visible; grid-template-rows: auto auto minmax(220px, 1fr) auto; }
+  .shell[data-ruleset=v3-p1]:has(.tactical-art) .stage .map-art.tactical-art { height: min(62vw, 46dvh); min-height: 220px; }
+  .shell[data-ruleset=v3-p1]:has(.tactical-art) .inspector { height: auto; max-height: none; overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) { .melee-stage[data-phase=impact] { animation: none; } .duel-inline * { scroll-behavior: auto !important; } }
 .shell[data-ruleset=v3-p1] .city-overview h2 { font-size: .95rem; }
 .shell[data-ruleset=v3-p1] .city-facts small { font-size: .65rem; }
 .shell[data-ruleset=v3-p1] > .log-section { z-index: 7; position: absolute; right: 10px; top: 52px; width: min(320px, 25vw); height: 42px; padding: 4px; border-radius: 4px; background: #EEE2C8E8; color: #25271F; }
@@ -467,6 +495,7 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
   .strategic-dock { bottom: 8px; gap: 2px; padding: 2px; }
   .strategic-dock button { min-width: 48px; min-height: 44px; padding-inline: 4px; font-size: .72rem; }
   .strategic-dock .dock-end { min-width: 55px; margin-left: 2px; }
+  .strategic-dock .dock-end [data-testid=action-end-turn] { min-height: 44px; }
   .result-card { right: 4px; left: auto; bottom: 60px; width: min(340px, calc(100vw - 8px)); max-height: 140px; grid-template-columns: 78px minmax(0, 1fr); }
   .result-illustration { height: 68px; }
   .result-values { grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: .62rem; }
