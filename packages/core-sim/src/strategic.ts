@@ -192,7 +192,22 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
   targetNext.stationedOfficers = targetNext.stationedOfficers.filter((id) => !defenderIds.has(id));
   defenders.forEach((officer, index) => { const unitId = index === 0 ? 'unit-defender' : `unit-defender-${index + 1}`; officer.status = 'on-expedition'; officer.cityId = null; officer.expeditionUnitId = unitId; units.push({ id: unitId, officerId: officer.id, factionId: officer.factionId, x: national ? 7 : 2, y: national ? Math.min(5, index + 1) : 2, troops: officer.troops, stamina: officer.stamina, acted: false, statusEffects: [] }); });
   if (!defenders.length && targetNext.garrison > 0) units.push({ id: 'unit-neutral', officerId: null, factionId: targetNext.factionId, x: national ? 7 : 2, y: national ? 3 : 2, troops: targetNext.garrison, stamina: 100, acted: false, statusEffects: [] });
-  units.forEach((unit) => { unit.initialTroops = unit.troops; unit.maxTroops = unit.troops; unit.eliminated = false; unit.morale = unit.officerId ? next.officers.find((o) => o.id === unit.officerId)?.morale ?? 80 : 80; unit.damageDealt = 0; unit.tacticSuccesses = 0; });
+  units.forEach((unit) => {
+    unit.initialTroops = unit.troops;
+    unit.maxTroops = unit.troops;
+    unit.eliminated = false;
+    unit.morale = unit.officerId ? next.officers.find((o) => o.id === unit.officerId)?.morale ?? 80 : 80;
+    unit.damageDealt = 0;
+    unit.tacticSuccesses = 0;
+    if (v3National) {
+      const officer = unit.officerId ? next.officers.find((o) => o.id === unit.officerId) : undefined;
+      const troopType = officer?.troopType ?? 'guard';
+      unit.maxDurability = (troopType === 'archer' ? 8 : 10) + (officer?.equipmentIds.some((id) => next.equipment.find((item) => item.id === id)?.category === 'weapon') ? 4 : 0);
+      unit.weaponDurability = unit.maxDurability;
+      unit.healingItems = 2;
+      unit.maxHealingItems = 2;
+    }
+  });
   const defenderTroops = units.filter((unit) => unit.factionId !== command.factionId).reduce((sum, unit) => sum + unit.troops, 0);
   const sides = { attackerFactionId: command.factionId, defenderFactionId: target.factionId, sourceCityId: source.id, targetCityId: target.id };
   let tiles: BattleTile[] = Array.from({ length: national ? 63 : 35 }, (_, index) => ({ x: index % (national ? 9 : 7), y: Math.floor(index / (national ? 9 : 7)), terrain: 'plain' }));

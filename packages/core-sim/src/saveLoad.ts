@@ -56,6 +56,12 @@ export function loadSave(payload: string): State {
     for (const unit of state.battle.units) {
       unit.eliminated ??= false;
       unit.maxTroops ??= unit.initialTroops ?? unit.troops;
+      const officer = unit.officerId ? state.officers.find((item) => item.id === unit.officerId) : undefined;
+      const troopType = officer?.troopType ?? 'guard';
+      unit.maxDurability ??= (troopType === 'archer' ? 8 : 10) + (officer?.equipmentIds.some((id) => state.equipment.find((item) => item.id === id)?.category === 'weapon') ? 4 : 0);
+      unit.weaponDurability ??= unit.maxDurability;
+      unit.maxHealingItems ??= 2;
+      unit.healingItems ??= unit.maxHealingItems;
     }
   }
   if (envelope.saveVersion < 3 && !state.ruleset) Object.defineProperty(state, 'ruleset', { value: 'v2', writable: true, configurable: true, enumerable: false });

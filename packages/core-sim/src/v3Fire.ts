@@ -74,6 +74,7 @@ function ensureRoundLedgers(battle: Battle) {
 function applyFireDamage(state: State, unit: BattleUnit, requested: number, moraleLoss: number, sourceId: string, rootId: string | null, tileId: string, reason: string) {
   const battle = state.battle!; ensureRoundLedgers(battle);
   let damageRequest = requested;
+  if (tileAt(battle, unit)?.terrain === 'forest') damageRequest = Math.floor(damageRequest * 1.3);
   if (battle.ruleset === 'v3-p2' && reason === 'sustain') {
     const formation = activeFormation(battle, unit.factionId, battle.commanderIds?.[unit.factionId ?? '']);
     if (formation) damageRequest = Math.max(0, Math.floor(damageRequest * (1 + formationProfiles[formation].fire / 100)));
@@ -304,7 +305,7 @@ export function advanceV3Environment(state: State) {
     if(tile.wetThrough===round)tile.wetThrough=null;
   }
   if(battle.windOverride){battle.windOverride.remainingEnvSteps-=1;if(battle.windOverride.remainingEnvSteps<=0)battle.windOverride=null;}
-  for(const unit of battle.units){if(unit.eliminated){unit.acted=true;continue;}unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);}
+  for(const unit of battle.units){if(unit.eliminated){unit.acted=true;continue;}unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);const tile=tileAt(battle,unit);const ownCamp=unit.factionId===battle.attackerFactionId&&battle.attackerCamp||unit.factionId===battle.defenderFactionId&&battle.defenderCamp;if(tile?.terrain==='camp'&&ownCamp&&tile.x===ownCamp.x&&tile.y===ownCamp.y)unit.morale=Math.min(100,(unit.morale??80)+5);}
   if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=Math.max(1,Math.ceil(alive/30));battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
   if(battle.defenderSupply!==undefined&&battle.type==='siege'){const alive=battle.units.filter((unit)=>unit.factionId===battle.defenderFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=Math.max(1,Math.ceil(alive/45));const consumed=Math.min(use,battle.defenderSupply);battle.defenderSupply=Math.max(0,battle.defenderSupply-use);battle.defenderFoodConsumed=(battle.defenderFoodConsumed??0)+consumed;events.push({type:'event-defender-supply-consumed',step:state.step+1,amount:consumed,remaining:battle.defenderSupply});}
   const starve=(side:'attacker'|'defender')=>{
