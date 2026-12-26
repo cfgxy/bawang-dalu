@@ -17,8 +17,11 @@ async function screenshot(g, name) {
 
 for (const viewport of [SMALL, LARGE]) test(`M4.2 safe city cards and officer shortcut at ${viewport.width}×${viewport.height}`, async (t) => {
   await harness.run(t, viewport, async (g) => {
+    assert.equal(await g.get('screen-title').isVisible(), true);
+    await g.click('btn-title-new-game');
     assert.match(await g.page.locator('.historical-note').innerText(), /剧本编排.*原创示意/);
     if (viewport === LARGE) await screenshot(g, '01-campaign');
+    await g.page.reload();
     await g.start('modernized', 8, { scenarioId: 'national-campaign' });
     if (viewport === LARGE) await screenshot(g, '02-strategic-map');
     const card = g.get('city-hover-card');

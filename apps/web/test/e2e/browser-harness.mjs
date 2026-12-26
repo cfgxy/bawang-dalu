@@ -111,16 +111,24 @@ class Game {
   events(type) { return this.page.locator(`#event-log li[data-event-type="${type}"]`); }
   get activeFaction() { return this.state.battle?.activeFactionId ?? this.state.activeFactionId; }
 
+  async openConfirm({ scenarioId = 'national-campaign', ruleset = 'v3-p2', playerFactionId = 'faction-001' } = {}) {
+    await this.click('btn-title-new-game');
+    await this.click(`scenario-${scenarioId}`);
+    if (scenarioId === 'national-campaign') await this.click(`ruleset-${ruleset}`);
+    await this.click('newgame-next-scenario');
+    if (scenarioId === 'national-campaign') {
+      await this.click(`faction-choice-${playerFactionId}`);
+      await this.click('newgame-next-ruler');
+    }
+  }
+
   async start(mode, seed, { autoAi = false, defaultMode = false, ...options } = {}) {
-    assert.equal(await this.get('screen-new-game').isVisible(), true);
     const scenarioId = options.scenarioId ?? 'five-city';
     const ruleset = scenarioId === 'national-campaign' ? options.ruleset ?? 'v2' : 'v2';
     this.options = { scenarioId: 'five-city', ...options, ruleset };
-    await this.click(`scenario-${options.scenarioId ?? 'five-city'}`);
-    if (scenarioId === 'national-campaign') await this.click(`ruleset-${ruleset}`);
+    if (await this.get('screen-title').count()) await this.openConfirm({ scenarioId, ruleset, playerFactionId: options.playerFactionId ?? 'faction-001' });
     if (defaultMode) assert.equal(await this.attr(`mode-${mode}`, 'aria-pressed'), 'true');
     else await this.click(`mode-${mode}`);
-    if (options.playerFactionId && options.scenarioId === 'national-campaign') await this.click(`faction-choice-${options.playerFactionId}`);
     if (options.aiDifficulty && mode === 'modernized') await this.click(`ai-diff-${options.aiDifficulty}`);
     await this.fill('seed-input', seed);
     await this.click('btn-start-game');

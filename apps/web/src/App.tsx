@@ -16,7 +16,7 @@ import { OfficerPortrait } from './assets/OfficerPortrait.js';
 import { createSoundEngine, type SoundCue } from './audio.js';
 import { SpeedControls, type AiScope, type Speed } from './controls.js';
 import { Dashboard } from './Dashboard.js';
-import { Help, NewGame, Tutorial } from './GameGuide.js';
+import { Help, NewGame, TitleScreen, Tutorial } from './GameGuide.js';
 import { ResultCard, type ResultSnapshot } from './ResultCard.js';
 import { isV3Ruleset } from './ruleset.js';
 import { OfficerCodex } from './OfficerCodex.js';
@@ -184,6 +184,9 @@ function downloadJson(payload: string, scenarioId: ScenarioId) {
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
+  const [entryScreen, setEntryScreen] = useState<'title' | 'new-game'>('title');
+  const [newGameStep, setNewGameStep] = useState<1 | 2 | 3>(1);
+  const [draftFaction, setDraftFaction] = useState('faction-001');
   const [draftMode, setDraftMode] = useState<RuleMode>('modernized');
   const [manualAi, setManualAi] = useState(() => {
     try { return browserStorage.getItem(MANUAL_AI_KEY) === 'true'; } catch { return false; }
@@ -218,6 +221,7 @@ export function App() {
   }
 
   function initialize(next: Session | null) {
+    if (!next) { setEntryScreen('title'); setNewGameStep(1); }
     setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCustomFactionOpen(false); setCityId(''); dismissSettlement(-1); setFeedback(null); setStrategicResult(null);
     if (next) { setDraftMode(next.state.ruleMode); setDraftScenario(next.state.scenarioId); setDraftRuleset(next.state.ruleset ?? 'v2'); }
   }
@@ -292,7 +296,7 @@ export function App() {
   return <div className="application" style={{ '--motion-ms': `${speedMs[speed]}ms` } as CSSProperties} onClickCapture={(event) => {
     if (event.target instanceof Element && event.target.closest('button:not(:disabled):not([data-testid="btn-audio-mute"])')) sound.play('uiClick');
   }}>
-    {!session || !state ? <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} ruleset={draftRuleset} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onRuleset={setDraftRuleset} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} /> : <main className="shell" data-ruleset={state.ruleset ?? 'v2'}>
+    {!session || !state ? <>{entryScreen === 'title' ? <TitleScreen onNewGame={() => { setEntryScreen('new-game'); setNewGameStep(1); }} onOpen={openDrawer} onCustomFaction={() => setCustomFactionOpen(true)} /> : <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} ruleset={draftRuleset} step={newGameStep} playerFactionId={draftFaction} onFaction={setDraftFaction} onStep={setNewGameStep} onBackTitle={() => setEntryScreen('title')} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onRuleset={setDraftRuleset} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} />}</> : <main className="shell" data-ruleset={state.ruleset ?? 'v2'}>
       <header className="hud" data-testid="hud-bar" data-ruleset={state.ruleset ?? 'v2'}>
         <div className="brand"><span className="eyebrow">三国策略</span><strong>汉末风云</strong></div>
         <dl>

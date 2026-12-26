@@ -70,6 +70,12 @@ async function audit(page) {
       codexOverflow,
       hudHeightClips: hud ? hud.scrollHeight > hud.clientHeight + 2 : false,
       strategicRects,
+      typography: ['body', 'button.primary', '.city-button.national', '.hud dd', '.strategic-dock button'].map((selector) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element).fontFamily : '';
+      }),
+      hudInk: hud ? getComputedStyle(hud.querySelector('dd')).color : '',
+      inspectorInk: document.querySelector('.shell[data-ruleset^="v3-"] .inspector h2') ? getComputedStyle(document.querySelector('.shell[data-ruleset^="v3-"] .inspector h2')).color : '',
     };
   });
   assert.ok(result.scrollWidth <= result.width, `page overflow: ${JSON.stringify(result)}`);
@@ -85,6 +91,9 @@ async function audit(page) {
     }), 'no city button is visible in the viewport');
   }
   assert.deepEqual(result.codexOverflow, [], `codex filter field overflow: ${JSON.stringify(result.codexOverflow)}`);
+  assert.ok(result.typography.filter(Boolean).every((family) => family.toLowerCase().includes('serif') && !family.toLowerCase().includes('sans-serif')), `classical type stack changed: ${JSON.stringify(result.typography)}`);
+  if (result.hudInk) assert.notEqual(result.hudInk, 'rgb(37, 39, 31)', 'HUD text reverted to low contrast');
+  if (result.inspectorInk) assert.notEqual(result.inspectorInk, 'rgb(37, 39, 31)', 'city heading reverted to low contrast');
   assert.equal(result.hudHeightClips, false, 'HUD clips its own height');
   if (result.strategicRects) {
     const { hud, cityCard, controls, dock } = result.strategicRects;
@@ -98,20 +107,31 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
   await withProofDir(async (proofDir) => {
     for (const [index, viewport] of viewports.entries()) {
       await harness.run(t, viewport, async (game) => {
+        await audit(game.page);
+        if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '01-title-1280x720.png'), animations: 'disabled' });
+        if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '02-title-390x844.png'), animations: 'disabled' });
+        await game.click('btn-title-new-game');
         await game.click('scenario-national-campaign');
         await game.click('ruleset-v3-p2');
         await audit(game.page);
-        if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '02-newgame-1280x720.png'), animations: 'disabled' });
-        if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '01-newgame-390x844.png'), animations: 'disabled' });
+        await game.click('newgame-next-scenario');
+        await audit(game.page);
+        if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '03-ruler-select-1280x720.png'), animations: 'disabled' });
+        if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '04-ruler-select-390x844.png'), animations: 'disabled' });
+        await game.click('newgame-next-ruler');
+        await audit(game.page);
+        if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '05-confirm-1280x720.png'), animations: 'disabled' });
+        if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '06-confirm-390x844.png'), animations: 'disabled' });
         const start = await game.get('btn-start-game').boundingBox();
         if (viewport.width === 1280 && viewport.height === 720) assert.ok(start && start.y + start.height <= 720, `start button clipped: ${JSON.stringify(start)}`);
+        await game.page.reload();
         await game.start('modernized', 21, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
         await audit(game.page);
         const atlas = game.get('atlas');
         assert.equal(await atlas.isVisible(), true);
-        if (browserName === 'chromium' && index === 2) await game.page.screenshot({ path: join(proofDir, '04-atlas-844x390.png'), animations: 'disabled' });
-        if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '03-atlas-390x844.png'), animations: 'disabled' });
-        if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '05-atlas-1280x720.png'), animations: 'disabled' });
+        if (browserName === 'chromium' && index === 2) await game.page.screenshot({ path: join(proofDir, '09-atlas-844x390.png'), animations: 'disabled' });
+        if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '08-atlas-390x844.png'), animations: 'disabled' });
+        if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '07-atlas-1280x720.png'), animations: 'disabled' });
         await game.get('atlas-fit').evaluate((element) => element.click());
         await game.get('atlas-locate').evaluate((element) => element.click());
         await game.click('dock-domestic');
@@ -119,16 +139,28 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
       });
     }
     await harness.run(t, { width: 390, height: 844 }, async (game) => {
+      await game.click('btn-title-new-game');
+      await game.click('newgame-next-scenario');
+      await game.click('newgame-next-ruler');
+      await game.click('btn-back-title');
       await game.click('btn-open-codex');
       await audit(game.page);
-      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '06-codex-390x844.png'), animations: 'disabled' });
+      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '10-codex-390x844.png'), animations: 'disabled' });
     });
     await harness.run(t, { width: 390, height: 844 }, async (game) => {
-      await game.click('scenario-national-campaign');
-      await game.click('ruleset-v3-p2');
       await game.click('btn-open-custom-faction');
       await audit(game.page);
-      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '07-wizard-390x844.png'), animations: 'disabled' });
+    });
+    await harness.run(t, { width: 1280, height: 720 }, async (game) => {
+      await game.start('modernized', 8);
+      await game.expedition('city-002', 'city-003', 'officer-004');
+      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '11-battle-1280x720.png'), animations: 'disabled' });
+    });
+    await harness.run(t, { width: 390, height: 844 }, async (game) => {
+      await game.start('modernized', 2);
+      await game.expedition('city-001', 'city-005', 'officer-001');
+      await game.command('battle-action-duel', { type: 'battleChallengeDuel', challengerUnitId: 'unit-attacker', challengedUnitId: 'unit-defender' });
+      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '12-duel-390x844.png'), animations: 'disabled' });
     });
   });
 });

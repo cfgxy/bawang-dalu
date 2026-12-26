@@ -12,8 +12,8 @@ describe('M3.3 production Chromium UX', () => {
   after(async () => { await harness?.close(); });
   for (const viewport of [SMALL, LARGE]) test(`24-city map and essential controls at ${viewport.width}×${viewport.height}`, async (t) => {
     await harness.run(t, viewport, async (g) => {
-      assert.equal(await g.attr(`scenario-${scenarioId}`, 'aria-pressed'), 'true');
-      await g.layout(['btn-start-game', 'btn-open-load', 'faction-choice-faction-006'], { canvas: false });
+      assert.equal(await g.get('screen-title').isVisible(), true);
+      await g.layout(['btn-title-new-game', 'btn-open-load', 'btn-open-codex'], { canvas: false });
       await g.start('modernized', 8, { scenarioId, playerFactionId: 'faction-006', aiDifficulty: 'advanced' });
       await g.layout(['btn-save-load', 'btn-new-game', 'city-btn-city-001', 'action-dispatch-expedition', 'action-end-turn']);
       const positions = await g.get('game-canvas').evaluate((canvas) => {

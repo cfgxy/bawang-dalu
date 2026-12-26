@@ -68,7 +68,7 @@ async function reloadAt(t, g, kind) {
   if (kind !== 'pre-dispatch') assert.equal(envelope.state.lastRestorePoint.kind, kind);
   await drawerLayout(g);
   assert.equal((await g.page.reload())?.status(), 200);
-  assert.equal(await g.get('screen-new-game').isVisible(), true);
+  assert.equal(await g.get('screen-title').isVisible(), true);
   assert.equal(await g.get('hud-digest').count(), 0);
   await g.click('btn-open-load');
   await drawerLayout(g, { canvas: false });
@@ -85,7 +85,7 @@ async function reloadAt(t, g, kind) {
 // strategic, AI, and tactical suffix. No browser state injection or engine
 // mutation is used; the hooks only touch the save/load UI at named checkpoints.
 async function victory(g, at = async () => {}) {
-  await g.layout(['btn-start-game', 'btn-open-load'], { canvas: false });
+  await g.layout(['btn-title-new-game', 'btn-open-load'], { canvas: false });
   await g.start('modernized', VICTORY_SEED);
   await strategicLayout(g);
   await at('month-start');
@@ -224,8 +224,8 @@ describe('M2.4 production Chromium E2E', () => {
     await victory(g);
     t.diagnostic(`unification seed=${VICTORY_SEED} engineSteps=${g.state.step} commandClicks=${g.commandClicks} digest=${await g.digest()} gate=40→29→18→0`);
     await g.click('ending-new-game');
-    await g.layout(['btn-start-game', 'btn-open-load'], { canvas: false });
-    assert.equal(await g.get('screen-new-game').isVisible(), true);
+    await g.layout(['btn-title-new-game'], { canvas: false });
+    assert.equal(await g.get('screen-title').isVisible(), true);
     for (const id of ['modal-ending', 'hud-bar', 'event-log']) assert.equal(await g.get(id).count(), 0);
   });
 
@@ -290,6 +290,7 @@ describe('M2.4 production Chromium E2E', () => {
   });
 
   e2e('M2-05 validates uint32 seeds, disables illegal commands and cancels without spending quota', SMALL, async (_t, g) => {
+    await g.openConfirm({ scenarioId: 'five-city' });
     for (const invalid of ['', '-1', '4294967296', '1.5']) {
       await g.fill('seed-input', invalid);
       await disabled(g, 'btn-start-game');

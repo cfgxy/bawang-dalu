@@ -69,11 +69,13 @@ async function playJourney(page, url, dist, responses, result) {
   const documentResponse = await page.goto(url.href);
   result.navigationStatus = documentResponse?.status();
   assert.equal(result.navigationStatus, 200, 'Deployment entry must return HTTP 200');
-  await get('screen-new-game').waitFor({ state: 'visible' });
-  assert.equal(await attr('scenario-national-campaign', 'aria-pressed'), 'true', 'Expected default national campaign');
-  assert.equal(await attr('faction-choice-faction-001', 'aria-pressed'), 'true', 'Expected default player faction');
+  await get('screen-title').waitFor({ state: 'visible' });
   if (dist) result.files = await verifyBytes(page, documentResponse, responses, dist, url.origin);
-
+  await click('btn-title-new-game');
+  await get('screen-new-game').waitFor({ state: 'visible' });
+  await click('newgame-next-scenario');
+  assert.equal(await attr('faction-choice-faction-001', 'aria-pressed'), 'true', 'Expected default player faction');
+  await click('newgame-next-ruler');
   assert.equal(await attr('mode-modernized', 'aria-pressed'), 'true', 'Expected default modernized pacing');
   await get('seed-input').fill('1');
   await click('btn-start-game');
@@ -117,7 +119,7 @@ async function playJourney(page, url, dist, responses, result) {
 
   result.reloadStatus = (await page.reload())?.status();
   assert.equal(result.reloadStatus, 200, 'Full reload must return HTTP 200');
-  await get('screen-new-game').waitFor({ state: 'visible' });
+  await get('screen-title').waitFor({ state: 'visible' });
   await click('btn-open-load');
   await click('btn-load-local');
   await get('modal-save-load').waitFor({ state: 'hidden' });

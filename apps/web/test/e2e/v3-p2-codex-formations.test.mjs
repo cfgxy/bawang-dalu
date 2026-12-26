@@ -21,7 +21,8 @@ async function withProofDir(run) {
 
 test(`v3-p2 new game rules and archive codex (${browser})`, async (t) => {
   await withProofDir(async (proofDir) => harness.run(t, SMALL, async (game) => {
-    assert.equal(await game.attr('ruleset-v3-p2', 'aria-pressed'), 'true');
+    await game.openConfirm();
+    assert.equal(await game.get('newgame-step-confirm').isVisible(), true);
     const startBox = await game.get('btn-start-game').boundingBox();
     assert.ok(startBox && startBox.y + startBox.height <= 720, `start button must fit: ${JSON.stringify(startBox)}`);
     assert.equal(await game.get('rule-no-aging-death').isChecked(), true);
@@ -34,6 +35,7 @@ test(`v3-p2 new game rules and archive codex (${browser})`, async (t) => {
     await game.get('rule-no-aging-death').check();
     await game.get('rule-no-battle-death').check();
     await game.get('rule-resource-standard').check();
+    await game.click('btn-back-title');
     await game.click('btn-open-codex');
     assert.equal(await game.get('modal-codex').isVisible(), true);
     assert.equal(await game.page.locator('[data-testid^="codex-entry-"]').count(), 96);
