@@ -335,7 +335,6 @@ export function App() {
       {state.battle && (state.scenarioId === 'five-city' || isPlayerBattle(state)) ? <BattleScreen key={`${generation}-${state.battle.id}`} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} />
         : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={setCityId} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
       <EventLog session={session} />
-      {state && isV3Ruleset(state.ruleset) && !pending && !activeDuel && !feedback && <button type="button" className="skip-fx-standby" data-testid="skip-fx" onClick={() => undefined}>略过演出</button>}
     </main>}
     {drawer === 'dashboard' && session && !locked && <Dialog testId="modal-dashboard" label="行军总览" onDismiss={closeDrawer} placement="dashboard-dialog">
       <Dashboard session={session} onCommand={onCommand} onClose={closeDrawer} onReject={() => sound.play('illegalBuzz')} onJump={(id) => { setCityId(id); closeDrawer(); }} />

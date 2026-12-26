@@ -376,13 +376,18 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 @media (max-width: 540px) {
   .codex-grid { grid-template-columns: minmax(0, 1fr); }
 }
-.danger-toggle { position: absolute; right: 8px; bottom: 8px; z-index: 3; background: #271d29; color: #e7c98e; border: 1px solid #9a5964; padding: 5px 9px; }
-.tile-terrain-bar { position: absolute; left: 8px; bottom: 8px; z-index: 3; background: #1c2824e8; color: #f2d59a; border: 1px solid #93734a; padding: 5px 9px; font-size: .78rem; }
-.battle-fe-forecast { display: grid; gap: 4px; margin: 8px 0; padding: 8px; border: 1px solid #806744; background: #1a2420; color: #e6d5ab; font-size: .8rem; }
+.danger-toggle { background: #271d29; color: #e7c98e; border: 1px solid #9a5964; padding: 5px 9px; }
+.tile-terrain-bar { position: static; min-height: 27px; display: flex; align-items: center; background: #1c2824e8; color: #f2d59a; border: 1px solid #93734a; padding: 5px 9px; font-size: .78rem; line-height: 1.2; }
+.battle-fe-forecast { display: grid; gap: 4px; margin: 8px 0; padding: 8px; border: 1px solid #806744; background: #1a2420; color: #e6d5ab; font-size: .8rem; line-height: 1.3; }
+.battle-fe-forecast .matchup-badge { width: fit-content; padding: 2px 6px; border: 1px solid currentColor; border-radius: 3px; font-weight: 700; }
+.battle-fe-forecast .matchup-badge.advantage { color: #9bd7a5; background: #183125; }
+.battle-fe-forecast .matchup-badge.disadvantage { color: #ef9a91; background: #351d24; }
+.battle-fe-forecast .matchup-badge.neutral { color: #e6c87b; background: #302918; }
+.supply.warning { color: #f0c36d; border-color: #a66c2d; }
+.supply.danger { color: #ff9d8f; border-color: #a54642; background: #3a1d24; }
 .unit-defeated { display: block; opacity: .55; padding: 3px 6px; font-size: .75rem; }
 .military-troop-summary { display: grid; gap: 7px; padding: 8px; border: 1px solid #806744; background: #1a2420; }
 .military-troop-summary .under-strength { border-color: #bf775d; color: #f0ba94; }
-.skip-fx-standby { margin: 4px 0; font-size: .75rem; }
 
 :root {
   --lacquer-950: #101913;
@@ -607,7 +612,7 @@ button:disabled { color: #AAA28C; background: #222822; border-style: dashed; }
 .shell[data-ruleset^=v3-] .inspector[data-open=true] .strategic-fields { display: grid !important; }
 .shell[data-ruleset^=v3-]:has(.tactical-art) { grid-template-rows: 44px minmax(0, 1fr); background: #161E1C; }
 .shell[data-ruleset^=v3-]:has(.tactical-art) > .layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(310px, 26vw, 360px); gap: 8px; padding: 8px; min-height: 0; height: 100%; overflow: hidden; }
-.shell[data-ruleset^=v3-]:has(.tactical-art) .stage { position: relative; inset: auto; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 6px; padding: 8px; background: #1D2724; border: 1px solid #6E6247; border-radius: 6px; min-height: 0; overflow: hidden; }
+.shell[data-ruleset^=v3-]:has(.tactical-art) .stage { position: relative; inset: auto; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 6px; padding: 8px; background: #1D2724; border: 1px solid #6E6247; border-radius: 6px; min-height: 0; overflow: hidden; }
 .shell[data-ruleset^=v3-]:has(.tactical-art) .stage-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; border-bottom: 1px solid #4A554A; }
 .shell[data-ruleset^=v3-]:has(.tactical-art) .stage-heading h2 { margin: 0; color: #F4E6C5; font-size: 1rem; }
 .shell[data-ruleset^=v3-]:has(.tactical-art) .stage .map-art.tactical-art { position: relative; inset: auto; min-height: 0; height: 100%; width: 100%; margin: 0; }

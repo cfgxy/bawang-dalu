@@ -59,6 +59,7 @@ export function useBattleView(session: Session) {
   const windFire = previewWindAndFire(state);
   const [actorChoice, setActor] = useState('');
   const [targetChoice, setTarget] = useState('');
+  const [inspectedEnemyId, setInspectedEnemyId] = useState('');
   const [tacticChoice, setTactic] = useState('');
   const [intent, setIntent] = useState<'move' | 'attack' | 'tactic' | 'water-quench' | 'douse'>('attack');
   const blocked = Boolean(battle.pendingDuel || battle.activeDuel?.status === 'active' || session.ending);
@@ -107,13 +108,13 @@ export function useBattleView(session: Session) {
     { id: 'battle-action-cancel', label: '取消选择', command: { type: 'cancel' }, preview: playerPreview(session, { type: 'cancel' }) },
   ] satisfies { id: string; label: string; command: Command; preview: CommandPreview }[];
   function chooseUnit(unitId: string) {
-    if (own.some((unit) => unit.id === unitId)) setActor(unitId);
-    else setTarget(unitId);
+    if (own.some((unit) => unit.id === unitId)) { setActor(unitId); setInspectedEnemyId(''); }
+    else { setTarget(unitId); setInspectedEnemyId(unitId); }
     if (intent === 'move') setIntent('attack');
   }
-  function reset() { setActor(''); setTarget(''); setTactic(''); setIntent('attack'); }
+  function reset() { setActor(''); setTarget(''); setInspectedEnemyId(''); setTactic(''); setIntent('attack'); }
   return { battle, blocked, ai, actorId, targetId, tacticId, intent, tactics, officer, reachable, movePreview, attack, tactic,
-    commands, setTarget, setTactic, setIntent, chooseUnit, reset, waterQuenchTiles, douseTiles, fireTiles, ranges, tacticTiles };
+    commands, setTarget, setTactic, setIntent, chooseUnit, reset, inspectedEnemyId, setInspectedEnemyId, waterQuenchTiles, douseTiles, fireTiles, ranges, tacticTiles };
 }
 
 type BattleView = ReturnType<typeof useBattleView>;
@@ -130,12 +131,16 @@ export function BattleStage({ session, view, onCommand, speed, feedback }: { ses
   const cols = battle.width ?? 7;
   const rows = battle.height ?? 5;
   const showGateSummary = battle.type === 'siege' && (!isV3Ruleset(state.ruleset) || Boolean((battle.gates && battle.gates.length > 0) || (!battle.gates && battle.gateDefense > 0)));
+  const terrainFocus = terrainPoint ?? (actor ? { x: actor.x, y: actor.y } : null);
+  const terrainTile = terrainFocus ? battle.tiles.find((item) => item.x === terrainFocus.x && item.y === terrainFocus.y) : undefined;
+  const terrainNote = terrainTile?.terrain === 'gate' ? '城门 · 守方攻+15% / 减伤30%' : terrainTile?.terrain === 'forest' ? '林地 · 减伤20% · 骑攻-10%' : terrainTile?.terrain === 'mountain' ? '山地 · 减伤28% · 弓攻+15%' : terrainTile?.terrain === 'water' ? '水域 · 水师+20% / 陆军受阻' : terrainTile?.terrain === 'plain' ? '平原 · 骑兵冲锋+10%' : terrainTile?.terrain === 'camp' ? '营地 · 己方攻+5% / 减伤18%' : terrainTile ? terrainLabel[terrainTile.terrain] : '';
   useEffect(() => {
     if (!feedback || feedback.tactic || feedback.speed === 'skip') return;
     const timer = window.setTimeout(() => document.querySelector(`[data-testid="melee-stage"][data-event-id="${feedback.key}"]`)?.setAttribute('data-phase', 'settled'), 900);
     return () => window.clearTimeout(timer);
   }, [feedback]);
   function runTileCommand(command: Command, tile: (typeof battle.tiles)[number]) {
+    view.setInspectedEnemyId('');
     if (isV3Ruleset(state.ruleset) && compact) {
       setPendingTile({ x: tile.x, y: tile.y, command, summary: `${terrainLabel[tile.terrain]} · 燃级 ${tile.fuel ?? 0} · ${tile.burnState ?? '干燥'}` });
       return;
@@ -146,14 +151,14 @@ export function BattleStage({ session, view, onCommand, speed, feedback }: { ses
   return <>
     <div className="stage-heading"><div><span className="eyebrow">战术地图</span><h2>{state.cities.find(({ id }) => id === battle.targetCityId)?.name} · {battleLabel[battle.type]}</h2>
       {state.scenarioId === 'national-campaign' && <div className="battle-context"><span data-testid="battle-map-template">{isV3Ruleset(state.ruleset) ? `一城一图 · ${state.cities.find(({ id }) => id === battle.targetCityId)?.name ?? ''}${state.cities.find(({ id }) => id === battle.targetCityId)?.region ? `（${state.cities.find(({ id }) => id === battle.targetCityId)?.region}）` : ''}` : mapTemplateLabel[battle.mapTemplate as keyof typeof mapTemplateLabel] ?? '中原城关'}</span><span data-testid="battle-supply">军粮 {battle.attackerSupply ?? 0}</span></div>}</div>
-      <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span>{isV3Ruleset(state.ruleset) && <div className="wind-strip"><span data-testid="wind-now" data-dir={windFire.effectiveWind ?? 'e'}>风 {windFire.effectiveWind === 'n' ? '向北吹 ↑' : windFire.effectiveWind === 's' ? '向南吹 ↓' : windFire.effectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span><span data-testid="wind-next" data-dir={windFire.nextEffectiveWind ?? 'e'}>下轮 {windFire.nextEffectiveWind === 'n' ? '向北吹 ↑' : windFire.nextEffectiveWind === 's' ? '向南吹 ↓' : windFire.nextEffectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span>{windFire.windOverride && <span data-testid="wind-override" data-ttl={windFire.windOverride.remainingEnvSteps}>借风余步 {windFire.windOverride.remainingEnvSteps}</span>}<span className={(battle.attackerSupply ?? 0) === 0 ? 'supply danger' : (battle.attackerSupply ?? 0) < 10 ? 'supply warning' : undefined} data-testid="supply-left">攻方军粮 {(battle.attackerSupply ?? 0) === 0 ? '断粮' : battle.attackerSupply ?? 0}</span>{battle.type === 'siege' && <span className={(battle.defenderSupply ?? 0) === 0 ? 'supply danger' : (battle.defenderSupply ?? 0) < 20 ? 'supply warning' : undefined} data-testid="defender-supply-left">守方城粮 {(battle.defenderSupply ?? 0) === 0 ? '断粮' : battle.defenderSupply ?? 0}</span>}<span data-testid="supply-next-cost">预计耗粮 {windFire.projectedNextSupplyCost}</span><span data-testid="fire-risk-attacker">攻方火险 {windFire.unitRisks.attackerUnitIds.length}</span><span data-testid="fire-risk-defender">守方火险 {windFire.unitRisks.defenderUnitIds.length}</span></div>}{speed}</div></div>
+      <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span>{isV3Ruleset(state.ruleset) && <div className="wind-strip"><span data-testid="wind-now" data-dir={windFire.effectiveWind ?? 'e'}>风 {windFire.effectiveWind === 'n' ? '向北吹 ↑' : windFire.effectiveWind === 's' ? '向南吹 ↓' : windFire.effectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span><span data-testid="wind-next" data-dir={windFire.nextEffectiveWind ?? 'e'}>下轮 {windFire.nextEffectiveWind === 'n' ? '向北吹 ↑' : windFire.nextEffectiveWind === 's' ? '向南吹 ↓' : windFire.nextEffectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span>{windFire.windOverride && <span data-testid="wind-override" data-ttl={windFire.windOverride.remainingEnvSteps}>借风余步 {windFire.windOverride.remainingEnvSteps}</span>}<span className={(battle.attackerSupply ?? 0) === 0 ? 'supply danger' : (battle.attackerSupply ?? 0) < 10 ? 'supply warning' : undefined} data-testid="supply-left">攻方军粮 {(battle.attackerSupply ?? 0) === 0 ? '断粮' : battle.attackerSupply ?? 0}</span>{battle.type === 'siege' && <span className={(battle.defenderSupply ?? 0) === 0 ? 'supply danger' : (battle.defenderSupply ?? 0) < 20 ? 'supply warning' : undefined} data-testid="defender-supply-left">守方城粮 {(battle.defenderSupply ?? 0) === 0 ? '断粮' : battle.defenderSupply ?? 0}</span>}<span data-testid="supply-next-cost">预计耗粮 {windFire.projectedNextSupplyCost}</span><span data-testid="fire-risk-attacker">攻方火险 {windFire.unitRisks.attackerUnitIds.length}</span><span data-testid="fire-risk-defender">守方火险 {windFire.unitRisks.defenderUnitIds.length}</span></div>}{isV3Ruleset(state.ruleset) && <button type="button" className="danger-toggle" data-testid="battle-toggle-danger" aria-pressed={showDangerZone} onClick={() => setShowDangerZone((value) => !value)}>敌军危险区</button>}{speed}</div></div>
     {showGateSummary && <div className="gate" data-testid="battle-gate-hp" data-hp={battle.gateDefense}>
       <span>城门耐久 {battle.gateDefense}</span><progress aria-label="城门耐久" value={battle.gateDefense} max={state.cities.find(({ id }) => id === battle.targetCityId)?.defense || 1} />
     </div>}
     {!showGateSummary && <div className="gate-spacer" aria-hidden="true" />}
     <div className="map-art tactical-art" data-testid={`battle-map-${battle.targetCityId}`}>
       <GameCanvas state={state} reachable={reachable} actor={actorId} target={targetId} intent={view.intent}
-        moveTiles={new Set(view.ranges.moveTiles.map(pointKey))} attackTiles={new Set(view.ranges.attackTiles.map(pointKey))} tacticTiles={new Set(view.tacticTiles.map(pointKey))} dangerTiles={new Set(view.ranges.dangerTiles.map(pointKey))} showDangerZone={showDangerZone || Boolean(targetId && battle.units.find((unit) => unit.id === targetId)?.factionId !== battle.activeFactionId)}
+        moveTiles={new Set(view.ranges.moveTiles.map(pointKey))} attackTiles={new Set(view.ranges.attackTiles.map(pointKey))} tacticTiles={new Set(view.tacticTiles.map(pointKey))} dangerTiles={new Set(view.ranges.dangerTiles.map(pointKey))} showDangerZone={showDangerZone || Boolean(view.inspectedEnemyId)}
         selectable={view.intent === 'water-quench' ? view.waterQuenchTiles : view.intent === 'douse' ? view.douseTiles : view.intent === 'tactic' ? new Set(view.tacticTiles.map(pointKey)) : new Set()} />
       <div className="tile-overlay" data-testid={cols === 9 ? 'battle-board-9x7' : 'battle-board-7x5'} role="group" aria-label="战术地块" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${rows}, 1fr)` }}>
         {battle.tiles.map((tile) => {
@@ -191,8 +196,6 @@ export function BattleStage({ session, view, onCommand, speed, feedback }: { ses
             }}>{isGate && gate && gate.gateHp > 0 && <span className="tile-caption" data-testid={`battle-gate-hp-${tile.x}-${tile.y}`}>门 {gate.gateHp}</span>}{warehouseRisk && <span className="warehouse-risk-badge" data-testid={`warehouse-risk-${tile.x}-${tile.y}`}>粮仓险</span>}</button>;
         })}
       </div>
-      {isV3Ruleset(state.ruleset) && <button type="button" className="danger-toggle" data-testid="battle-toggle-danger" aria-pressed={showDangerZone} onClick={() => setShowDangerZone((value) => !value)}>敌军危险区</button>}
-      {terrainPoint && (() => { const tile = battle.tiles.find((item) => item.x === terrainPoint.x && item.y === terrainPoint.y); if (!tile) return null; const note = tile.terrain === 'gate' ? '城门 · 守方攻+15% / 减伤30%' : tile.terrain === 'forest' ? '林地 · 减伤20% · 骑攻-10%' : tile.terrain === 'mountain' ? '山地 · 减伤28% · 弓攻+15%' : tile.terrain === 'water' ? '水域 · 水师+20% / 陆军受阻' : tile.terrain === 'plain' ? '平原 · 骑兵冲锋+10%' : '营地 · 己方攻+5% / 减伤18%'; return <div className="tile-terrain-bar" data-testid="battle-tile-terrain-bar">{note}</div>; })()}
       {pendingTile && <div className="battle-tile-confirm" data-testid="battle-tile-confirm" role="group" aria-label="确认战棋选格"><strong>({pendingTile.x},{pendingTile.y}) · {pendingTile.summary}</strong><button className="primary" onClick={() => { onCommand(pendingTile.command); setPendingTile(null); view.setIntent('attack'); }}>确认（{pendingTile.x},{pendingTile.y}）</button><button onClick={() => setPendingTile(null)}>取消</button></div>}
       {feedback && <div key={feedback.key} className="combat-feedback" data-speed={feedback.speed} data-success={feedback.success} style={{
         '--impact-ms': feedback.speed === '1x' ? '660ms' : feedback.speed === '2x' ? '330ms' : '0ms',
@@ -211,6 +214,7 @@ export function BattleStage({ session, view, onCommand, speed, feedback }: { ses
         <button type="button" data-testid="skip-fx" onClick={(event) => { event.currentTarget.closest('.melee-stage')?.setAttribute('data-phase', 'settled'); }}>略过演出</button>
       </section>}
     </div>
+    {terrainNote && <div className="tile-terrain-bar" data-testid="battle-tile-terrain-bar">{terrainNote}</div>}
     <div className="stage-key" aria-label="地形与可达标记">{Object.entries(terrainLabel).map(([kind, label]) => <span key={kind}><i className={`terrain ${kind}`} aria-hidden="true" />{label}</span>)}<span><i className="reach" aria-hidden="true" />可达</span></div>
   </>;
 }
@@ -269,7 +273,29 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
     </fieldset>
     {isV3Ruleset(state.ruleset) && <button type="button" data-testid="battle-action-item" disabled={blocked || ai || !actingUnit || !(actingUnit.healingItems ?? 0) || !playerPreview(session, { type: 'battleUseItem', unitId: actorId, itemKind: 'medicine' }).valid} onClick={() => onCommand({ type: 'battleUseItem', unitId: actorId, itemKind: 'medicine' })}>敷药回兵 · 余 {actingUnit?.healingItems ?? 0}</button>}
     {isV3Ruleset(state.ruleset) && <section className="battle-fe-forecast" data-testid="battle-fe-forecast">
-      {(() => { const forecast = previewAttackForecast(state, actorId, targetId); if (!forecast.valid) return <span>请选择可攻击目标</span>; const notes = forecast.terrainNotes ?? []; const allies = forecast.chainAllies ?? []; return <><strong>{forecast.matchupLabel}</strong><span>我方伤害 {forecast.minDamage}–{forecast.maxDamage}</span><span>{forecast.canCounter ? `敌方反击 ${forecast.counterMin}–${forecast.counterMax}` : '无法反击'}</span><span>{notes.join(' · ')}</span><span>连携合击：{allies.length ? `+${allies.length * 12}%` : '无'}</span><span>军械 {forecast.attackerDurability}/{forecast.attackerMaxDurability}</span>{forecast.attackerStarving && <span>攻方断粮</span>}{forecast.defenderStarving && <span>守方断粮</span>}{forecast.gateSplash && forecast.gateSplash > 0 && <span>破门溅射 -{forecast.gateSplash}</span>}</>; })()}
+      {(() => {
+        const forecast = previewAttackForecast(state, actorId, targetId);
+        if (!forecast.valid) return <span>请选择可攻击目标</span>;
+        const notes = forecast.terrainNotes ?? [];
+        const allies = forecast.chainAllies ?? [];
+        const allyNames = allies.map((id) => {
+          const unit = battle.units.find((item) => item.id === id);
+          return state.officers.find((item) => item.id === unit?.officerId)?.name ?? id;
+        });
+        const relation = forecast.matchup ?? 'neutral';
+        const symbol = relation === 'advantage' ? '▲' : relation === 'disadvantage' ? '▼' : '◆';
+        return <>
+          <strong className={`matchup-badge ${relation}`}>{symbol} {forecast.matchupLabel}</strong>
+          <span>我方伤害 {forecast.minDamage}–{forecast.maxDamage}</span>
+          <span>{forecast.canCounter ? `敌方反击 ${forecast.counterMin}–${forecast.counterMax}` : '无法反击'}</span>
+          {notes.length > 0 && <span>地形：{notes.join(' · ')}</span>}
+          <span>连携合击：{allyNames.length ? `${allyNames.join('、')} +${allyNames.length * 12}%` : '无'}</span>
+          <span>军械 {forecast.attackerDurability}/{forecast.attackerMaxDurability}</span>
+          {forecast.attackerStarving && <span>攻方断粮 · 攻防惩罚</span>}
+          {forecast.defenderStarving && <span>守方断粮 · 攻防惩罚</span>}
+          {forecast.gateSplash && forecast.gateSplash > 0 && <span>破门溅射 -{forecast.gateSplash}</span>}
+        </>;
+      })()}
     </section>}
     {selectedTactic && <p className="tactic-description" data-testid="battle-tactic-description">
       {tacticEffect[selectedTactic.id as keyof typeof tacticEffect] ?? '请依目标与施放条件使用。'}。需习得且本轮未行动，目标为{selectedTactic.category === 'control' ? '敌军' : '己方'}，距 {selectedTactic.range} 格以内；消耗 {selectedTactic.staminaCost} 体力，持续 {selectedTactic.id === 'tactic-ambush' ? '1 轮' : '2 轮'}。
