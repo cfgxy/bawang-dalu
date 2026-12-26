@@ -32,3 +32,10 @@ test('duel preview only permits an action during an active duel and keeps the UI
   assert.match(source, /data-testid="duel-resolve-rest"/);
   assert.match(source, /data-testid="duel-resolve-confirm"/);
 });
+
+test('v3 trait descriptions match commerce and adjacent commander rules', () => {
+  const labels = readFileSync(new URL('../../src/labels.ts', import.meta.url), 'utf8');
+  assert.match(labels, /statecraft: '每月首次亲自发展商贸，额外 \+2/);
+  assert.doesNotMatch(labels, /statecraft: '[^']*季收/);
+  assert.match(labels, /'tiger-guard': '相邻己方主将每战首次受普击/);
+});

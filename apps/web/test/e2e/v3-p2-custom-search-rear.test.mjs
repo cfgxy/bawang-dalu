@@ -34,6 +34,13 @@ test(`v3-p2 custom faction wizard and rear delegation (${browser})`, async (t) =
     await game.click('custom-next');
     await game.click('custom-next');
     assert.equal(await game.get('custom-step-preview').isVisible(), true);
+    const preview = await game.get('custom-step-preview').innerText();
+    assert.match(preview, /柴桑/);
+    assert.doesNotMatch(preview, /宛城/);
+    assert.doesNotMatch(preview, /\b(tight|standard|abundant)\b/i);
+    assert.match(preview, /标准 100%/);
+    const colors = await game.page.locator('.custom-wizard').evaluate((root) => ({ heading: getComputedStyle(root.querySelector('h2')).color, background: getComputedStyle(root).backgroundColor }));
+    assert.notEqual(colors.heading, colors.background);
     if (browser === 'chromium') await game.page.screenshot({ path: join(proofDir, '08-v3-p2-custom-wizard-1280.png'), animations: 'disabled' });
     await game.click('btn-custom-start');
     game.state = createGame('modernized', 1, { scenarioId: 'national-campaign', ruleset: 'v3-p2', customFaction: { name: '穿越者', flagColor: 2, flagPattern: 5, attributes: { martial: 70, intellect: 70, command: 70, defense: 70, politics: 70, charisma: 70 }, siteCityId: 'city-012', retainers: ['cavalry', 'civil'] } });
@@ -55,6 +62,9 @@ test(`v3-p2 custom faction wizard and rear delegation (${browser})`, async (t) =
     assert.equal(first.find((event) => event.type === 'event-search-empty')?.refundGold, 4);
     assert.match(await game.get('search-clue').innerText(), /实付 20 金/);
     assert.match(await game.get('search-clue').innerText(), /返还 4 金/);
+    const clueBounds = await game.get('search-clue').boundingBox();
+    const resultBounds = await game.get('result-card').boundingBox();
+    assert.ok(clueBounds && resultBounds && clueBounds.y + clueBounds.height <= resultBounds.y + resultBounds.height + 1, 'search clue must fit inside result card');
     await game.click('result-dismiss');
     await game.select('input-officer', searchers[1].id);
     await game.command('action-search-city', { type: 'searchCity', factionId: game.playerFactionId, cityId: 'city-012', officerId: searchers[1].id });
@@ -67,10 +77,13 @@ test(`v3-p2 custom faction wizard and rear delegation (${browser})`, async (t) =
     if (hiddenName) assert.doesNotMatch(await game.get('search-clue').innerText(), new RegExp(hiddenName));
     await game.click('dock-intel');
     assert.equal(await game.get('rear-policy').isVisible(), true);
+    assert.equal(await game.page.getByText('当前暂无符合条件的后方城池').isVisible(), true);
     assert.ok(await game.page.locator('[data-testid^="rear-city-"]').count() > 0);
+    assert.equal(await game.get('rear-city-city-012').isVisible(), true);
+    assert.equal(await game.page.locator('[data-testid="rear-set-city-012"]').count(), 0);
     assert.equal(await game.get('rear-recall-all').isVisible(), true);
     await game.select('rear-policy', 'grain');
-    assert.ok(await game.page.locator('[data-testid^="rear-set-"]').count() > 0);
+    assert.equal(await game.page.locator('[data-testid="rear-set-city-012"]').count(), 0);
     assert.equal(await game.get('rear-recall-all').isVisible(), true);
     if (browser === 'chromium') {
       const path = join(proofDir, '09-v3-p2-rear-delegation-1280.png');
