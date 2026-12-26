@@ -625,11 +625,9 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 @media (max-width: 720px) {
   .shell[data-ruleset^=v3-] > .hud { overflow: hidden; }
   .shell[data-ruleset^=v3-] > .hud dl { grid-template-columns: repeat(3, max-content); }
-  .shell[data-ruleset^=v3-] > .hud dl > div:nth-child(4), .shell[data-ruleset^=v3-] > .hud dl > div:nth-child(5) { display: none; }
-  .shell[data-ruleset^=v3-] > .hud .hud-actions button:nth-child(1), .shell[data-ruleset^=v3-] > .hud .hud-actions button:nth-child(3), .shell[data-ruleset^=v3-] > .hud .hud-actions button:nth-child(4) { display: none; }
   .shell[data-ruleset^=v3-] .inspector { width: min(230px, 62vw); max-height: 39vh; }
   .shell[data-ruleset^=v3-] > .log-section { width: 120px; right: 4px; top: 48px; }
-  .atlas-controls { left: 4px; right: 4px; top: auto; bottom: 6px; gap: 2px; }
+  .atlas-controls { left: 4px; right: 4px; top: auto; bottom: 62px; gap: 2px; }
   .atlas-controls button { padding-inline: 5px; min-height: 40px; font-size: .72rem; }
   .strategic-dock { bottom: 8px; gap: 2px; padding: 2px; }
   .strategic-dock button { min-width: 48px; min-height: 44px; padding-inline: 4px; font-size: .72rem; }
@@ -653,7 +651,6 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
   .shell[data-ruleset^=v3-] > .hud { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 2px 6px; padding: 4px 6px; overflow: hidden; }
   .shell[data-ruleset^=v3-] > .hud dl { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; }
   .shell[data-ruleset^=v3-] > .hud dl > div:nth-child(n) { display: block; padding-inline: 3px; }
-  .shell[data-ruleset^=v3-] > .hud dl dt { display: inline; }
   .shell[data-ruleset^=v3-] > .hud .season-income-bar { grid-column: 2; grid-row: 1; min-width: 0; width: auto; }
   .shell[data-ruleset^=v3-] > .hud .hud-actions { grid-column: 1 / -1; grid-row: 2; min-width: 0; overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; font-size: .78rem; scrollbar-width: thin; }
   .shell[data-ruleset^=v3-] > .hud .hud-actions button { display: block; min-height: 34px; }
@@ -663,4 +660,37 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 }
 @media (max-width: 900px), (max-height: 460px) {
   .shell[data-ruleset^=v3-]:has(.tactical-art) .stage .map-art.tactical-art { width: min(100%, calc(55dvh * 9 / 7)); height: auto; min-height: 0; max-height: 55dvh; aspect-ratio: 9 / 7; }
+}
+/* Keep the atlas layout sized to the viewport even when the general mobile shell becomes content-sized. */
+.shell[data-ruleset^=v3-]:not(:has(.tactical-art)) { height: 100dvh; min-height: 100dvh; overflow: hidden; grid-template-rows: auto minmax(0, 1fr); }
+.shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .layout { position: relative; min-height: 0; height: 100%; overflow: hidden; }
+.shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .stage .map-art { position: absolute; inset: 0; }
+.shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector:not([data-open=true]) { top: 8px; left: 8px; }
+@media (min-width: 720px) and (min-height: 461px) {
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector { max-height: min(210px, 28vh); }
+}
+@media (max-height: 460px) {
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector:not([data-open=true]) { top: 8px; left: 8px; width: min(215px, 28vw); max-height: 118px; padding: 4px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .city-overview { gap: 2px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .city-overview .panel-heading h2 { font-size: .85rem; }
+}
+@media (max-width: 719px) {
+  .shell[data-ruleset^=v3-] > .hud dl dt { display: none; }
+  .shell[data-ruleset^=v3-] > .hud dl > div:nth-child(n),
+  .shell[data-ruleset^=v3-] > .hud .hud-actions button { display: block; }
+  .shell[data-ruleset^=v3-] > .hud .hud-actions { overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) { grid-template-rows: auto auto; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector:not([data-open=true]) { top: 8px; left: 8px; }
+  .atlas-controls { bottom: 62px; left: 4px; right: 4px; overflow-x: auto; }
+  .strategic-dock { bottom: 6px; }
+}
+.shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-open=true] { top: auto; left: 50%; bottom: 68px; width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); }
+@media (max-width: 760px) {
+  .codex-controls fieldset[data-testid=codex-filter] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; box-sizing: border-box; }
+  .codex-controls fieldset[data-testid=codex-filter] > select,
+  .codex-controls fieldset[data-testid=codex-filter] > input { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; }
+  .codex-controls fieldset[data-testid=codex-filter] > [data-testid=codex-search] { grid-column: 1 / -1; }
+}
+@media (max-width: 540px) {
+  .codex-grid { grid-template-columns: minmax(0, 1fr); }
 }

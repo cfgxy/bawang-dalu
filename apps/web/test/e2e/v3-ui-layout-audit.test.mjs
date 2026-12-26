@@ -35,6 +35,27 @@ async function audit(page) {
     });
     const clipped = [...document.querySelectorAll('button, h1, h2, h3')].filter(visible).filter((element) => element.scrollWidth > element.clientWidth + 2).map((element) => ({ text: element.textContent?.trim(), scroll: element.scrollWidth, client: element.clientWidth, rect: Math.round(element.getBoundingClientRect().width), parent: element.parentElement?.className }));
     const atlas = document.querySelector('[data-testid=atlas]');
+    const rect = (element) => {
+      if (!element || !visible(element)) return null;
+      const box = element.getBoundingClientRect();
+      return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+    };
+    const overlaps = (a, b) => Boolean(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+    const atlasBox = rect(atlas);
+    const canvasBox = rect(atlas?.querySelector('[data-testid=game-canvas]'));
+    const visibleCityBoxes = [...document.querySelectorAll('[data-testid^="city-btn-"]')].map(rect).filter(Boolean);
+    const codexOverflow = [...document.querySelectorAll('[data-testid=codex-filter] select, [data-testid=codex-filter] input')]
+      .filter(visible).filter((element) => {
+        const child = element.getBoundingClientRect();
+        const parent = element.closest('fieldset')?.getBoundingClientRect() ?? element.parentElement?.getBoundingClientRect();
+        return parent && child.right > parent.right + 1;
+      }).map((element) => { const child = element.getBoundingClientRect(); const parent = element.closest('fieldset')?.getBoundingClientRect(); return { tag: element.outerHTML, child: [child.left, child.right, child.width], parent: parent && [parent.left, parent.right, parent.width] }; });
+    const hud = document.querySelector('.shell[data-ruleset^="v3-"] > .hud');
+    const strategic = Boolean(atlas && !document.querySelector('.tactical-art'));
+    const strategicRects = strategic ? {
+      hud: rect(hud), cityCard: (() => { const card = document.querySelector('.inspector'); return card?.getAttribute('data-open') === 'true' ? null : rect(card); })(),
+      controls: rect(document.querySelector('.atlas-controls')), dock: rect(document.querySelector('.strategic-dock')),
+    } : null;
     return {
       scrollWidth: document.documentElement.scrollWidth,
       width: innerWidth,
@@ -43,12 +64,34 @@ async function audit(page) {
       clipped,
       actionBox: (() => { const element = document.querySelector('.intro-actions'); return element ? { width: element.clientWidth, columns: getComputedStyle(element).gridTemplateColumns } : null; })(),
       atlasRatio: atlas ? Number(atlas.dataset.worldWidth) / Number(atlas.dataset.worldHeight) : null,
+      atlasBox,
+      canvasBox,
+      visibleCityBoxes,
+      codexOverflow,
+      hudHeightClips: hud ? hud.scrollHeight > hud.clientHeight + 2 : false,
+      strategicRects,
     };
   });
   assert.ok(result.scrollWidth <= result.width, `page overflow: ${JSON.stringify(result)}`);
   assert.ok(result.inputs.every(({ width, height }) => width >= 12 && width <= 26 && height >= 12 && height <= 26), `deformed form control: ${JSON.stringify(result.inputs)}`);
   assert.deepEqual(result.clipped, [], `clipped primary text: ${JSON.stringify(result)}`);
   if (result.atlasRatio !== null) assert.ok(result.atlasRatio >= 1.2, `distorted atlas: ${result.atlasRatio}`);
+  if (result.atlasBox) {
+    assert.ok(result.atlasBox.width >= 300 && result.atlasBox.height >= 260, `collapsed atlas: ${JSON.stringify(result.atlasBox)}`);
+    assert.ok(result.canvasBox && result.canvasBox.width >= 300 && result.canvasBox.height >= 260, `collapsed atlas canvas: ${JSON.stringify(result.canvasBox)}`);
+    assert.ok(result.visibleCityBoxes.some(({ left, right, top, bottom }) => {
+      const cx = (left + right) / 2; const cy = (top + bottom) / 2;
+      return cx >= 0 && cx <= result.width && cy >= 0 && cy <= result.height;
+    }), 'no city button is visible in the viewport');
+  }
+  assert.deepEqual(result.codexOverflow, [], `codex filter field overflow: ${JSON.stringify(result.codexOverflow)}`);
+  assert.equal(result.hudHeightClips, false, 'HUD clips its own height');
+  if (result.strategicRects) {
+    const { hud, cityCard, controls, dock } = result.strategicRects;
+    for (const [name, a, b] of [['hud/city-card', hud, cityCard], ['hud/atlas-controls', hud, controls], ['hud/dock', hud, dock], ['city-card/atlas-controls', cityCard, controls], ['city-card/dock', cityCard, dock], ['atlas-controls/dock', controls, dock]]) {
+      assert.equal(Boolean(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top), false, `strategic overlap ${name}: ${JSON.stringify(result.strategicRects)}`);
+    }
+  }
 }
 
 test(`v3 UI layout audit (${browserName})`, async (t) => {
