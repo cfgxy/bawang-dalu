@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
 import { createV3CityBattleMap, derivedOfficerAttributes, evaluateCityDefensePower, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
-import type { City, Command, DelegationPolicy, DomesticCommand, TroopType } from '@bawang-dalu/core-sim';
+import type { City, Command, DelegationPolicy, DomesticCommand, FormationId, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
 import type { Briefing } from './briefing.js';
 import { MonthlyBriefing } from './MonthlyBriefing.js';
-import { commandLabel, delegationDisclaimer, delegationLabel, domesticLabel, equipmentLabel, equipmentSummary, factionName, officerName, officerStatusLabel, troopLabel } from './labels.js';
+import { commandLabel, delegationDisclaimer, delegationLabel, domesticLabel, equipmentLabel, equipmentSummary, factionName, formationLabel, formationSummary, officerName, officerStatusLabel, troopLabel } from './labels.js';
 import { cityRank, neighborId, rankLabel, routeLabel } from './strategicMap.js';
 import { OfficerDetail } from './OfficerDetails.js';
 import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 import { paintV3Tile } from './assets/BattleSprites.js';
+import { isV3Ruleset } from './ruleset.js';
 type Action = { id: string; label: string; command: Command };
 
 export function StrategicPanel({ session, city, activeDock = null, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, hideEndTurn = false }: {
@@ -32,6 +33,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const [formationOpen, setFormationOpen] = useState(false);
   const [formation, setFormation] = useState<string[]>([]);
   const [formationCommander, setFormationCommander] = useState('');
+  const [pickedFormation, setPickedFormation] = useState<FormationId>('fish');
   const [withTroops, setWithTroops] = useState(true);
   const [transportResource, setTransportResource] = useState<'food' | 'gold'>('food');
   const openingChip = useRef<HTMLButtonElement>(null);
@@ -140,6 +142,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     commanderId: formationLeader,
     officerIds: formationIds,
     supplyFood: quantity,
+    ...(state.ruleset === 'v3-p2' ? { formation: pickedFormation } : {}),
   };
   const formationPreview = playerPreview(session, formationCommand);
   const formationTroops = formationIds.reduce((sum, id) => sum + (state.officers.find((item) => item.id === id)?.troops ?? 0), 0);
@@ -151,7 +154,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   }, 0));
   const formationTarget = state.cities.find((item) => item.id === toCityId);
   useEffect(() => {
-    if (!formationOpen || !formationTarget || state.ruleset !== 'v3-p1') return;
+    if (!formationOpen || !formationTarget || !isV3Ruleset(state.ruleset)) return;
     const canvas = formationPreviewRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
@@ -244,6 +247,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
             <h3>多将编队</h3>
             <button type="button" data-testid="btn-close-formation" onClick={() => setFormationOpen(false)}>关闭</button>
           </div>
+          {state.ruleset === 'v3-p2' && <div className="formation-picks" role="group" aria-label="出征阵型">{(['fish', 'arrow', 'snake', 'crane', 'round'] as const).map((id) => <button type="button" key={id} data-testid={`formation-pick-${id}`} aria-pressed={pickedFormation === id} title={formationSummary[id]} onClick={() => setPickedFormation(id)}>{formationLabel[id]}</button>)}</div>}
           <div className="formation-slots">
             {formationCandidates.map((item, index) => {
               const checked = selectedFormation.includes(item.id);
@@ -268,7 +272,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
             <p data-testid="formation-power-player">己方兵力 {formationTroops} · 战力 {formationPower}</p>
             <p data-testid="formation-power-target">目标守军 {formationTarget?.garrison ?? 0} · 战力 {targetPower}</p>
           </div>
-          {state.ruleset === 'v3-p1' && formationTarget && <div className="formation-map-wrap">
+          {isV3Ruleset(state.ruleset) && formationTarget && <div className="formation-map-wrap">
             <canvas ref={formationPreviewRef} data-testid={`battle-map-preview-${formationTarget.id}`} className="formation-map-preview" width={180} height={140} aria-label={`${formationTarget.name}战场地形预览`} />
             <small>城门 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).gates.length} · 粮仓 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).tiles.filter((tile) => tile.hasWarehouse).length} · 高燃格 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).tiles.filter((tile) => tile.fuel === 3).length}</small>
           </div>}

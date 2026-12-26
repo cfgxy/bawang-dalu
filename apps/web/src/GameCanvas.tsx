@@ -6,6 +6,7 @@ import { factionColors } from './assets/FactionEmblem.js';
 import { resolvePortraitEntry } from './assets/OfficerPortrait.js';
 import { paintStatus, paintTerrain, paintTroop, paintV3Tile } from './assets/BattleSprites.js';
 import { drawMap, type StrategicLayers, type StrategicSeason } from './strategicMap.js';
+import { isV3Ruleset } from './ruleset.js';
 
 export type Point = { x: number; y: number };
 export const pointKey = ({ x, y }: Point) => `${x}-${y}`;
@@ -18,13 +19,13 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
   const battle = state.battle!;
   const cols = battle.width ?? 7; const rows = battle.height ?? 5;
   const tw = w / cols; const th = h / rows;
-  const fireTargets = new Set(state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' ? previewWindAndFire(state).spreadCandidates.map((item) => item.targetTileId) : []);
+  const fireTargets = new Set(isV3Ruleset(state.ruleset) && state.scenarioId === 'national-campaign' ? previewWindAndFire(state).spreadCandidates.map((item) => item.targetTileId) : []);
   const active = battle.units.find(({ id }) => id === actor);
   const gateTarget = target.match(/^gate:(\d+),(\d+)$/);
   for (const tile of battle.tiles) {
     const x = tw * tile.x;
     const y = th * tile.y;
-    if (state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign') paintV3Tile(ctx, { ...tile, threatened: fireTargets.has(`${tile.x},${tile.y}`) }, x, y, tw, th, battle.round);
+    if (isV3Ruleset(state.ruleset) && state.scenarioId === 'national-campaign') paintV3Tile(ctx, { ...tile, threatened: fireTargets.has(`${tile.x},${tile.y}`) }, x, y, tw, th, battle.round);
     else paintTerrain(ctx, tile.terrain, x, y, tw, th);
     ctx.strokeStyle = '#172321';
     ctx.lineWidth = 1;
@@ -59,7 +60,7 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
       ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.strokeRect(x + 4, y + 4, tw - 8, th - 8); ctx.restore();
     }
   }
-  if (state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign') {
+  if (isV3Ruleset(state.ruleset) && state.scenarioId === 'national-campaign') {
     const wind = previewWindAndFire(state);
     for (const candidate of wind.spreadCandidates) {
       const [sx, sy] = candidate.sourceTileId.split(',').map(Number); const [tx, ty] = candidate.targetTileId.split(',').map(Number);
@@ -102,7 +103,7 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
     const officer = state.officers.find(({ id }) => id === unit.officerId);
     const size = Math.min(22, th * .27, tw * .32);
     paintTroop(ctx, officer?.troopType ?? 'guard', factionColors[factionName(state, unit.factionId)] ?? '#DDD7CE', x, y - th * .17, size);
-    if (state.ruleset === 'v3-p1' && state.scenarioId === 'national-campaign' && officer) {
+    if (isV3Ruleset(state.ruleset) && state.scenarioId === 'national-campaign' && officer) {
       const entry = resolvePortraitEntry(officer);
       if (entry) {
         let image = battlePortraits.get(entry.id);

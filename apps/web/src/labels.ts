@@ -4,6 +4,19 @@ export const modeLabel = { classic: '经典节奏', modernized: '现代改良' }
 export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
 export const troopTraits = { mobile: '高机动：基础移动 4 格', guard: '固守：全国战役中所受攻击伤害降低 10%', naval: '射程 2 格，水战减伤且便于水上机动', archer: '远射：射程 3 格，山地机动稳定' } as const;
 export const troopLabel = { mobile: '骑兵', guard: '步兵', naval: '水师', archer: '弓兵' } as const;
+export const traitLabel = {
+  order: '整军', statecraft: '经国', foresight: '先识', 'tiger-guard': '虎卫', stratagem: '奇策', 'hold-city': '据城', 'popular-will': '众望', 'river-lord': '镇江', 'red-flame': '赤焰', 'strong-bow': '劲弓', pacify: '安众', awe: '威震', 'rear-guard': '断后', 'protect-army': '护军', 'observe-sky': '观天', rejuvenate: '回春', breakthrough: '破阵', steadfast: '持重', precision: '校射', tidewise: '识潮',
+} as const;
+export const traitDescription = {
+  order: '主将开战时，己方各队士气 +4（上限 100）。', statecraft: '每月首次亲自发展商贸，额外 +2（封顶 100）。', foresight: '每战首次受敌控制计，敌方命中率 −8pp。', 'tiger-guard': '相邻己方主将每战首次受普击，承伤 −10%。', stratagem: '每战首次施放伏兵，命中率 +8pp。', 'hold-city': '守方每战首次固守修门，额外修复城门耐久 +6。', 'popular-will': '开战参战部队 ≥4 队时，非主将友军士气 +5。', 'river-lord': '守方主将开战时，己方水师士气 +6（上限 100）。', 'red-flame': '每战首次对林地或干草施放火计，命中率 +8pp。', 'strong-bow': '弓兵每战首次距离 3 主动普击伤害 +10%（不穿墙）。', pacify: '每战首次鼓舞成功，邻接友军士气 +4。', awe: '每战首次单挑获胜，敌方全军额外士气 −4。', 'rear-guard': '每战首次反击，反击伤害 +10%。', 'protect-army': '相邻友军每战首次受持续火伤，火伤 −20%。', 'observe-sky': '每战首次施放借风，体力消耗由 24 降至 18。', rejuvenate: '每战首次施放急救，额外清除目标混乱状态。', breakthrough: '每战首次主动普击，伤害 +6%。', steadfast: '每战首次受到普击，承伤 −6%。', precision: '每战首次距离 ≥2 主动普击，伤害 +6%。', tidewise: '每战首次在水域格受到普击，承伤 −8%。',
+} as const;
+export const tacticNameLabel: Readonly<Record<string, string>> = {
+  'tactic-fire': '火计', 'tactic-flood': '水计', 'tactic-ambush': '伏兵', 'tactic-rockfall': '落石',
+  'tactic-disrupt': '扰乱', 'tactic-feint': '伪报', 'tactic-rally': '鼓舞', 'tactic-heal': '急救', 'tactic-repair': '固守',
+};
+export const formationLabel = { fish: '鱼鳞', arrow: '锋矢', snake: '长蛇', crane: '鹤翼', round: '方圆' } as const;
+export const formationSummary = { fish: '攻守均衡，阵列稳固。', arrow: '集中突击，攻强守弱。', snake: '纵列穿行，利于机动。', crane: '两翼展开，夹击敌阵。', round: '盾列合拢，重守轻攻。' } as const;
+export const formationPosture = { fish: '前窄后密', arrow: '锐角突进', snake: '纵列穿行', crane: '两翼夹入', round: '盾列合拢' } as const;
 export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地', forest: '林地', wall: '城垣', gate: '城门', camp: '营寨' } as const;
 export const statusLabel = { disrupted: '扰乱', rallied: '振奋', burning: '灼烧', slowed: '迟缓', fortified: '固守' } as const;
 export const battleLabel = { field: '野战', siege: '攻城' } as const;
@@ -19,7 +32,7 @@ export const scenarioLabel = { 'five-city': '中原初战 · 五城教学剧本'
 export const aiDifficultyLabel = { classic: '经典 AI', standard: '标准 AI', advanced: '进阶 AI' } as const;
 export const delegationLabel = { balanced: '均衡发展', farm: '优先农田', commerce: '优先商贸', defense: '优先城防', pacify: '优先安民' } as const;
 export const delegationDisclaimer = '委任仅限内政与城防，不自动出征、卖装备或处置俘虏。';
-export const officerStatusLabel = { stationed: '驻守', 'on-expedition': '出征', inactive: '在野', captured: '俘虏' } as const;
+export const officerStatusLabel = { stationed: '驻守', 'on-expedition': '出征', inactive: '在野', captured: '俘虏', dead: '已故' } as const;
 export const equipmentLabel = { weapon: '兵刃', armor: '甲胄', mount: '坐骑', book: '兵书', aid: '医护' } as const;
 export const tacticEffect = {
   'tactic-fire': '火攻敌军并附加灼烧；林地增伤，水域伤害减半',
@@ -35,12 +48,12 @@ export const tacticEffect = {
 export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', pacifyCity: '安抚民心', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
 const commandLabels: Record<Command['type'], string> = {
   ...domesticLabel, transportSupply: '运输粮草', tradeFood: '米市交易', assignTroops: '编练部队', moveOfficer: '调动将领', searchCity: '寻访名士', rewardOfficer: '赏赐将领', recruitOfficer: '招募将领', transferEquipment: '调配装备',
-  changeTroopType: '更换兵种', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任',
+  changeTroopType: '更换兵种', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任', setRearDelegation: '设定后方委任', clearRearDelegation: '解除后方委任',
   proposeTruce: '提议停战', demandSurrender: '劝降势力', persuadePrisoner: '说服俘虏', releasePrisoner: '释放俘虏', dismissPrisoner: '遣散俘虏',
   dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
   battleMove: '移动', battleAttack: '攻击', battleUseTactic: '施计', battleChallengeDuel: '发起单挑',
   battleRespondDuel: '回应单挑', duelAction: '单挑招式', battleRetreat: '撤退', battleEndTurn: '结束战术回合',
-  battleBorrowWind: '借风', battleQuenchWater: '水计灭火', battleDouseFire: '扑火',
+  battleBorrowWind: '借风', battleQuenchWater: '水计灭火', battleDouseFire: '扑火', battleChangeFormation: '更换阵型',
 };
 export function commandLabel(type: string) {
   return Object.hasOwn(commandLabels, type) ? commandLabels[type as Command['type']] : '指令';

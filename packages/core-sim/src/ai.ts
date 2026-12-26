@@ -198,7 +198,7 @@ export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = s
     return legal(command) ? command : fallback;
   }
 
-  if (battle.ruleset === 'v3-p1' && battle.scenarioId === 'national-campaign') {
+  if ((battle.ruleset === 'v3-p1' || battle.ruleset === 'v3-p2') && battle.scenarioId === 'national-campaign') {
     const command = chooseV3NationalBattleCommand(state);
     if (command) return command;
   }

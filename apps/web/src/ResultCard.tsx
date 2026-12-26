@@ -52,6 +52,10 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss }: {
   const factionId = 'factionId' in command ? command.factionId : before.activeFactionId;
   const remainingBefore = before.factions.find((item) => item.id === factionId)?.commandsRemaining ?? 0;
   const remainingAfter = after.factions.find((item) => item.id === factionId)?.commandsRemaining ?? 0;
+  const searchEvent = command.type === 'searchCity' && after.ruleset === 'v3-p2'
+    ? [...after.events].reverse().find((event) => event.type === 'event-search-empty' && event.step === step)
+    : undefined;
+  const searchCityName = typeof searchEvent?.clueCityId === 'string' ? after.cities.find(({ id }) => id === searchEvent.clueCityId)?.name : undefined;
   return <section className="result-card" data-testid="result-card" data-scene={category.id} data-step={step} aria-label="指令结果">
     <div className="result-art">{illustration(category.id)}{officer && <OfficerPortrait officer={officer} size={56} />}</div>
     <div className="result-copy"><div className="result-heading"><strong>{category.title} · {commandLabel(command.type)}</strong><button type="button" data-testid="result-dismiss" aria-label="收起结果" onClick={onDismiss}>收起</button></div>
@@ -60,6 +64,7 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss }: {
         return <span key={field} data-testid={`result-delta-${field}`}>{labels[field]} {oldValue} → {newValue}<b>{delta > 0 ? '+' : ''}{delta}</b></span>;
       })}</div>}
       <p className="result-costs"><span data-testid="result-command-cost">耗令 {Math.max(0, remainingBefore - remainingAfter)}</span><span data-testid="result-command-remaining">余令 {remainingAfter}</span></p>
+      {searchEvent && <aside className="search-clue" data-testid="search-clue"><strong>寻访回报</strong><span>实付 {typeof searchEvent.paidGold === 'number' ? searchEvent.paidGold : 20} 金</span>{typeof searchEvent.refundGold === 'number' && searchEvent.refundGold > 0 && <span>返还 {searchEvent.refundGold} 金</span>}{searchCityName && <span>情报线索：{searchCityName} 尚有未访名士</span>}{typeof searchEvent.clueMessage === 'string' && <span>当前无可核线索</span>}</aside>}
       {repeatEligible ? <><button type="button" data-testid="repeat-command" disabled={!repeat.repeatable} onClick={() => onCommand(command)}>再行此令</button>
         {!repeat.repeatable && <p className="repeat-reason" data-testid="repeat-reason">不可重复：{repeat.reason}</p>}</>
         : <button type="button" data-testid="reselect-command" onClick={onReselect}>重新选择</button>}

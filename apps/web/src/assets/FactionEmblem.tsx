@@ -17,10 +17,12 @@ const namedBanners = {
 };
 export const factionColors: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(namedBanners).map(([name, key]) => [name, banners[key]!.field]));
 
-export function FactionEmblem({ factionId, name, size = 24 }: { factionId: string | null; name: string; size?: number }) {
+export function FactionEmblem({ factionId, name, size = 24, customMeta }: { factionId: string | null; name: string; size?: number; customMeta?: { factionId: string; flagColor: number; flagPattern: number } }) {
   // The teaching campaign reuses the second ID for the Xu–Huai faction.
   const key = !factionId ? 'neutral' : factionId === 'faction-002' && name === '刘备军' ? 'pei' : factionKeys[Number(factionId.slice(-3)) - 1] ?? 'neutral';
-  const banner = banners[key]!;
+  const isCustom = factionId === 'custom-faction-007' && customMeta?.factionId === factionId;
+  const customColor = isCustom ? `#${[0xD32F2F, 0x1976D2, 0x388E3C, 0xF57C00, 0x7B1FA2, 0x00838F, 0x5D4037, 0x455A64][customMeta!.flagColor]!.toString(16).padStart(6, '0')}` : undefined;
+  const banner = isCustom ? { ...banners.neutral, field: customColor!, flagPath: 'M5 3H32L35 7V18L30 21H5Z' } : banners[key]!;
   return <svg className="faction-emblem" viewBox="0 0 38 25" width={size} height={size} role="img" aria-label={`${name}徽记`} data-faction={factionId ?? 'neutral'} data-banner={key}>
     {size >= 36 && <path data-layer="pole" d="M3 2V24M1 3H6" stroke={banner.trim} strokeWidth="1.6" />}
     <path data-layer="flag" d={banner.flagPath} fill={banner.field} stroke={banner.trim} strokeWidth={size <= 20 ? '2.1' : '1.2'} />
@@ -28,5 +30,6 @@ export function FactionEmblem({ factionId, name, size = 24 }: { factionId: strin
     <path data-layer="frame" d={frame} fill={key === 'cao' ? banner.ink : 'none'} stroke={key === 'pei' || key === 'jing' ? banner.ink : banner.trim} strokeWidth={size <= 20 ? '2.2' : '1'} />
     {size > 20 && <path data-layer="seal" d={banner.sealPath} fill="none" stroke={key === 'cao' ? '#F4E6C5' : banner.ink} strokeWidth="1.2" strokeLinejoin="round" />}
     <path data-layer="motif" d={size <= 20 ? banner.small : banner.motifPath} fill="none" stroke={key === 'jing' || key === 'pei' ? '#E3D5B7' : banner.trim} strokeWidth={size <= 20 ? '2.2' : '1.1'} strokeLinecap="round" strokeLinejoin="round" />
+    {isCustom && <path data-layer="custom-pattern" d={customMeta!.flagPattern % 2 ? 'M7 12H32M7 17H32' : 'M18 6V19M24 6V19'} fill="none" stroke="#F4E6C5" strokeWidth="1.5" />}
   </svg>;
 }

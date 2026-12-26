@@ -1,6 +1,7 @@
 import type { City, Edge, State } from '@bawang-dalu/core-sim';
 import { factionName, regionName } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
+import { isV3Ruleset } from './ruleset.js';
 
 type Ctx = CanvasRenderingContext2D;
 type Point = readonly [number, number];
@@ -15,6 +16,10 @@ export function cityRank(city: City) { return city.rank ?? (!city.factionId ? 'n
 export function neighborId(edge: Edge, id: string) { return edge.from === id ? edge.to : edge.to === id ? edge.from : undefined; }
 export const rankLabel = { capital: '都城', commandery: '郡治', pass: '关隘', neutral: '无主城' } as const;
 export const routeLabel = { road: '官道', water: '水路', mountain: '山隘' } as const;
+function factionColor(state: State, factionId: string | null, fallback: string) {
+  if (factionId === state.customFactionMeta?.factionId) return `#${[0xD32F2F, 0x1976D2, 0x388E3C, 0xF57C00, 0x7B1FA2, 0x00838F, 0x5D4037, 0x455A64][state.customFactionMeta.flagColor]!.toString(16).padStart(6, '0')}`;
+  return factionColors[factionName(state, factionId)] ?? fallback;
+}
 
 type RouteRelation = 'supply' | 'hostile' | 'truce' | 'neutral';
 export function routeRelation(state: State, a: City, b: City): RouteRelation {
@@ -148,7 +153,7 @@ function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity:
       const owned = state.cities.filter((city) => city.factionId === faction.id); if (!owned.length) continue;
       const cx = owned.reduce((sum, city) => sum + cityPosition(state, city, state.cities.indexOf(city))[0], 0) / owned.length * w;
       const cy = owned.reduce((sum, city) => sum + cityPosition(state, city, state.cities.indexOf(city))[1], 0) / owned.length * h;
-      const radius = Math.min(w, h) * (.16 + Math.sqrt(owned.length) * .045); const area = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius); const color = factionColors[faction.name] ?? '#78806A'; area.addColorStop(0, `${color}30`); area.addColorStop(1, `${color}00`); ctx.fillStyle = area; ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+      const radius = Math.min(w, h) * (.16 + Math.sqrt(owned.length) * .045); const area = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius); const color = factionColor(state, faction.id, '#78806A'); area.addColorStop(0, `${color}30`); area.addColorStop(1, `${color}00`); ctx.fillStyle = area; ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
       ctx.strokeStyle = `${color}70`; ctx.lineWidth = 1; ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.arc(cx, cy, radius * .7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
     }
   }
@@ -183,7 +188,7 @@ function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity:
   }
   ctx.restore();
   for (const { city, position: [nx, ny] } of places.values()) {
-    const x = nx * w, y = ny * h; const rank = cityRank(city); const color = factionColors[factionName(state, city.factionId)] ?? '#68634F';
+    const x = nx * w, y = ny * h; const rank = cityRank(city); const color = factionColor(state, city.factionId, '#68634F');
     if (layers.forces) { ctx.save(); ctx.fillStyle = '#796849'; ctx.strokeStyle = '#4F4837'; ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(x - 11, y - 7); ctx.lineTo(x, y - 13); ctx.lineTo(x + 11, y - 7); ctx.lineTo(x + 9, y - 5); ctx.lineTo(x, y - 10); ctx.lineTo(x - 9, y - 5); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#CBB582'; ctx.fillRect(x - 8, y - 5, 16, 10); ctx.strokeRect(x - 8, y - 5, 16, 10);
@@ -196,7 +201,7 @@ function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity:
 }
 
 export function drawMap(ctx: Ctx, state: State, w: number, h: number, selectedCity: string, layers?: StrategicLayers, season?: StrategicSeason) {
-  if (state.scenarioId === 'national-campaign' && state.ruleset === 'v3-p1') {
+  if (state.scenarioId === 'national-campaign' && isV3Ruleset(state.ruleset)) {
     drawV3Atlas(ctx, state, w, h, selectedCity, layers ?? { factions: true, supply: true, forces: true, roads: true }, season ?? 'spring');
     return;
   }
@@ -245,7 +250,7 @@ export function drawMap(ctx: Ctx, state: State, w: number, h: number, selectedCi
     }
     const shape = new Path2D(markings[rank]);
     ctx.lineWidth = 1.25; ctx.strokeStyle = neutral ? '#D7CDB8' : '#E4C888';
-    ctx.fillStyle = factionColors[factionName(state, city.factionId)] ?? '#56594E';
+    ctx.fillStyle = factionColor(state, city.factionId, '#56594E');
     if (!neutral) ctx.fill(shape, 'evenodd');
     ctx.stroke(shape);
     if (rank === 'capital') { ctx.fillStyle = neutral ? '#D7CDB8' : '#E7BE6D'; ctx.fillRect(-1.4, -1.4, 2.8, 2.8); }

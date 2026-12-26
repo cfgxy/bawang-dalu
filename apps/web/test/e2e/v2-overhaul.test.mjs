@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import test from 'node:test';
+import { after, test } from 'node:test';
 import { computeReachableTiles, createGame, dispatchCommand, previewCommand } from '@bawang-dalu/core-sim';
 import { LARGE, SMALL, startHarness } from './browser-harness.mjs';
 
-const proofRoot = resolve(process.cwd(), '../../' + 're' + 'search/rom-analysis/v2-c2-proof');
+const configuredProofRoot = process.env.V2_OVERHAUL_PROOF_DIR;
+const proofRoot = configuredProofRoot ? resolve(configuredProofRoot) : await mkdtemp(resolve(tmpdir(), 'v2-overhaul-proof-'));
 const screenshotDir = resolve(proofRoot, 'screenshots');
+after(async () => { if (!configuredProofRoot) await rm(proofRoot, { recursive: true, force: true }); });
 const shots = ['01-campaign.png', '02-strategic-1280.png', '03-officer-detail.png', '04-formation-drawer.png', '05-battle-9x7.png', '06-active-duel.png'];
 const rawKeys = /event-[a-z-]+|faction-\d+|city-\d+|officer-\d+|tactic-[a-z-]+/;
 

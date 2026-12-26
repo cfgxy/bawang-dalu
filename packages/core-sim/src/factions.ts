@@ -2,6 +2,7 @@ import { drawUint32 } from './prng.js';
 import { calculateCityOutput } from './m1Formulas.js';
 import { seasonalFoodIncome, seasonalGoldIncome, monthlyFoodUse, commandQuotaForCityCount } from './nationalEconomy.js';
 import type { City, DiplomaticRelation, Officer, SimEvent, State } from './types.js';
+import { officerBirthYears } from './historicalOfficers.js';
 
 export function activeOfficer(officer: Officer) {
   return officer.status === 'stationed' || officer.status === 'on-expedition';
@@ -62,6 +63,26 @@ export function rollOverMonth(state: State): SimEvent[] {
   }
   state.month += 1;
   if (state.month >= 12) { state.month = 0; state.year += 1; }
+  if (state.ruleset === 'v3-p2' && state.gameRules?.noAgingDeath === false && state.month === 0) {
+    let died = false;
+    for (const officer of state.officers) {
+      const birth = officerBirthYears[officer.id]; if (birth === undefined || officer.status === 'dead' || officer.status === 'captured') continue;
+      const age = state.year - birth; if (age < 70) continue;
+      const draw = drawUint32(state.prng); state.prng = draw.next;
+      if (draw.value % 100 >= Math.min(20, age - 69)) continue;
+      died = true;
+      const city = officer.cityId ? state.cities.find((item) => item.id === officer.cityId) : undefined;
+      if (city) city.stationedOfficers = city.stationedOfficers.filter((id) => id !== officer.id);
+      if (city) city.garrison = Math.min(10000, city.garrison + officer.troops);
+      for (const equipmentId of officer.equipmentIds) {
+        const item = state.equipment.find((gear) => gear.id === equipmentId); if (!item) continue;
+        item.holderOfficerId = null; item.ownerType = city ? 'cityVault' : 'lost'; item.ownerCityId = city?.id ?? null; item.ownerFactionId = city?.factionId ?? null;
+      }
+      officer.equipmentIds = []; officer.status = 'dead'; officer.cityId = null; officer.factionId = null; officer.expeditionUnitId = null; officer.captorFactionId = null; officer.troops = 0;
+      events.push({ type: 'event-officer-died', step: state.step + 1, officerId: officer.id, cause: 'aging', age });
+    }
+    if (died) events.push(...settleFactions(state));
+  }
   const living = factionTurnOrder(state);
   for (const faction of living) { faction.endedTurn = false; faction.commandsRemaining = state.scenarioId === 'national-campaign' ? commandQuotaForCityCount(state.cities.filter((city) => city.factionId === faction.id).length) : 4; }
   state.activeFactionId = living[0]?.id ?? state.activeFactionId;
