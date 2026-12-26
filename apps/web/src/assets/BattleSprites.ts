@@ -167,7 +167,7 @@ export function paintV3Tile(ctx: Brush, tile: Pick<BattleTile, 'terrain' | 'surf
       ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x + w * dx - w * scale * .35, y + h * .82); ctx.quadraticCurveTo(x + w * (dx - .06), y + h * .56, x + w * dx, y + h * .35); ctx.quadraticCurveTo(x + w * (dx + .08), y + h * .57, x + w * dx + w * scale * .35, y + h * .82); ctx.closePath(); ctx.fill();
     }
     ctx.fillStyle = '#47251F'; ctx.beginPath(); ctx.roundRect(x + w * .68, y + h * .08, w * .27, h * .2, 4); ctx.fill();
-    ctx.fillStyle = '#FFF1C6'; ctx.font = `700 ${Math.max(8, Math.min(11, h * .15))}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(`${tile.ttl ?? 0}轮`, x + w * .815, y + h * .22);
+    ctx.fillStyle = '#FFF1C6'; ctx.font = `700 ${Math.max(8, Math.min(11, h * .15))}px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif`; ctx.textAlign = 'center'; ctx.fillText(`${tile.ttl ?? 0}轮`, x + w * .815, y + h * .22);
   } else if (tile.burnState === 'charred') {
     ctx.fillStyle = '#211D1DB0'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4); ctx.strokeStyle = '#4A3A35'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x + w * .25, y + h * .68); ctx.lineTo(x + w * .42, y + h * .48); ctx.lineTo(x + w * .5, y + h * .7); ctx.lineTo(x + w * .7, y + h * .38); ctx.stroke();
@@ -175,7 +175,7 @@ export function paintV3Tile(ctx: Brush, tile: Pick<BattleTile, 'terrain' | 'surf
   if (tile.hasWarehouse) {
     const cx = x + w * .5; const cy = y + h * .54;
     ctx.fillStyle = '#79543B'; ctx.fillRect(cx - w * .22, cy - h * .06, w * .44, h * .27); ctx.fillStyle = '#C69A55'; ctx.beginPath(); ctx.moveTo(cx - w * .29, cy - h * .06); ctx.lineTo(cx, cy - h * .31); ctx.lineTo(cx + w * .29, cy - h * .06); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#F4D578'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = '#FFF0BA'; ctx.font = `700 ${Math.max(8, Math.min(12, h * .15))}px serif`; ctx.textAlign = 'center'; ctx.fillText('粮', cx, cy + h * .12);
+    ctx.strokeStyle = '#F4D578'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = '#FFF0BA'; ctx.font = `700 ${Math.max(8, Math.min(12, h * .15))}px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif`; ctx.textAlign = 'center'; ctx.fillText('粮', cx, cy + h * .12);
     if (tile.burnState === 'burning' || tile.threatened) { ctx.strokeStyle = '#F05B37'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy + h * .01, Math.min(w,h) * .38, 0, Math.PI * 2); ctx.stroke(); }
   }
   ctx.restore();

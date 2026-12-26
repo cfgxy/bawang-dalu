@@ -11,12 +11,13 @@ import { ResultCard } from '../../build/test/ResultCard.js';
 const render = (Component, props) => renderToStaticMarkup(createElement(Component, props));
 
 test('new game defaults to v3-p2 for national campaign and routes five-city to v2', () => {
-  const base = { seed: '1', seedValid: true, mode: 'modernized', scenario: 'national-campaign', ruleset: 'v3-p2', onSeed() {}, onMode() {}, onScenario() {}, onRuleset() {}, onOpen() {}, onStart() {} };
+  const base = { seed: '1', seedValid: true, mode: 'modernized', scenario: 'national-campaign', ruleset: 'v3-p2', step: 1, playerFactionId: 'faction-001', onFaction() {}, onStep() {}, onBackTitle() {}, onGameRules() {}, onSeed() {}, onMode() {}, onScenario() {}, onRuleset() {}, onOpen() {}, onStart() {} };
   const national = render(NewGame, base);
   assert.match(national, /data-testid="ruleset-v3-p2" aria-pressed="true"/);
   assert.match(national, /data-testid="ruleset-v3-p1" aria-pressed="false"/);
   assert.match(national, /data-testid="ruleset-v2" aria-pressed="false"/);
-  assert.match(national, /data-testid="newgame-rules"/);
+  const confirm = render(NewGame, { ...base, step: 3, gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' } });
+  assert.match(confirm, /data-testid="newgame-rules"/);
   const source = readFileSync(new URL('../../src/GameGuide.tsx', import.meta.url), 'utf8');
   assert.match(source, /scenario === 'national-campaign' \? \{ playerFactionId, ruleset,/);
 });

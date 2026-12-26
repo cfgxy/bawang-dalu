@@ -72,7 +72,7 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
     const label = `门 ${gate.gateHp}`;
     const x = gate.x * tw + tw / 2;
     const y = gate.y * th + Math.max(10, th * .18);
-    ctx.font = `700 ${Math.max(9, Math.min(11, th * .18))}px system-ui, sans-serif`;
+    ctx.font = `700 ${Math.max(9, Math.min(11, th * .18))}px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif`;
     ctx.textAlign = 'center';
     const width = Math.min(tw - 8, ctx.measureText(label).width + 10);
     ctx.fillStyle = '#241914D9';
@@ -87,7 +87,7 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
     if (!camp) continue;
     const x = (camp.x + .5) * tw;
     const y = camp.y * th + th - 7;
-    ctx.font = `700 ${Math.max(9, Math.min(11, th * .18))}px system-ui, sans-serif`;
+    ctx.font = `700 ${Math.max(9, Math.min(11, th * .18))}px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif`;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#2A1E2DD9';
     ctx.fillRect(x - 18, y - 11, 36, 14);
@@ -118,10 +118,10 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
     ctx.textAlign = 'center';
     ctx.fillStyle = '#14201FDD';
     ctx.fillRect(x - labelWidth / 2, labelTop, labelWidth, Math.min(27, th * .44));
-    ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+    ctx.font = `700 ${fontSize}px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif`;
     ctx.fillStyle = '#F4E6C5';
     ctx.fillText(officer?.name ?? '守军', x, labelTop + fontSize + 1, labelWidth - 6);
-    ctx.font = `600 ${Math.max(8, fontSize - 1)}px system-ui, sans-serif`;
+    ctx.font = `600 ${Math.max(8, fontSize - 1)}px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif`;
     ctx.fillStyle = '#D7CFB4';
     ctx.fillText(`${unit.troops}兵 · ${unit.stamina}力`, x, labelTop + fontSize * 2 + 2, labelWidth - 5);
     const meterWidth = labelWidth - 8;
@@ -133,8 +133,8 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
   }
 }
 
-export function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '', intent = 'attack', selectable = new Set(), layers, season }: {
-  state: State; reachable?: ReadonlySet<string>; actor?: string; target?: string; selectedCity?: string; intent?: string; selectable?: ReadonlySet<string>; layers?: StrategicLayers; season?: StrategicSeason;
+export function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '', intent = 'attack', selectable = new Set(), layers, season, testId = 'game-canvas' }: {
+  state: State; reachable?: ReadonlySet<string>; actor?: string; target?: string; selectedCity?: string; intent?: string; selectable?: ReadonlySet<string>; layers?: StrategicLayers; season?: StrategicSeason; testId?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
@@ -157,5 +157,5 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
     return () => { observer.disconnect(); canvas.removeEventListener('battle-portrait-ready', paint); };
   }, [state, reachable, actor, target, selectedCity, intent, selectable, layers, season]);
   const board = state.battle ? `${state.battle.width ?? 7}×${state.battle.height ?? 5}` : '';
-  return <canvas ref={ref} data-testid="game-canvas" role="img" aria-label={state.battle ? `${board}战术地图` : `${scenarioTitle[state.scenarioId]}战略地图`} />;
+  return <canvas ref={ref} data-testid={testId || undefined} role="img" aria-label={state.battle ? `${board}战术地图` : `${scenarioTitle[state.scenarioId]}战略地图`} />;
 }

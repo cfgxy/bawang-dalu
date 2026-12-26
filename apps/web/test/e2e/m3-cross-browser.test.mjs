@@ -473,7 +473,7 @@ describe(`M3.4 ${browsers} cross-browser regression`, () => {
 
   for (const viewport of [SMALL, LARGE]) test(`M3-06 six-screen/tutorial/help audit at ${viewport.width}×${viewport.height}`, { timeout: 60_000 }, async (t) => {
     await harness.run(t, viewport, async (g) => {
-      await g.layout(['btn-start-game', 'btn-open-load', 'btn-open-tutorial', 'btn-open-help', ...factions.map((id) => `faction-choice-${id}`)], { canvas: false });
+      await g.layout(['btn-title-new-game', 'btn-open-load', 'btn-open-tutorial', 'btn-open-help', 'btn-open-codex'], { canvas: false });
       await g.click('btn-open-tutorial'); await g.layout(['modal-tutorial'], { canvas: false }); await g.page.keyboard.press('Escape');
       await g.click('btn-open-help'); await g.layout(['modal-help'], { canvas: false }); await g.page.keyboard.press('Escape');
       await g.start('modernized', 8, { scenarioId: 'national-campaign', playerFactionId: HUMAN });

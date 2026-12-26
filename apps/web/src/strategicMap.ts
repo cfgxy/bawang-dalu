@@ -2,6 +2,7 @@ import type { City, Edge, State } from '@bawang-dalu/core-sim';
 import { factionName, regionName } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { isV3Ruleset } from './ruleset.js';
+import { getV3Terrain } from './v3Terrain.js';
 
 type Ctx = CanvasRenderingContext2D;
 type Point = readonly [number, number];
@@ -69,7 +70,7 @@ function landscape(ctx: Ctx, w: number, h: number, national: boolean) {
   for (let y = 6; y < h; y += 7) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(w * .3, y - 6, w * .64, y + 8, w, y - 5); ctx.stroke();
   }
-  ctx.font = '10px serif'; ctx.textAlign = 'center';
+  ctx.font = "10px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif"; ctx.textAlign = 'center';
   for (const [name, color, width, path, x, y] of rivers) {
     const curve = scaled(new Path2D(path));
     ctx.strokeStyle = `${color}30`; ctx.lineWidth = width + 4; ctx.stroke(curve);
@@ -130,6 +131,57 @@ const markings = {
   pass: 'M-2 6L-8 0 0-8 8 0 2 6M-3 3V0H3V3', neutral: 'M-6-6h12l2 3v9H-8v-9zM-3 0h6',
 } as const;
 function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity: string, layers: StrategicLayers, season: StrategicSeason) {
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(getV3Terrain(season), 0, 0, w, h);
+  const reliefPlaces = new Map(state.cities.map((city, i) => [city.id, { city, position: cityPosition(state, city, i) }]));
+  if (layers.factions) for (const faction of state.factions) {
+    const owned = state.cities.filter((city) => city.factionId === faction.id);
+    if (!owned.length) continue;
+    const cx = owned.reduce((sum, city) => sum + cityPosition(state, city, state.cities.indexOf(city))[0], 0) / owned.length * w;
+    const cy = owned.reduce((sum, city) => sum + cityPosition(state, city, state.cities.indexOf(city))[1], 0) / owned.length * h;
+    const color = factionColor(state, faction.id, '#8D9E65');
+    ctx.save(); ctx.strokeStyle = color + 'A0'; ctx.fillStyle = color + '12'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.ellipse(cx, cy, Math.min(w, h) * .105, Math.min(w, h) * .075, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+  ctx.save(); ctx.font = "12px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif"; ctx.textAlign = 'center'; ctx.fillStyle = '#EFE7CC'; ctx.strokeStyle = '#101913CC'; ctx.lineWidth = 3;
+  const regions = [['冀并',.57,.13],['司兖',.52,.40],['徐淮',.78,.47],['荆襄',.39,.68],['巴蜀',.17,.81],['扬州',.79,.87]] as const;
+  for (const [name,x,y] of regions) { ctx.strokeText(name,w*x,h*y); ctx.fillText(name,w*x,h*y); }
+  const mountainLabels = [['燕山',.75,.045],['太行',.44,.24],['秦岭',.25,.38],['巫山',.35,.72],['南岭',.58,.9],['浙东',.79,.79]] as const;
+  for (const [name,x,y] of mountainLabels) { ctx.strokeText(name,w*x,h*y); ctx.fillStyle='#E8D6AC'; ctx.fillText(name,w*x,h*y); ctx.fillStyle='#F2E8D0C9'; }
+  const reliefRivers = [
+    ['黄河','M.006 .299 C.12 .28 .26 .321 .308 .281 .295 .18 .32 .135 .367 .154 .365 .275 .405 .325 .484 .33 .561 .31 .642 .26 .72 .23 .81 .235 .891 .247'],
+    ['长江','M0 .795 C.089 .824 .156 .853 .245 .876 .306 .849 .38 .808 .454 .765 .532 .77 .583 .754 .64 .708 .708 .699 .774 .651 .834 .597 .897 .558 .973 .559'],
+    ['汉水','M.145 .453 C.213 .457 .273 .481 .326 .548 .392 .586 .437 .617 .477 .685 .513 .754 .532 .77'],
+    ['淮水','M.516 .506 C.573 .528 .641 .565 .713 .551 .785 .503 .856 .479 .955 .48'],
+    ['湘水','M.545 .979 C.57 .938 .587 .884 .614 .846 .599 .795 .583 .754'],
+    ['渭水','M.035 .353 C.114 .338 .198 .325 .258 .339 .292 .334 .324 .295'],
+  ] as const;
+  for (const [,path] of reliefRivers) { const river=new Path2D(); river.addPath(new Path2D(path),new DOMMatrix([w,0,0,h,0,0])); ctx.strokeStyle='#153F47A8'; ctx.lineWidth=4.5; ctx.lineCap='round'; ctx.stroke(river); ctx.strokeStyle='#B8D8C9'; ctx.lineWidth=1.35; ctx.stroke(river); }
+  const riverLabels = [['黄河',.49,.30],['长江',.76,.65],['汉水',.34,.57],['淮水',.67,.58],['湘水',.62,.82],['渭水',.15,.31]] as const;
+  for (const [name,x,y] of riverLabels) { ctx.strokeText(name,w*x,h*y); ctx.fillStyle='#D8EEE0'; ctx.fillText(name,w*x,h*y); ctx.fillStyle='#F2E8D0C9'; }
+  ctx.restore();
+  if (layers.roads || layers.supply) for (const edge of state.edges) {
+    const a=reliefPlaces.get(edge.from), b=reliefPlaces.get(edge.to); if(!a||!b) continue;
+    const relation=routeRelation(state,a.city,b.city), highlight=edge.from===selectedCity||edge.to===selectedCity;
+    if (!layers.roads && !(layers.supply && relation !== 'neutral') && !highlight) continue;
+    const [ax,ay]=[a.position[0]*w,a.position[1]*h], [bx,by]=[b.position[0]*w,b.position[1]*h];
+    const path=new Path2D(); path.moveTo(ax,ay); path.quadraticCurveTo((ax+bx)/2-(by-ay)*.12,(ay+by)/2+(bx-ax)*.12,bx,by);
+    const water=edge.routeKind==='water', mountain=edge.routeKind==='mountain';
+    ctx.save(); ctx.globalAlpha=highlight?1:.72; ctx.setLineDash(water?[7,3,1,3]:mountain?[2,3]:[]); ctx.strokeStyle='#17221B'; ctx.lineWidth=mountain?5:3.5; ctx.stroke(path);
+    ctx.strokeStyle=layers.supply&&relation!=='neutral'?(relation==='supply'?'#7DC8B9':relation==='hostile'?'#D28267':'#E1D2A8'):(water?'#72BEB4':'#C5A96A'); ctx.lineWidth=highlight?2:1.5; ctx.stroke(path); ctx.restore();
+  }
+  if (layers.forces) for (const {city,position:[nx,ny]} of reliefPlaces.values()) {
+    const x=nx*w,y=ny*h,rank=cityRank(city); ctx.save(); ctx.translate(x,y);
+    ctx.fillStyle='#17221B'; ctx.strokeStyle='#BCA16C'; ctx.lineWidth=1.2;
+    ctx.fillRect(-9,-7,18,12); ctx.strokeRect(-9,-7,18,12);
+    if(rank==='capital'){ctx.fillRect(-11,-12,22,5);ctx.strokeRect(-11,-12,22,5);ctx.beginPath();ctx.moveTo(-8,-12);ctx.lineTo(-8,-17);ctx.lineTo(-4,-17);ctx.lineTo(-4,-12);ctx.moveTo(4,-12);ctx.lineTo(4,-17);ctx.lineTo(8,-17);ctx.lineTo(8,-12);ctx.stroke();}
+    else if(rank==='pass'){ctx.fillRect(-14,-8,4,13);ctx.fillRect(10,-8,4,13);ctx.strokeRect(-14,-8,4,13);ctx.strokeRect(10,-8,4,13);}
+    else if(rank==='neutral'){ctx.beginPath();ctx.moveTo(-7,-8);ctx.lineTo(0,-12);ctx.lineTo(7,-8);ctx.stroke();}
+    else {ctx.beginPath();ctx.moveTo(-6,-10);ctx.lineTo(0,-14);ctx.lineTo(6,-10);ctx.stroke();}
+    ctx.restore();
+  }
+  return;
+  /* legacy v3 atlas kept below for the non-v3 rendering reference */
   const sea = ctx.createLinearGradient(0, 0, w, h);
   sea.addColorStop(0, '#5D7884'); sea.addColorStop(1, '#4A6572'); ctx.fillStyle = sea; ctx.fillRect(0, 0, w, h);
   ctx.save(); ctx.strokeStyle = '#DCE5DC30'; ctx.lineWidth = 1;
@@ -164,7 +216,7 @@ function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity:
     ['淮水', 'M.51 .56 C.57 .52 .64 .59 .73 .525 S.83 .49 .95 .47', .74, .525],
     ['湘水', 'M.48 .75 C.44 .72 .4 .76 .38 .82', .42, .76], ['渭水', 'M.22 .31 C.28 .28 .32 .3 .36 .32', .29, .295],
   ] as const;
-  for (const [name, path, labelX, labelY] of riverPaths) { const line = new Path2D(); const normalized = new Path2D(path); line.addPath(normalized, new DOMMatrix([w, 0, 0, h, 0, 0])); ctx.strokeStyle = '#477A8170'; ctx.lineWidth = 5; ctx.stroke(line); ctx.strokeStyle = '#D9E4D398'; ctx.lineWidth = 1.2; ctx.stroke(line); ctx.fillStyle = '#355D66B0'; ctx.font = '11px serif'; ctx.textAlign = 'center'; ctx.fillText(name, w * labelX, h * labelY); }
+  for (const [name, path, labelX, labelY] of riverPaths) { const line = new Path2D(); const normalized = new Path2D(path); line.addPath(normalized, new DOMMatrix([w, 0, 0, h, 0, 0])); ctx.strokeStyle = '#477A8170'; ctx.lineWidth = 5; ctx.stroke(line); ctx.strokeStyle = '#D9E4D398'; ctx.lineWidth = 1.2; ctx.stroke(line); ctx.fillStyle = '#355D66B0'; ctx.font = "11px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif"; ctx.textAlign = 'center'; ctx.fillText(name, w * labelX, h * labelY); }
   const ranges = [['燕山', .72, .09, .028, -.003, 7], ['太行', .47, .16, -.012, .04, 7], ['秦岭', .1, .39, .035, .005, 9], ['巫山', .34, .76, .022, -.012, 6], ['南岭', .53, .86, .028, -.002, 8], ['浙东', .77, .7, .02, -.014, 5]] as const;
   for (const [name, x, y, dx, dy, count] of ranges) {
     ctx.save(); ctx.lineCap = 'round';
@@ -173,14 +225,14 @@ function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity:
       ctx.strokeStyle = '#EFE2C1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px - 12, py + 3); ctx.bezierCurveTo(px - 7, py - 5, px - 5, py - ht * .52, px + 1, py - ht * .72); ctx.bezierCurveTo(px + 7, py - ht, px + 10, py - 2, px + 14, py + 4); ctx.stroke();
       ctx.strokeStyle = '#8B8062'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px + 1, py - ht * .7); ctx.bezierCurveTo(px + 1, py - 2, px + 7, py, px + 10, py + 4); ctx.stroke(); }
     ctx.restore();
-    ctx.fillStyle = '#514F40B0'; ctx.font = '11px serif'; ctx.fillText(name, (x + dx * count / 2) * w, (y + dy * count / 2) * h + 20);
+    ctx.fillStyle = '#514F40B0'; ctx.font = "11px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif"; ctx.fillText(name, (x + dx * count / 2) * w, (y + dy * count / 2) * h + 20);
   }
   if (layers.roads || layers.supply) for (const edge of state.edges) {
     const a = places.get(edge.from), b = places.get(edge.to); if (!a || !b) continue;
     const highlight = edge.from === selectedCity || edge.to === selectedCity;
-    const relation = routeRelation(state, a.city, b.city);
+    const relation = routeRelation(state, a!.city, b!.city);
     if (!layers.roads && !(layers.supply && relation !== 'neutral') && !highlight) continue;
-    const ax = a.position[0] * w, ay = a.position[1] * h, bx = b.position[0] * w, by = b.position[1] * h;
+    const ax = a!.position[0] * w, ay = a!.position[1] * h, bx = b!.position[0] * w, by = b!.position[1] * h;
     const path = new Path2D(); path.moveTo(ax, ay); path.quadraticCurveTo((ax + bx) / 2 - (by - ay) * .12, (ay + by) / 2 + (bx - ax) * .12, bx, by);
     if (layers.roads) { ctx.strokeStyle = '#75634575'; ctx.lineWidth = 3; ctx.setLineDash(edge.routeKind === 'water' ? [7, 3, 1, 3] : []); ctx.stroke(path); }
     if (layers.supply && relation !== 'neutral') { ctx.strokeStyle = relation === 'supply' ? '#397A6A' : relation === 'truce' ? '#F2E5C6' : '#AC5F4B'; ctx.lineWidth = 1.5; ctx.setLineDash(relation === 'supply' ? [] : [2, 4]); ctx.stroke(path); }
@@ -210,7 +262,7 @@ export function drawMap(ctx: Ctx, state: State, w: number, h: number, selectedCi
   const places = new Map(state.cities.map((city, i) => [city.id, { city, position: cityPosition(state, city, i) }]));
   if (national) {
     const labels = [[.30, .215], [.57, .094], [.79, .93], [.37, .69], [.09, .825], [.80, .46]];
-    ctx.font = '600 12px serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#E9D5AA82';
+    ctx.font = "600 12px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif"; ctx.textAlign = 'center'; ctx.fillStyle = '#EFE7CC';
     [...new Set(state.cities.map(({ region }) => regionName(region)))].forEach((region, i) => {
       const point = labels[i]; if (point) ctx.fillText(region, point[0]! * w, point[1]! * h);
     });
@@ -227,7 +279,7 @@ export function drawMap(ctx: Ctx, state: State, w: number, h: number, selectedCi
       edge.routeKind ?? 'road', highlight, routeRelation(state, a.city, b.city));
     if (highlight && edge.corridor) labels.push({ x, y, name: edge.corridor });
   }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '600 10px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = "600 12px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif";
   const placed: { x: number; y: number; half: number }[] = [];
   for (const { x, y, name } of labels) {
     const half = ctx.measureText(name).width / 2 + 3;

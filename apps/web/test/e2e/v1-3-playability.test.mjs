@@ -118,6 +118,7 @@ test('manual AI persists and a single step can resolve an entire unrelated battl
     assert.equal(await g.page.evaluate(() => window.battleMounts), 0);
     assert.equal(await g.text('hud-date'), '200 年 2 月');
     await g.page.reload();
+    await g.openConfirm({ scenarioId: 'national-campaign', ruleset: 'v2' });
     await g.click('btn-start-game');
     assert.equal(await g.get('toggle-manual-ai').isChecked(), true);
   });
