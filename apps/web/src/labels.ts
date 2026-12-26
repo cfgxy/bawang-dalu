@@ -4,6 +4,15 @@ export const modeLabel = { classic: '经典节奏', modernized: '现代改良' }
 export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
 export const troopTraits = { mobile: '高机动：基础移动 4 格', guard: '固守：全国战役中所受攻击伤害降低 10%', naval: '射程 2 格，水战减伤且便于水上机动', archer: '远射：射程 3 格，山地机动稳定' } as const;
 export const troopLabel = { mobile: '骑兵', guard: '步兵', naval: '水师', archer: '弓兵' } as const;
+export const traitLabel = {
+  order: '整军', statecraft: '经国', foresight: '先识', 'tiger-guard': '虎卫', stratagem: '奇策', 'hold-city': '据城', 'popular-will': '众望', 'river-lord': '镇江', 'red-flame': '赤焰', 'strong-bow': '劲弓', pacify: '安众', awe: '威震', 'rear-guard': '断后', 'protect-army': '护军', 'observe-sky': '观天', rejuvenate: '回春', breakthrough: '破阵', steadfast: '持重', precision: '校射', tidewise: '识潮',
+} as const;
+export const traitDescription = {
+  order: '整军练卒，提升己军士气与续战能力。', statecraft: '经略政务，提高城池经营收益。', foresight: '先识敌情，增强攻守预判。', 'tiger-guard': '亲率虎卫，承受攻击时更为稳固。', stratagem: '奇谋迭出，强化计策效果。', 'hold-city': '据城坚守，提升城防作战能力。', 'popular-will': '得民心所向，促进城池发展。', 'river-lord': '熟悉江流，水战行动更有优势。', 'red-flame': '善用火势，扩大火攻威力。', 'strong-bow': '强弓劲射，提升远程打击。', pacify: '安抚百姓，改善城池秩序。', awe: '威名震敌，压制敌军士气。', 'rear-guard': '断后有序，撤退时减少损失。', 'protect-army': '护持友军，降低火势伤害。', 'observe-sky': '观测天时，提前掌握风向。', rejuvenate: '回春妙手，恢复友军兵力。', breakthrough: '破阵：骑兵首轮冲锋更强。', steadfast: '持重：步兵受到攻击时减伤。', precision: '校射：弓兵射程与命中更佳。', tidewise: '识潮：水师在水域行动得宜。',
+} as const;
+export const formationLabel = { fish: '鱼鳞', arrow: '锋矢', snake: '长蛇', crane: '鹤翼', round: '方圆' } as const;
+export const formationSummary = { fish: '攻守均衡，阵列稳固。', arrow: '集中突击，攻强守弱。', snake: '纵列穿行，利于机动。', crane: '两翼展开，夹击敌阵。', round: '盾列合拢，重守轻攻。' } as const;
+export const formationPosture = { fish: '前窄后密', arrow: '锐角突进', snake: '纵列穿行', crane: '两翼夹入', round: '盾列合拢' } as const;
 export const terrainLabel = { plain: '平地', water: '水域', mountain: '山地', forest: '林地', wall: '城垣', gate: '城门', camp: '营寨' } as const;
 export const statusLabel = { disrupted: '扰乱', rallied: '振奋', burning: '灼烧', slowed: '迟缓', fortified: '固守' } as const;
 export const battleLabel = { field: '野战', siege: '攻城' } as const;

@@ -8,7 +8,7 @@ const lineup = createGame('classic', 1, { scenarioId: 'national-campaign' });
 const scenarioOrder: ScenarioId[] = ['national-campaign', 'five-city'];
 const modes = ['classic', 'modernized'] as const;
 const difficulties = ['standard', 'advanced'] as const;
-type Info = 'load' | 'tutorial' | 'help';
+type Info = 'load' | 'tutorial' | 'help' | 'codex';
 
 export function NewGame({ seed, seedValid, mode, scenario, ruleset, onSeed, onMode, onScenario, onRuleset, onOpen, onStart }: {
   seed: string; seedValid: boolean; mode: RuleMode; scenario: ScenarioId;
@@ -19,6 +19,9 @@ export function NewGame({ seed, seedValid, mode, scenario, ruleset, onSeed, onMo
 }) {
   const [playerFactionId, setFaction] = useState('faction-001');
   const [difficulty, setDifficulty] = useState<AiDifficulty>('standard');
+  const [noAgingDeath, setNoAgingDeath] = useState(true);
+  const [noBattleDeath, setNoBattleDeath] = useState(true);
+  const [resourceTier, setResourceTier] = useState<'tight' | 'standard' | 'abundant'>('standard');
   return <main className="intro" data-testid="screen-new-game">
     <section className="intro-card" aria-labelledby="new-title">
       <div className="intro-heading"><div><span className="eyebrow">汉末风云 · 三国策略</span><h1 id="new-title">{scenarioTitle[scenario]}</h1></div><span className="campaign-seal" aria-label="离线战役">汉末<br />战图</span></div>
@@ -27,15 +30,21 @@ export function NewGame({ seed, seedValid, mode, scenario, ruleset, onSeed, onMo
       <p>{scenario === 'national-campaign' ? '河北旌旗南下，中原隔河相持。江东、荆襄与巴蜀各据其地，徐淮又成争途。择一方帅旗，经营城池，整编将领。' : '以五城演练经营与行军。相同规则、种子与指令序列将复现同一战局。'}</p>
       <form onSubmit={(event) => {
         event.preventDefault();
-          if (seedValid) onStart({ scenarioId: scenario, ...(scenario === 'national-campaign' ? { playerFactionId, ruleset } : { ruleset: 'v2' }), ...(mode === 'modernized' ? { aiDifficulty: difficulty } : {}) });
+          if (seedValid) onStart({ scenarioId: scenario, ...(scenario === 'national-campaign' ? { playerFactionId, ruleset, ...(ruleset === 'v3-p2' ? { gameRules: { noAgingDeath, noBattleDeath, resourceTier } } : {}) } : { ruleset: 'v2' }), ...(mode === 'modernized' ? { aiDifficulty: difficulty } : {}) });
       }}>
         <fieldset><legend>战役剧本</legend><div className="actions two">
-          {scenarioOrder.map((id) => <button type="button" key={id} data-testid={`scenario-${id}`} aria-pressed={scenario === id} onClick={() => { onScenario(id); onRuleset(id === 'national-campaign' ? 'v3-p1' : 'v2'); }}>{scenarioLabel[id]}</button>)}
+          {scenarioOrder.map((id) => <button type="button" key={id} data-testid={`scenario-${id}`} aria-pressed={scenario === id} onClick={() => { onScenario(id); onRuleset(id === 'national-campaign' ? 'v3-p2' : 'v2'); }}>{scenarioLabel[id]}</button>)}
         </div></fieldset>
         {scenario === 'national-campaign' && <fieldset data-testid="ruleset-choice"><legend>规则版本</legend><div className="actions two">
-          <button type="button" data-testid="ruleset-v3-p1" aria-pressed={ruleset === 'v3-p1'} onClick={() => onRuleset('v3-p1')}>v3.0 P1</button>
-          <button type="button" data-testid="ruleset-v2" aria-pressed={ruleset === 'v2'} onClick={() => onRuleset('v2')}>v2 兼容</button>
+          <button type="button" data-testid="ruleset-v3-p2" aria-pressed={ruleset === 'v3-p2'} onClick={() => onRuleset('v3-p2')}>v3.0 完整版</button>
+          <button type="button" data-testid="ruleset-v3-p1" aria-pressed={ruleset === 'v3-p1'} onClick={() => onRuleset('v3-p1')}>v3.0 战棋版</button>
+          <button type="button" data-testid="ruleset-v2" aria-pressed={ruleset === 'v2'} onClick={() => onRuleset('v2')}>v2.0 经典版</button>
         </div></fieldset>}
+        {scenario === 'national-campaign' && ruleset === 'v3-p2' && <fieldset data-testid="newgame-rules" className="newgame-rules"><legend>开局规则</legend>
+          <label><input data-testid="rule-no-aging-death" type="checkbox" checked={noAgingDeath} onChange={(event) => setNoAgingDeath(event.currentTarget.checked)} />不老死 <small>关闭后 70 岁以上确证生年将领年末检定</small></label>
+          <label><input data-testid="rule-no-battle-death" type="checkbox" checked={noBattleDeath} onChange={(event) => setNoBattleDeath(event.currentTarget.checked)} />不战死 <small>关闭后零兵未俘参战将领 5% 检定</small></label>
+          <div role="radiogroup" aria-label="资源档" className="resource-tier">{([['tight', '紧缩 90%'], ['standard', '标准 100%'], ['abundant', '丰裕 110%']] as const).map(([id, label]) => <label key={id}><input data-testid={`rule-resource-${id}`} type="radio" name="resource-tier" checked={resourceTier === id} onChange={() => setResourceTier(id)} />{label}</label>)}</div>
+        </fieldset>}
         {scenario === 'national-campaign' && <fieldset><legend>执掌势力</legend><div className="faction-choices">
           {lineup.factions.map(({ id, name }, index) => {
             const seat = ['中原·司兖', '河北·冀并', '江东·扬州', '荆州·襄汉', '益州·巴蜀', '徐淮·沛豫'][index];
@@ -61,6 +70,7 @@ export function NewGame({ seed, seedValid, mode, scenario, ruleset, onSeed, onMo
           </div></fieldset>}
         </div>
         <div className="intro-actions"><button className="primary" data-testid="btn-start-game" disabled={!seedValid} type="submit">开始新局</button>
+          <button type="button" data-testid="btn-open-codex" onClick={() => onOpen('codex')}>群英图鉴</button>
           <button data-testid="btn-open-load" type="button" onClick={() => onOpen('load')}>读取存档</button>
           <button data-testid="btn-open-tutorial" type="button" onClick={() => onOpen('tutorial')}>入门教学</button>
           <button data-testid="btn-open-help" type="button" onClick={() => onOpen('help')}>规则帮助</button></div>

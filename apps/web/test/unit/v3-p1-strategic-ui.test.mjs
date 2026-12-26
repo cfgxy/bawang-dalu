@@ -10,13 +10,15 @@ import { ResultCard } from '../../build/test/ResultCard.js';
 
 const render = (Component, props) => renderToStaticMarkup(createElement(Component, props));
 
-test('new game defaults to v3-p1 for national campaign and routes five-city to v2', () => {
-  const base = { seed: '1', seedValid: true, mode: 'modernized', scenario: 'national-campaign', ruleset: 'v3-p1', onSeed() {}, onMode() {}, onScenario() {}, onRuleset() {}, onOpen() {}, onStart() {} };
+test('new game defaults to v3-p2 for national campaign and routes five-city to v2', () => {
+  const base = { seed: '1', seedValid: true, mode: 'modernized', scenario: 'national-campaign', ruleset: 'v3-p2', onSeed() {}, onMode() {}, onScenario() {}, onRuleset() {}, onOpen() {}, onStart() {} };
   const national = render(NewGame, base);
-  assert.match(national, /data-testid="ruleset-v3-p1" aria-pressed="true"/);
+  assert.match(national, /data-testid="ruleset-v3-p2" aria-pressed="true"/);
+  assert.match(national, /data-testid="ruleset-v3-p1" aria-pressed="false"/);
   assert.match(national, /data-testid="ruleset-v2" aria-pressed="false"/);
+  assert.match(national, /data-testid="newgame-rules"/);
   const source = readFileSync(new URL('../../src/GameGuide.tsx', import.meta.url), 'utf8');
-  assert.match(source, /scenario === 'national-campaign' \? \{ playerFactionId, ruleset \} : \{ ruleset: 'v2' \}/);
+  assert.match(source, /scenario === 'national-campaign' \? \{ playerFactionId, ruleset,/);
 });
 
 test('v3 atlas renders the four independent layer controls and keeps city coordinates outside season styling', () => {
@@ -29,7 +31,7 @@ test('v3 atlas renders the four independent layer controls and keeps city coordi
   assert.match(markup, /data-testid="city-btn-city-001"[^>]*style="left:[^;]+;top:[^;]+/);
   const mapSource = readFileSync(new URL('../../src/strategicMap.ts', import.meta.url), 'utf8');
   assert.match(mapSource, /drawV3Atlas\(ctx, state, w, h, selectedCity, layers/);
-  assert.match(mapSource, /state\.scenarioId === 'national-campaign' && state\.ruleset === 'v3-p1'/);
+  assert.match(mapSource, /state\.scenarioId === 'national-campaign' && isV3Ruleset\(state\.ruleset\)/);
   assert.match(mapSource, /const seasonColor: Record<StrategicSeason, string>/);
   assert.match(mapSource, /const x = nx \* w, y = ny \* h;/, 'v3 canvas city centers track DOM hit areas without a seasonal transform');
   const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');

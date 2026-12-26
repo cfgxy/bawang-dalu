@@ -7,6 +7,7 @@ import { cityFrontStatus, cityPosition, cityRank, rankLabel } from './strategicM
 import { factionName } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
+import { isV3Ruleset } from './ruleset.js';
 
 function CitySummary({ state, city, id, cardRef, position }: {
   state: State; city: City; id: string; cardRef?: RefObject<HTMLElement | null>; position?: readonly [number, number];
@@ -96,7 +97,7 @@ export function StrategicMap({ state, selectedCity, onCity, locked, summaryHost 
     const observer = new ResizeObserver(positionCard); observer.observe(map); observer.observe(floating);
     return () => observer.disconnect();
   }, [city, touch, selectedCity]);
-  const v3Atlas = national && state.ruleset === 'v3-p1';
+  const v3Atlas = national && isV3Ruleset(state.ruleset);
   const season = state.month < 3 ? 'spring' : state.month < 6 ? 'summer' : state.month < 9 ? 'autumn' : 'winter';
   const toggleLayer = (key: keyof typeof layers) => setLayers((value) => ({ ...value, [key]: !value[key] }));
   return <>

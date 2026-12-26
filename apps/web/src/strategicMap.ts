@@ -1,6 +1,7 @@
 import type { City, Edge, State } from '@bawang-dalu/core-sim';
 import { factionName, regionName } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
+import { isV3Ruleset } from './ruleset.js';
 
 type Ctx = CanvasRenderingContext2D;
 type Point = readonly [number, number];
@@ -196,7 +197,7 @@ function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity:
 }
 
 export function drawMap(ctx: Ctx, state: State, w: number, h: number, selectedCity: string, layers?: StrategicLayers, season?: StrategicSeason) {
-  if (state.scenarioId === 'national-campaign' && state.ruleset === 'v3-p1') {
+  if (state.scenarioId === 'national-campaign' && isV3Ruleset(state.ruleset)) {
     drawV3Atlas(ctx, state, w, h, selectedCity, layers ?? { factions: true, supply: true, forces: true, roads: true }, season ?? 'spring');
     return;
   }
