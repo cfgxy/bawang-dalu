@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
-import type { Command, GameOptions, RuleMode, Ruleset, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
+import type { Command, GameOptions, GameRules, RuleMode, Ruleset, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
 import { seedPrng, stateDigest, upgradeV2SaveToV3 } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayer, runCommand, saveSession, startSession } from './controller.js';
 import { buildMonthlyBriefing } from './briefing.js';
@@ -20,6 +20,8 @@ import { Help, NewGame, Tutorial } from './GameGuide.js';
 import { ResultCard, type ResultSnapshot } from './ResultCard.js';
 import { isV3Ruleset } from './ruleset.js';
 import { OfficerCodex } from './OfficerCodex.js';
+import { CustomFactionWizard } from './CustomFactionWizard.js';
+import { RearDelegationPanel } from './RearDelegationPanel.js';
 
 const browserStorage: StorageAdapter = {
   getItem: (key) => window.localStorage.getItem(key),
@@ -76,7 +78,7 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     {result && isV3Ruleset(state.ruleset) && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} />}
     <StrategicMap state={state} selectedCity={city.id} onCity={onCity} locked={Boolean(ending)} summaryHost={summaryHost} />
     <div className="stage-key" aria-label="势力图例">
-      {state.factions.filter(({ ended }) => !ended).map(({ id, name }) => <span key={id}><FactionEmblem factionId={id} name={name} size={19} />{name}</span>)}
+      {state.factions.filter(({ ended }) => !ended).map(({ id, name }) => <span key={id}><FactionEmblem factionId={id} name={name} size={19} {...(state.customFactionMeta ? { customMeta: state.customFactionMeta } : {})} />{name}</span>)}
       <span><FactionEmblem factionId={null} name="中立" size={19} />中立</span>
     </div>
     <div className="map-grammar" aria-label="舆图标记"><span>■ 都城　● 郡治　◇ 关隘　□ 无主</span><span><i className="supply" />可补给　<i className="hostile" />敌境　<i className="truce" />停战　<i className="neutral" />无主　<i className="pass" />山隘</span></div>
@@ -87,7 +89,7 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
   </>} panel={<>
     {isV3Ruleset(state.ruleset) && state.scenarioId === 'national-campaign' && <button className="drawer-close" type="button" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起命令</button>}
     {activeDock === 'diplomacy' && <section className="dock-content" data-dock-content="diplomacy"><h2>外交与俘虏</h2><p>查看势力关系、停战协定与俘虏处置。</p><button data-testid="dock-open-diplomacy" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览外交</button></section>}
-    {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}{state.ruleset === 'v3-p2' && state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}<button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
+    {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}{state.ruleset === 'v3-p2' && state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}{state.ruleset === 'v3-p2' && <RearDelegationPanel session={props.session} onCommand={props.onCommand} />}<button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
     {activeDock === 'domestic' && <section className="dock-content" data-dock-content="domestic"><h2>城池内政与米市</h2><p>发展农田、商贸、安抚、城防、买卖粮草、批量内政与委任。</p></section>}
     {activeDock === 'personnel' && <section className="dock-content" data-dock-content="personnel"><h2>寻访名士</h2><p>登庸、赏赐、调将与装备调配。</p></section>}
     {activeDock === 'military' && <section className="dock-content" data-dock-content="military"><h2>征募守军</h2><p>编兵、改兵种、运输补给与多将编队出征。</p></section>}
@@ -188,9 +190,11 @@ export function App() {
   });
   const [draftScenario, setDraftScenario] = useState<ScenarioId>('national-campaign');
   const [draftRuleset, setDraftRuleset] = useState<Ruleset>('v3-p2');
+  const [draftGameRules, setDraftGameRules] = useState<GameRules>({ noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' });
   const [seed, setSeed] = useState('1');
   const [generation, setGeneration] = useState(0);
   const [drawer, setDrawer] = useState<Drawer | null>(null);
+  const [customFactionOpen, setCustomFactionOpen] = useState(false);
   const [cityId, setCityId] = useState('');
   const [dismissedSettlement, dismissSettlement] = useState(-1);
   const [speed, setSpeed] = useState<Speed>('1x');
@@ -214,7 +218,7 @@ export function App() {
   }
 
   function initialize(next: Session | null) {
-    setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCityId(''); dismissSettlement(-1); setFeedback(null); setStrategicResult(null);
+    setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCustomFactionOpen(false); setCityId(''); dismissSettlement(-1); setFeedback(null); setStrategicResult(null);
     if (next) { setDraftMode(next.state.ruleMode); setDraftScenario(next.state.scenarioId); setDraftRuleset(next.state.ruleset ?? 'v2'); }
   }
   function start(options: GameOptions) { initialize(startSession(draftMode, Number(seed), options, browserStorage)); }
@@ -288,7 +292,7 @@ export function App() {
   return <div className="application" style={{ '--motion-ms': `${speedMs[speed]}ms` } as CSSProperties} onClickCapture={(event) => {
     if (event.target instanceof Element && event.target.closest('button:not(:disabled):not([data-testid="btn-audio-mute"])')) sound.play('uiClick');
   }}>
-    {!session || !state ? <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} ruleset={draftRuleset} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onRuleset={setDraftRuleset} onOpen={openDrawer} onStart={start} /> : <main className="shell" data-ruleset={state.ruleset ?? 'v2'}>
+    {!session || !state ? <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} ruleset={draftRuleset} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onRuleset={setDraftRuleset} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} /> : <main className="shell" data-ruleset={state.ruleset ?? 'v2'}>
       <header className="hud" data-testid="hud-bar" data-ruleset={state.ruleset ?? 'v2'}>
         <div className="brand"><span className="eyebrow">三国策略</span><strong>汉末风云</strong></div>
         <dl>
@@ -333,6 +337,7 @@ export function App() {
     {drawer === 'tutorial' && !locked && <Dialog testId="modal-tutorial" label="入门教学" onDismiss={closeDrawer}><Tutorial onClose={closeDrawer} /></Dialog>}
     {drawer === 'help' && !locked && <Dialog testId="modal-help" label="规则速查" onDismiss={closeDrawer}><Help onClose={closeDrawer} /></Dialog>}
     {drawer === 'codex' && !locked && <Dialog testId="modal-codex" label="群英图鉴" onDismiss={closeDrawer} placement="codex-dialog"><div className="panel-heading"><h2>群英图鉴</h2><button type="button" onClick={closeDrawer}>关闭</button></div><OfficerCodex mode={state ? 'ingame' : 'archive'} {...(state && player ? { state, viewerFactionId: player.id } : {})} /></Dialog>}
+    {customFactionOpen && !session && <CustomFactionWizard gameRules={draftGameRules} onClose={() => setCustomFactionOpen(false)} onStart={(customFaction) => start({ scenarioId: 'national-campaign', ruleset: 'v3-p2', gameRules: draftGameRules, customFaction })} />}
     {drawer === 'load' && !locked && <Dialog testId="modal-save-load" label="存档与读档" onDismiss={closeDrawer} placement="save-drawer">
       <div className="panel-heading"><div><span className="eyebrow">战地档案</span><h2>存档与读档</h2></div><button data-testid="btn-close-save-load" onClick={closeDrawer}>关闭</button></div>
       <p>手动存档独立于月初轮存。导入或导出 JSON 不会覆盖浏览器存档。</p>

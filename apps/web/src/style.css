@@ -467,6 +467,21 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .shell[data-ruleset^=v3-]:has(.tactical-art) .inspector .command-fields { display: grid !important; gap: 4px; }
 .shell[data-ruleset^=v3-]:has(.tactical-art) .inspector .panel-heading { margin: 0; }
 .result-card { position: absolute; z-index: 8; right: 12px; left: auto; bottom: 68px; width: min(340px, calc(100vw - 20px)); max-height: 190px; overflow: auto; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; padding: 8px; border: 1px solid #C6A15B; border-radius: 4px; background: #202827F2; color: #F4E6C5; box-shadow: 0 4px 16px #151A1B55; }
+.search-clue { display: grid; gap: 3px; padding: 7px; border: 1px solid #D5A949; background: #37413AEF; color: #F4E6C5; }
+.search-clue strong { color: #F1CD7C; }
+.custom-wizard { position: fixed; z-index: 40; inset: 4vh max(12px, calc((100vw - 760px) / 2)); overflow: auto; padding: 18px; border: 1px solid #C6A15B; border-radius: 4px; background: #F1E6CF; color: #25271F; box-shadow: 0 12px 48px #10181899; }
+.custom-flag-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+.custom-flag-grid button { padding: 3px; }
+.custom-flag-grid svg { display: block; width: 100%; height: auto; }
+.custom-attributes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.custom-attributes > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.custom-wizard [data-testid^=custom-retainer-] { display: inline-grid; gap: 4px; margin: 4px; padding: 10px; text-align: left; }
+.custom-wizard [aria-pressed=true] { outline: 2px solid #A56F28; }
+.rear-delegation { display: grid; gap: 6px; padding-block: 8px; border-top: 1px solid #8D8065; }
+.rear-delegation h2, .rear-delegation h3 { margin: 2px 0; }
+.rear-city { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; padding: 5px 0; border-bottom: 1px solid #A69B82; }
+.rear-city span, .rear-city small { grid-column: 1; }
+.rear-city button { grid-column: 2; grid-row: 1 / span 2; }
 .result-art { position: relative; align-self: start; }
 .result-illustration { display: block; width: 100%; height: 76px; background: #30372E; }
 .result-art > .officer-portrait { position: absolute; left: 4px; bottom: 4px; border: 1px solid #C6A15B; }

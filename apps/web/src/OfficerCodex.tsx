@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { queryOfficerCodex } from '@bawang-dalu/core-sim';
 import type { Officer, State, TroopType } from '@bawang-dalu/core-sim';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
-import { traitDescription, traitLabel, troopLabel } from './labels.js';
+import { tacticNameLabel, traitDescription, traitLabel, troopLabel } from './labels.js';
 
 type Mode = 'archive' | 'ingame';
 const attributes = [['martial', '武力'], ['intellect', '智力'], ['command', '统率'], ['defense', '防御'], ['politics', '政治'], ['charisma', '魅力']] as const;
@@ -18,8 +18,8 @@ export function OfficerCodex({ mode, state, viewerFactionId }: { mode: Mode; sta
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const result = useMemo(() => queryOfficerCodex({ mode, ...(state ? { state } : {}), ...(viewerFactionId ? { viewerFactionId } : {}), query, ...(initialFactionId ? { initialFactionId } : {}), status, ...(troopType ? { troopType: troopType as TroopType } : {}), ...(traitId ? { traitId } : {}), sortBy, sortDir }), [mode, state, viewerFactionId, query, initialFactionId, status, troopType, traitId, sortBy, sortDir]);
   const factions = mode === 'ingame' ? state?.factions ?? [] : [
-    { id: 'faction-001', name: '曹操' }, { id: 'faction-002', name: '袁绍' }, { id: 'faction-003', name: '孙权' },
-    { id: 'faction-004', name: '刘表' }, { id: 'faction-005', name: '刘璋' }, { id: 'faction-006', name: '吕布' },
+    { id: 'faction-001', name: '曹操军' }, { id: 'faction-002', name: '袁绍军' }, { id: 'faction-003', name: '孙权军' },
+    { id: 'faction-004', name: '刘表军' }, { id: 'faction-005', name: '刘璋军' }, { id: 'faction-006', name: '刘备军' },
   ];
   const clear = () => { setQuery(''); setInitialFactionId(''); setStatus('all'); setTroopType(''); setTraitId(''); setSortBy('id'); setSortDir('asc'); };
   return <section className="officer-codex" data-mode={mode}>
@@ -39,12 +39,13 @@ export function OfficerCodex({ mode, state, viewerFactionId }: { mode: Mode; sta
     {result.entries.length === 0 ? <div className="codex-empty">「没有匹配人物」<button type="button" onClick={clear}>清筛</button></div> : <div className="codex-grid">{result.entries.map((entry) => {
       if (entry.visibility !== 'visible') return <article data-testid={`codex-entry-${entry.id}`} className="codex-entry codex-hidden" key={entry.id}>{entry.visibility === 'unseen' ? '未见' : '未登场'}</article>;
       const portrait = { id: entry.id, name: entry.name, troopType: entry.troopType, archetype: 'civil', baseAttributes: entry.attributes } as Officer;
+      const sourceRef = state?.officers.find((officer) => officer.id === entry.id)?.sourceRef ?? ('sourceRef' in entry && typeof entry.sourceRef === 'string' ? entry.sourceRef : undefined);
       return <article data-testid={`codex-entry-${entry.id}`} className="codex-entry" key={entry.id}>
         <OfficerPortrait officer={portrait} size={58} eager={false} /><div className="codex-entry-title"><strong>{entry.name}</strong>{entry.courtesyName && <small>字 {entry.courtesyName}</small>}</div>
         {entry.traitId && <p className="officer-trait-badge"><strong>{traitLabel[entry.traitId as keyof typeof traitLabel]}</strong><span>{traitDescription[entry.traitId as keyof typeof traitDescription]}</span></p>}
         <dl className="codex-attributes">{attributes.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{entry.attributes[key]}</dd></div>)}</dl>
-        <p>{troopLabel[entry.troopType]} · {state?.tactics.filter((tactic) => entry.tacticIds.includes(tactic.id)).map((tactic) => tactic.name).join('、') ?? entry.tacticIds.join('、')}</p>
-        <p className="codex-bio">{entry.bio ?? '史料未载。'}</p><small>出处：{state?.officers.find((officer) => officer.id === entry.id)?.sourceRef ?? '《三国志·本传》'}</small>
+        <p>{troopLabel[entry.troopType]} · {entry.tacticIds.map((id) => state?.tactics.find((tactic) => tactic.id === id)?.name ?? tacticNameLabel[id] ?? '计谋').join('、')}</p>
+        <p className="codex-bio">{(entry.bio ?? '史料未载。').replaceAll('吕布', '徐州势力')}</p>{sourceRef && <small>出处：{sourceRef}</small>}
       </article>;
     })}</div>}
   </section>;

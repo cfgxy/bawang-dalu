@@ -8,8 +8,12 @@ export const traitLabel = {
   order: '整军', statecraft: '经国', foresight: '先识', 'tiger-guard': '虎卫', stratagem: '奇策', 'hold-city': '据城', 'popular-will': '众望', 'river-lord': '镇江', 'red-flame': '赤焰', 'strong-bow': '劲弓', pacify: '安众', awe: '威震', 'rear-guard': '断后', 'protect-army': '护军', 'observe-sky': '观天', rejuvenate: '回春', breakthrough: '破阵', steadfast: '持重', precision: '校射', tidewise: '识潮',
 } as const;
 export const traitDescription = {
-  order: '整军练卒，提升己军士气与续战能力。', statecraft: '经略政务，提高城池经营收益。', foresight: '先识敌情，增强攻守预判。', 'tiger-guard': '亲率虎卫，承受攻击时更为稳固。', stratagem: '奇谋迭出，强化计策效果。', 'hold-city': '据城坚守，提升城防作战能力。', 'popular-will': '得民心所向，促进城池发展。', 'river-lord': '熟悉江流，水战行动更有优势。', 'red-flame': '善用火势，扩大火攻威力。', 'strong-bow': '强弓劲射，提升远程打击。', pacify: '安抚百姓，改善城池秩序。', awe: '威名震敌，压制敌军士气。', 'rear-guard': '断后有序，撤退时减少损失。', 'protect-army': '护持友军，降低火势伤害。', 'observe-sky': '观测天时，提前掌握风向。', rejuvenate: '回春妙手，恢复友军兵力。', breakthrough: '破阵：骑兵首轮冲锋更强。', steadfast: '持重：步兵受到攻击时减伤。', precision: '校射：弓兵射程与命中更佳。', tidewise: '识潮：水师在水域行动得宜。',
+  order: '开战己方全队士气 +4。', statecraft: '己方城池季收金粮各 +5%。', foresight: '战前预览敌军并提高先手判断。', 'tiger-guard': '所率部队受到的近战伤害降低。', stratagem: '计谋伤害与持续效果提升。', 'hold-city': '守城时己方部队防御提升。', 'popular-will': '所在城池民心与季收提升。', 'river-lord': '水域作战时移动与防御提升。', 'red-flame': '首次林地或草地火计效果 +8pp。', 'strong-bow': '弓兵计谋射程提升。', pacify: '开战己方全队民心效果提升。', awe: '攻击命中后降低敌军士气。', 'rear-guard': '撤退时减少兵力损失。', 'protect-army': '己方部队受到火焰伤害降低。', 'observe-sky': '开战前揭示风向。', rejuvenate: '治疗类计谋恢复效果提升。', breakthrough: '骑兵首轮冲锋伤害提升。', steadfast: '步兵受到攻击时减伤。', precision: '弓兵射程与命中提升。', tidewise: '水师在水域行动时获得优势。',
 } as const;
+export const tacticNameLabel: Readonly<Record<string, string>> = {
+  'tactic-fire': '火计', 'tactic-flood': '水计', 'tactic-ambush': '伏兵', 'tactic-rockfall': '落石',
+  'tactic-disrupt': '扰乱', 'tactic-feint': '伪报', 'tactic-rally': '鼓舞', 'tactic-heal': '急救', 'tactic-repair': '固守',
+};
 export const formationLabel = { fish: '鱼鳞', arrow: '锋矢', snake: '长蛇', crane: '鹤翼', round: '方圆' } as const;
 export const formationSummary = { fish: '攻守均衡，阵列稳固。', arrow: '集中突击，攻强守弱。', snake: '纵列穿行，利于机动。', crane: '两翼展开，夹击敌阵。', round: '盾列合拢，重守轻攻。' } as const;
 export const formationPosture = { fish: '前窄后密', arrow: '锐角突进', snake: '纵列穿行', crane: '两翼夹入', round: '盾列合拢' } as const;

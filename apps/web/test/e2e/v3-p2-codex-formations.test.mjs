@@ -37,6 +37,8 @@ test(`v3-p2 new game rules and archive codex (${browser})`, async (t) => {
     await game.click('btn-open-codex');
     assert.equal(await game.get('modal-codex').isVisible(), true);
     assert.equal(await game.page.locator('[data-testid^="codex-entry-"]').count(), 96);
+    assert.doesNotMatch(await game.get('modal-codex').innerText(), /tactic-[a-z-]+/);
+    assert.doesNotMatch(await game.get('modal-codex').innerText(), /吕布/);
     await game.fill('codex-search', '曹操');
     assert.ok(await game.page.locator('[data-testid^="codex-entry-"]').count() > 0);
     await game.click('codex-clear');

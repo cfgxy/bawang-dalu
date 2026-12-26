@@ -6,6 +6,7 @@ import { OfficerBio, OfficerStats } from './OfficerDetails.js';
 import { type Session } from './controller.js';
 import { playerPreview, SelectField } from './controls.js';
 import { delegationDisclaimer, delegationLabel, domesticLabel, equipmentSummary, factionName, officerStatusLabel, percentage, reasonLabel, regionName, troopLabel } from './labels.js';
+import { RearDelegationPanel } from './RearDelegationPanel.js';
 
 type Tab = 'cities' | 'officers' | 'diplomacy';
 const tabs: Record<Tab, string> = { cities: '城池总览', officers: '将领名录', diplomacy: '外交与俘虏' };
@@ -110,6 +111,7 @@ export function Dashboard({ session, onCommand, onClose, onJump, onReject }: Com
   });
 
   return <>
+    {state.ruleset === 'v3-p2' && <RearDelegationPanel session={session} onCommand={onCommand} />}
     <div className="panel-heading"><div><span className="eyebrow">全局情报</span><h2>行军总览</h2></div><button data-testid="btn-close-dashboard" onClick={onClose}>关闭</button></div>
     <div className="actions three dashboard-tabs" role="group" aria-label="总览分区">{(Object.keys(tabs) as Tab[]).map((key) => <button type="button" key={key}
       data-testid={`dashboard-tab-${key}`} aria-pressed={tab === key} onClick={() => setTab(key)}>{tabs[key]}</button>)}</div>
