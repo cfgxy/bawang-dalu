@@ -104,6 +104,8 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-buy-food', label: '买入粮草', command: { type: 'tradeFood', ...shared, amount: quantity, direction: 'buy' } },
     { id: 'action-sell-food', label: '卖出粮草', command: { type: 'tradeFood', ...shared, amount: quantity, direction: 'sell' } },
     { id: 'action-assign-troops', label: '编兵补兵', command: { type: 'assignTroops', ...shared, officerId, delta: quantity } },
+    { id: 'action-refill-all', label: '全城一键补兵', command: { type: 'refillCityTroops', factionId, cityId } },
+    { id: 'action-refill-officer', label: '单将补满', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
     { id: 'action-move-officer', label: '调动将领', command: { type: 'moveOfficer', factionId, officerId, toCityId, withTroops } },
     { id: 'action-search-city', label: '寻访名士', command: { type: 'searchCity', ...shared, officerId } },
     { id: 'action-reward-officer', label: '赏赐将领', command: { type: 'rewardOfficer', factionId, officerId, reward: 'gold', amount: quantity } },
@@ -225,6 +227,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
         </div>
       </section>}
       {cityTab === 'military' && <section id="city-tabpanel-military" role="tabpanel" data-testid="city-tabpanel-military" className="city-tabpanel">
+        {isV3Ruleset(state.ruleset) && <div data-testid="military-troop-summary" className="military-troop-summary"><strong>城池预备守军池：{city.garrison} 人（守城自动补入缺编驻将）</strong><div>{stationed.map((item) => <span className={item.troops < item.troopLimit ? 'roster-chip under-strength' : 'roster-chip'} key={item.id}>{item.name} {item.troops}/{item.troopLimit}</span>)}</div><div className="actions two"><CommandButton id="action-refill-all" label="全城一键补兵" preview={playerPreview(session, { type: 'refillCityTroops', factionId, cityId })} run={() => onCommand({ type: 'refillCityTroops', factionId, cityId })} /><CommandButton id="action-refill-officer" label="单将补满" preview={playerPreview(session, { type: 'refillCityTroops', factionId, cityId, officerId })} run={() => onCommand({ type: 'refillCityTroops', factionId, cityId, officerId })} /></div></div>}
         <label className="check-field">
           <input type="checkbox" data-testid="input-with-troops" checked={withTroops} onChange={(event) => setWithTroops(event.currentTarget.checked)} />
           随身带兵调动

@@ -376,6 +376,13 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 @media (max-width: 540px) {
   .codex-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.danger-toggle { position: absolute; right: 8px; bottom: 8px; z-index: 3; background: #271d29; color: #e7c98e; border: 1px solid #9a5964; padding: 5px 9px; }
+.tile-terrain-bar { position: absolute; left: 8px; bottom: 8px; z-index: 3; background: #1c2824e8; color: #f2d59a; border: 1px solid #93734a; padding: 5px 9px; font-size: .78rem; }
+.battle-fe-forecast { display: grid; gap: 4px; margin: 8px 0; padding: 8px; border: 1px solid #806744; background: #1a2420; color: #e6d5ab; font-size: .8rem; }
+.unit-defeated { display: block; opacity: .55; padding: 3px 6px; font-size: .75rem; }
+.military-troop-summary { display: grid; gap: 7px; padding: 8px; border: 1px solid #806744; background: #1a2420; }
+.military-troop-summary .under-strength { border-color: #bf775d; color: #f0ba94; }
+.skip-fx-standby { margin: 4px 0; font-size: .75rem; }
 
 :root {
   --lacquer-950: #101913;

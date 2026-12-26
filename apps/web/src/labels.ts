@@ -210,6 +210,15 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-battle-end-turn': return '战术行动权已交接。';
     case 'event-battle-withdrawal': return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
     case 'event-burning-tick': return `灼烧造成 ${metric('damage') ?? 0} 点伤害。`;
+    case 'event-unit-captured': return `${actor}兵败被俘，已押入敌营。`;
+    case 'event-unit-killed': return `${actor}战死沙场，军械随之散失。`;
+    case 'event-unit-routed': return `${actor}阵脚溃散，已退出战场。`;
+    case 'event-supply-starvation': return `${text('factionId') ? factionName(state, text('factionId')!) : '一方'}断粮，士气受挫并发生 ${metric('attrition') ?? 0} 人损耗。`;
+    case 'event-defender-supply-consumed': return `守城粮仓消耗 ${metric('amount') ?? 0}，尚余 ${metric('remaining') ?? 0}。`;
+    case 'event-defender-supply-burn': return `粮仓遭焚，守城军粮减少 ${metric('amount') ?? 0}。`;
+    case 'event-gate-defense-counter': return `城门守军放箭反击，攻军损兵 ${metric('damage') ?? 0}。`;
+    case 'event-item-use': return `${actor}取出军中药物，补回兵力并恢复体力。`;
+    case 'event-garrison-mobilized': return `${city ?? '城池'}紧急动员预备守军，补入守将麾下。`;
     case 'event-delegation-executed': return `${city ?? '城池'}委任执行：${commandLabel(text('command') ?? '')}。`;
     case 'event-truce-agreed': return text('factionId') && text('targetFactionId') ? `${factionName(state, text('factionId')!)}与${factionName(state, text('targetFactionId')!)}遣使盟约，议停战 ${metric('durationMonths') ?? '数'} 月。` : '两方势力已达成停战协议，暂罢干戈。';
     case 'event-truce-expired': return '盟约期满，停战协议已到期。';
