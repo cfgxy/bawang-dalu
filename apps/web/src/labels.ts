@@ -48,7 +48,7 @@ export const tacticEffect = {
 export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', pacifyCity: '安抚民心', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
 const commandLabels: Record<Command['type'], string> = {
   ...domesticLabel, transportSupply: '运输粮草', tradeFood: '米市交易', assignTroops: '编练部队', moveOfficer: '调动将领', searchCity: '寻访名士', rewardOfficer: '赏赐将领', recruitOfficer: '招募将领', transferEquipment: '调配装备',
-  changeTroopType: '更换兵种', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任', setRearDelegation: '设定后方委任', clearRearDelegation: '解除后方委任',
+  changeTroopType: '更换兵种', refillCityTroops: '补充兵力', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任', setRearDelegation: '设定后方委任', clearRearDelegation: '解除后方委任',
   proposeTruce: '提议停战', demandSurrender: '劝降势力', persuadePrisoner: '说服俘虏', releasePrisoner: '释放俘虏', dismissPrisoner: '遣散俘虏',
   dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
   battleMove: '移动', battleAttack: '攻击', battleUseTactic: '施计', battleChallengeDuel: '发起单挑',
@@ -85,6 +85,7 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'development unavailable': '金钱不足，无法发展。', 'invalid transport': '选择相邻己方城市，且运输量不能超过粮草。',
   'invalid recruit': '需有空位的己方城市和在野将领。', 'invalid equipment transfer': '需选择装备和己方驻守将领。',
   'invalid troop type change': '须选择己方驻守将领。', 'batch only modernized': '仅现代改良支持批量内政。',
+  '驻将均已满编': '驻将均已满编。', '城中无预备守军，请先征募守军': '城中无预备守军，请先征募守军。', '粮草不足': '粮草不足。',
   'empty batch': '请先选择城市或将命令加入队列。', 'unsupported batch command': '批量内政只支持农田、商贸、城防及征募。',
   'batch precheck failed': '队列整体未通过预检；请检查城市归属、资源和剩余命令。',
   'undo sealed': '撤销已封口：没有可撤销命令，或已交权、进入战斗、读取存档。',

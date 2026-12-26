@@ -49,6 +49,15 @@ export function deserializeSave(payload: string): SaveEnvelope {
 }
 export function loadSave(payload: string): State {
   const envelope = deserializeSave(payload); const state = { ...(envelope.state as State), prng: restorePrng(envelope.prng), undoState: null };
+  if (state.battle && (state.battle.ruleset === 'v3-p1' || state.battle.ruleset === 'v3-p2' || state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2')) {
+    state.battle.attackerStarveRounds ??= 0;
+    state.battle.defenderStarveRounds ??= 0;
+    if (state.battle.defenderSupply !== undefined) state.battle.defenderFoodConsumed ??= 0;
+    for (const unit of state.battle.units) {
+      unit.eliminated ??= false;
+      unit.maxTroops ??= unit.initialTroops ?? unit.troops;
+    }
+  }
   if (envelope.saveVersion < 3 && !state.ruleset) Object.defineProperty(state, 'ruleset', { value: 'v2', writable: true, configurable: true, enumerable: false });
   if (state.battle && envelope.saveVersion < 3 && !state.battle.ruleset) Object.defineProperty(state.battle, 'ruleset', { value: 'v2', writable: true, configurable: true, enumerable: false });
   return state;
