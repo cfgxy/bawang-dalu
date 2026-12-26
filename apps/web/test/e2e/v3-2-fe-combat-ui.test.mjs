@@ -54,6 +54,22 @@ test(`v3.2 FE combat UI (${browser})`, async (t) => {
     }
     if (proofDir) await game.page.screenshot({ path: join(proofDir, '01-military-refill-1280x720.png'), animations: 'disabled' });
     await enterSiege(game);
+    const unitButtons = game.page.locator('[data-testid^="unit-btn-"]');
+    assert.ok(await unitButtons.count() >= 2, 'siege should expose at least two live unit cards');
+    const firstUnit = unitButtons.first();
+    assert.match(await firstUnit.innerText(), /[械矢] \d+\/\d+/);
+    assert.match(await firstUnit.innerText(), /药 ×\d+/);
+    const firstBox = await firstUnit.boundingBox();
+    assert.ok(firstBox, 'first unit card must have a geometry box');
+    for (const child of await firstUnit.locator(':scope > *').all()) {
+      const childBox = await child.boundingBox();
+      if (!childBox) continue;
+      assert.ok(childBox.y >= firstBox.y - 1 && childBox.y + childBox.height <= firstBox.y + firstBox.height + 1,
+        `unit child overflow: ${JSON.stringify({ childBox, firstBox })}`);
+    }
+    const secondBox = await unitButtons.nth(1).boundingBox();
+    assert.ok(secondBox && firstBox.y + firstBox.height <= secondBox.y + 1,
+      `unit cards overlap: ${JSON.stringify({ firstBox, secondBox })}`);
     for (const id of ['supply-left', 'defender-supply-left', 'battle-toggle-danger', 'battle-tile-terrain-bar']) assert.equal(await game.get(id).isVisible(), true, id);
     assert.equal(await game.attr('battle-toggle-danger', 'aria-pressed'), 'false');
     await game.click('battle-toggle-danger');
@@ -70,6 +86,13 @@ test(`v3.2 FE combat UI (${browser})`, async (t) => {
     await game.page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await game.get('battle-toggle-danger').isVisible(), true);
     assert.equal(await game.get('battle-tile-terrain-bar').isVisible(), true);
+    const mobileBoard = await game.get('battle-map-city-023').boundingBox();
+    const mobileTerrain = await game.get('battle-tile-terrain-bar').boundingBox();
+    const inspector = await game.get('inspector-panel').boundingBox();
+    assert.ok(mobileBoard && mobileTerrain && mobileBoard.y + mobileBoard.height <= mobileTerrain.y + 4,
+      `mobile board must end above terrain bar: ${JSON.stringify({ mobileBoard, mobileTerrain })}`);
+    assert.ok(mobileTerrain && inspector && mobileTerrain.y + mobileTerrain.height <= inspector.y + 1,
+      `terrain bar must end before inspector: ${JSON.stringify({ mobileTerrain, inspector })}`);
     if (proofDir) await game.page.screenshot({ path: join(proofDir, '03-fe-siege-390x844.png'), animations: 'disabled' });
   });
   if (proofDir) {
