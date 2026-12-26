@@ -41,7 +41,7 @@ export function OfficerCodex({ mode, state, viewerFactionId }: { mode: Mode; sta
       const portrait = { id: entry.id, name: entry.name, troopType: entry.troopType, archetype: 'civil', baseAttributes: entry.attributes } as Officer;
       const sourceRef = state?.officers.find((officer) => officer.id === entry.id)?.sourceRef ?? ('sourceRef' in entry && typeof entry.sourceRef === 'string' ? entry.sourceRef : undefined);
       return <article data-testid={`codex-entry-${entry.id}`} className="codex-entry" key={entry.id}>
-        <OfficerPortrait officer={portrait} size={58} eager={false} /><div className="codex-entry-title"><strong>{entry.name}</strong>{entry.courtesyName && <small>字 {entry.courtesyName}</small>}</div>
+        <OfficerPortrait officer={portrait} size={58} eager={result.entries.indexOf(entry) < 9} /><div className="codex-entry-title"><strong>{entry.name}</strong>{entry.courtesyName && <small>字 {entry.courtesyName}</small>}</div>
         {entry.traitId && <p className="officer-trait-badge"><strong>{traitLabel[entry.traitId as keyof typeof traitLabel]}</strong><span>{traitDescription[entry.traitId as keyof typeof traitDescription]}</span></p>}
         <dl className="codex-attributes">{attributes.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{entry.attributes[key]}</dd></div>)}</dl>
         <p>{troopLabel[entry.troopType]} · {entry.tacticIds.map((id) => state?.tactics.find((tactic) => tactic.id === id)?.name ?? tacticNameLabel[id] ?? '计谋').join('、')}</p>

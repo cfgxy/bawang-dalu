@@ -132,6 +132,14 @@ test(`v3-p1 battle canvas fire metadata and wind controls (${browser})`, async (
       assert.equal(await game.page.locator('[data-testid^="tile-btn-"][data-state="burning"]').count() > 0, true, 'seed 2 fire tactic should start a fire on a legal target');
       assert.ok((await game.get('wind-override').count()) <= 1);
       await game.page.screenshot({ path: shot, animations: 'disabled' });
+      if (process.env.V3_UI_AUDIT_PROOF_DIR) {
+        const proofDir = resolve(process.env.V3_UI_AUDIT_PROOF_DIR);
+        await mkdir(proofDir, { recursive: true });
+        await game.page.screenshot({ path: join(proofDir, '09-battle-1280x720.png'), animations: 'disabled' });
+        await game.page.setViewportSize({ width: 390, height: 844 });
+        await game.page.screenshot({ path: join(proofDir, '08-battle-390x844.png'), animations: 'disabled' });
+        await game.page.setViewportSize(SMALL);
+      }
       const digestBefore = await game.digest();
       if (await game.get('skip-fx').count()) {
         await game.click('skip-fx');
@@ -175,6 +183,13 @@ test(`v3-p1 battle canvas fire metadata and wind controls (${browser})`, async (
       for (const portrait of await duelPortraits.all()) assert.equal((await portrait.boundingBox()).width, 140);
       await game.command('duel-action-steady', { type: 'duelAction', factionId: game.playerFactionId, action: 'steady' });
       await game.page.screenshot({ path: duelShot, animations: 'disabled' });
+      if (process.env.V3_UI_AUDIT_PROOF_DIR) {
+        const proofDir = resolve(process.env.V3_UI_AUDIT_PROOF_DIR);
+        await mkdir(proofDir, { recursive: true });
+        await game.page.setViewportSize({ width: 390, height: 844 });
+        await game.page.screenshot({ path: join(proofDir, '10-duel-390x844.png'), animations: 'disabled' });
+        await game.page.setViewportSize(SMALL);
+      }
       const digest = await game.digest();
       await game.click('skip-fx');
       assert.equal(await game.digest(), digest, 'duel skip-fx is purely presentational');

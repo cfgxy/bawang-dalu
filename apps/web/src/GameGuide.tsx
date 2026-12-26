@@ -61,7 +61,7 @@ export function NewGame({ seed, seedValid, mode, scenario, ruleset, gameRules = 
           </button>)}
         </div></fieldset>
         <div className="intro-settings">
-          <label className="field">对局种子（0–4294967295）<input data-testid="seed-input" type="number" required min={0} max={4294967295} step={1} value={seed} onChange={(event) => onSeed(event.currentTarget.value)} /></label>
+          <label className="field">对局种子 <small>0–4294967295</small><input data-testid="seed-input" type="number" required min={0} max={4294967295} step={1} value={seed} onChange={(event) => onSeed(event.currentTarget.value)} /></label>
           {mode === 'modernized' && <fieldset><legend>电脑难度</legend><div className="actions two">
             {difficulties.map((item) => <button type="button" key={item} data-testid={`ai-diff-${item}`} aria-pressed={difficulty === item} onClick={() => setDifficulty(item)}>{aiDifficultyLabel[item]}</button>)}
           </div></fieldset>}

@@ -1,5 +1,5 @@
 :root {
-  font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+  font-family: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --paper-0: #151A1B; --paper-1: #202827; --paper-2: #2B332E;
   --ink-strong: #F4E6C5; --ink-muted: #B6B39F; --seal-red: #B3473C;
   --bronze: #C6A15B; --river: #82C8C0; --road: #C5A96A; --friendly: #69C5B4; --enemy: #D0785E;
@@ -10,15 +10,17 @@
   color: var(--ink); background: var(--paper-0); color-scheme: dark; font-synthesis: none;
 }
 * { box-sizing: border-box; }
+html, body, #root { max-width: 100%; overflow-x: clip; }
 body { margin: 0; }
 h1, h2, h3, p, dl, dd, ol { margin: 0; }
 h1, h2, h3, .brand strong { font-family: var(--title); color: var(--ink-strong); }
 progress { accent-color: var(--bronze); }
 fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 button, select, input, textarea { font: inherit; color: var(--ink); background: #252D28; border: 1px solid var(--line); border-radius: 4px; min-width: 0; }
-button, select, input { min-height: 32px; }
+button, select, input:not([type=checkbox]):not([type=radio]) { min-height: 32px; }
 button { padding: 4px 9px; font-weight: 650; cursor: pointer; transition: background-color var(--motion-ms, 320ms), border-color var(--motion-ms, 320ms), box-shadow var(--motion-ms, 320ms); }
-select, input, textarea { padding: 4px 7px; width: 100%; }
+select, input:not([type=checkbox]):not([type=radio]), textarea { padding: 4px 7px; width: 100%; }
+input[type=checkbox], input[type=radio] { width: 17px; height: 17px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--bronze); cursor: pointer; vertical-align: middle; }
 button:disabled, select:disabled, input:disabled { color: #AAA895; background: #282D29; border-color: #4A4E40; cursor: not-allowed; }
 button:hover:not(:disabled) { background: #3A453A; border-color: var(--bronze); }
 button[aria-pressed=true], button[data-selected=actor] { border-color: var(--bronze); box-shadow: inset 0 0 0 1px var(--bronze); }
@@ -146,7 +148,7 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .officer-stats dd > span, .duel-martial b { font-variant-numeric: tabular-nums; color: var(--ink); }
 .field { display: grid; gap: 2px; align-content: start; color: var(--muted); font-size: .83rem; }
 .command-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-.actions { display: grid; gap: 5px; min-width: 0; align-items: end; }
+.actions { display: grid; gap: 5px; min-width: 0; align-items: stretch; }
 .actions.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .actions.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .action-wrap { display: block; min-width: 0; }
@@ -318,6 +320,67 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
   .inspector .actions, .batch { gap: 4px; }
   .turn-footer { bottom: -7px; }
 }
+
+.shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector { --muted: #5A5240; --ink: #25271F; --line: #8D7D5C; }
+.shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector .roster-chip { background: #E4D6B5; color: #25271F; border-color: #9C8B64; }
+.shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector .city-roster { max-height: min(210px, 28vh); overflow: auto; }
+.shell[data-ruleset^=v3-]:has(.tactical-art) .map-art.tactical-art { aspect-ratio: 9 / 7; width: min(100%, calc((100% * 9) / 7)); height: auto; max-height: 100%; justify-self: center; }
+.search-clue { max-height: min(265px, 42dvh); overflow: auto; }
+.atlas-art { touch-action: none; }
+.intro-settings .field { white-space: nowrap; }
+.intro-settings .field small { margin-left: 4px; font-size: .75rem; font-weight: 400; color: var(--muted); }
+.codex-attributes { min-width: 0; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+@media (min-width: 720px) {
+  .intro:has(.newgame-rules) .intro-actions { grid-template-columns: 1.25fr repeat(5, minmax(0, 1fr)); }
+  .intro:has(.newgame-rules) .intro-actions button { white-space: nowrap; }
+}
+@media (max-width: 719px) {
+  .intro:has(.newgame-rules) .intro-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .intro:has(.newgame-rules) .intro-actions [data-testid=btn-start-game] { grid-column: 1 / -1; min-height: 44px; }
+  .intro [data-testid=ruleset-choice] { flex-wrap: wrap; }
+  .intro [data-testid=ruleset-choice] .actions { flex-wrap: wrap; }
+  .intro .scenario-choices { grid-template-columns: 1fr; }
+  .intro .intro-settings { align-items: end; }
+  .intro .intro-settings > label:first-child { white-space: nowrap; }
+  .shell[data-ruleset^=v3-] > .hud { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 2px 6px; padding: 4px 6px; overflow: hidden; }
+  .shell[data-ruleset^=v3-] > .hud dl { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; }
+  .shell[data-ruleset^=v3-] > .hud dl > div:nth-child(n) { display: block; padding-inline: 3px; }
+  .shell[data-ruleset^=v3-] > .hud .season-income-bar { grid-column: 2; grid-row: 1; min-width: 0; width: auto; }
+  .shell[data-ruleset^=v3-] > .hud .hud-actions { grid-column: 1 / -1; grid-row: 2; min-width: 0; overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; font-size: .78rem; scrollbar-width: thin; }
+  .shell[data-ruleset^=v3-] > .hud .hud-actions button { min-height: 34px; }
+  .shell[data-ruleset^=v3-] .inspector { top: 8px; width: min(230px, 62vw); max-height: min(148px, 22vh); }
+  .atlas-controls { left: 6px; right: 6px; top: auto; bottom: 112px; max-width: calc(100vw - 12px); overflow-x: auto; }
+  .atlas-controls button { min-height: 36px; font-size: .78rem; white-space: nowrap; }
+  .strategic-dock { width: calc(100vw - 8px); max-width: calc(100vw - 8px); overflow-x: auto; justify-content: flex-start; }
+  .strategic-dock > button { flex: 1 0 48px; }
+  .strategic-dock .dock-end { flex: 0 0 55px; margin-left: 2px; }
+  .strategic-dock .dock-end button { min-width: 55px; min-height: 44px; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) { grid-template-rows: auto minmax(0, 1fr); }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) .stage .map-art.tactical-art { width: min(100%, calc((100% * 9) / 7)); height: auto; min-height: 0; aspect-ratio: 9 / 7; }
+  .melee-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); inset-inline: 4px; font-size: .78rem; }
+  .duel-inline { width: calc(100vw - 16px); max-height: 82dvh; padding: 8px; }
+  .duel-inline .duel-matchup { gap: 4px; padding: 5px; }
+  .duel-inline .duel-side { padding: 5px; }
+  .duel-inline .duel-side > .officer-portrait { width: min(96px, 22vw); height: auto; aspect-ratio: 1; }
+  .duel-inline .duel-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .custom-flag-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .codex-controls [data-testid=codex-filter] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .codex-controls [data-testid=codex-filter] input { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .custom-flag-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  .codex-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .custom-attributes { grid-template-columns: minmax(0, 1fr); }
+  .actions.three { grid-template-columns: minmax(0, 1fr); }
+  .result-card { max-height: min(265px, 42dvh); overflow: auto; }
+}
 @media (max-width: 920px) {
   .hud { flex-wrap: wrap; }
   .hud dl { order: 3; flex-basis: 100%; }
@@ -351,7 +414,7 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .city-button[data-layer-force=false] { box-shadow: none; }
 .atlas-art { overflow: hidden; background: #D1BE93; border: 0; border-radius: 0; }
 .atlas-art canvas { filter: none; }
-.shell[data-ruleset^=v3-] { grid-template-rows: 44px minmax(0, 1fr); gap: 0; padding: 0; min-height: 0; background: #D1BE93; }
+.shell[data-ruleset^=v3-] { grid-template-rows: auto minmax(0, 1fr); gap: 0; padding: 0; min-height: 0; width: 100%; max-width: 100vw; overflow: hidden; background: #D1BE93; }
 .shell[data-ruleset^=v3-] > .hud { z-index: 8; gap: 12px; min-height: 44px; padding: 3px 10px; border: 0; border-bottom: 1px solid #77684B; border-radius: 0; box-shadow: none; color: #25271F; background: #D1BE93; }
 .shell[data-ruleset^=v3-] > .hud .brand { display: none; }
 .shell[data-ruleset^=v3-] > .hud dl { grid-template-columns: repeat(5, max-content); gap: 4px; }
@@ -363,7 +426,7 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .shell[data-ruleset^=v3-] > .layout { display: block; }
 .shell[data-ruleset^=v3-] .stage { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 0; background: #D1BE93; box-shadow: none; }
 .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .stage-heading, .shell[data-ruleset^=v3-] .stage-key, .shell[data-ruleset^=v3-] .map-grammar, .shell[data-ruleset^=v3-] .settlement-banner { display: none; }
-.shell[data-ruleset^=v3-] .stage .map-art { position: absolute; inset: 44px 0 0; min-height: 0; margin: 0; }
+.shell[data-ruleset^=v3-] .stage .map-art { position: absolute; inset: 0; min-height: 0; margin: 0; }
 .shell[data-ruleset^=v3-] .inspector { position: absolute; z-index: 6; left: 10px; top: 52px; width: min(268px, 25vw); max-height: min(165px, 24vh); display: block; padding: 6px; overflow: auto; border: 1px solid #77684B; border-radius: 4px; box-shadow: 0 3px 12px #352D1A42; background: #EEE2C8E8; color: #25271F; font-size: .72rem; }
 .shell[data-ruleset^=v3-] .inspector h2, .shell[data-ruleset^=v3-] .inspector h3 { color: #25271F; }
 .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector > :not(.city-overview):not(.city-roster):not(.city-facts-detail):not(.officer-detail) { display: none; }
@@ -373,35 +436,31 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
 .intro [data-testid=ruleset-choice] .actions { display: flex; gap: 4px; }
 .intro [data-testid=ruleset-choice] button { min-height: 30px; padding: 2px 8px; font-size: .76rem; }
 .newgame-rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 3px 9px; padding: 6px 8px; }
-.newgame-rules > label { display: flex; align-items: center; gap: 5px; font-size: .77rem; white-space: nowrap; }
-.newgame-rules small { color: var(--muted); font-size: .64rem; white-space: normal; }
-.resource-tier { display: flex; gap: 9px; grid-column: 1 / -1; }
-.resource-tier label { display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; }
-.intro:has(.newgame-rules) .intro-card { width: min(820px, 100%); padding: 14px 18px; gap: 6px; }
-.intro:has(.newgame-rules) form { gap: 6px; }
-.intro:has(.newgame-rules) .intro-card > p { margin: 0; font-size: .82rem; }
+.newgame-rules > label { display: flex; align-items: flex-start; gap: 6px; font-size: .8rem; white-space: normal; }
+.newgame-rules > label input { margin-top: 2px; }
+.newgame-rules small { color: var(--muted); font-size: .75rem; white-space: normal; }
+.resource-tier { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; grid-column: 1 / -1; }
+.resource-tier label { display: inline-flex; align-items: center; gap: 4px; font-size: .78rem; white-space: nowrap; }
+.intro:has(.newgame-rules) { place-items: start center; padding: 4px; }
+.intro:has(.newgame-rules) .intro-card { width: min(980px, 100%); padding: 8px 12px; gap: 3px; }
+.intro:has(.newgame-rules) form { gap: 3px; }
+.intro:has(.newgame-rules) .intro-card > p { margin: 0; font-size: .82rem; line-height: 1.25; }
 .intro:has(.newgame-rules) .historical-note { display: none; }
 .intro:has(.newgame-rules) .chapter-title { margin: 0; font-size: 1rem; }
-.intro:has(.newgame-rules) .faction-choice { min-height: 58px; padding: 5px 8px; }
 .intro:has(.newgame-rules) .faction-choice .officer-emblem { width: 34px; height: 34px; }
-.intro:has(.newgame-rules) .intro-settings { grid-template-columns: 1fr 1fr; }
-.intro:has(.newgame-rules) .mode-choice { min-height: 44px; padding: 5px 7px; }
-.intro:has(.newgame-rules) .intro-actions { grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr)); }
-.intro:has(.newgame-rules) { place-items: start center; padding: 4px; }
-.intro:has(.newgame-rules) .intro-card { padding: 8px 12px; gap: 3px; }
-.intro:has(.newgame-rules) form { gap: 3px; }
+.intro:has(.newgame-rules) .intro-settings { grid-template-columns: 1fr 1fr; gap: 4px; }
+.intro:has(.newgame-rules) .intro-actions { grid-template-columns: 1.25fr repeat(5, minmax(0, 1fr)); }
 .intro:has(.newgame-rules) .intro-heading .campaign-seal { font-size: .72rem; }
 .intro:has(.newgame-rules) h1 { font-size: 1.7rem; }
-.intro:has(.newgame-rules) .intro-card > p { line-height: 1.25; }
 .intro:has(.newgame-rules) .faction-choices { gap: 3px; }
 .intro:has(.newgame-rules) .faction-choice { min-height: 46px; gap: 5px; padding: 3px 5px; }
 .intro:has(.newgame-rules) .faction-choice img { width: 30px; height: 30px; }
-.intro:has(.newgame-rules) .faction-choice small { font-size: .66rem; line-height: 1.15; }
+.intro:has(.newgame-rules) .faction-choice small { font-size: .75rem; line-height: 1.15; }
 .intro:has(.newgame-rules) .mode-choice { gap: 1px; min-height: 38px; padding: 3px 5px; }
-.intro:has(.newgame-rules) .mode-choice span { font-size: .68rem; line-height: 1.15; }
+.intro:has(.newgame-rules) .mode-choice span { font-size: .75rem; line-height: 1.15; }
 .intro:has(.newgame-rules) .intro-settings { gap: 4px; }
 .intro:has(.newgame-rules) .newgame-rules { gap: 1px 6px; padding: 3px 6px; }
-.intro:has(.newgame-rules) .intro-actions button { min-height: 30px; padding: 3px 5px; font-size: .74rem; }
+.intro:has(.newgame-rules) .intro-actions button { min-height: 32px; padding: 3px 5px; font-size: .75rem; white-space: nowrap; }
 .battle-formations { display: grid; gap: 4px; padding: 4px 0; border-bottom: 1px solid #68746A; color: #F2E4C5; font-size: .73rem; }
 .battle-formations > div, .formation-picks { display: flex; gap: 3px; }
 .battle-formations button, .formation-picks button { min-height: 25px; flex: 1; padding: 2px 4px; font-size: .68rem; }
@@ -586,4 +645,22 @@ button.primary:hover:not(:disabled) { background: #F3D8A3; }
   .intro .faction-choices { gap: 4px; }
   .intro .faction-choice { padding: 4px 6px; }
   .intro .intro-actions { gap: 4px; }
+}
+@media (max-width: 719px) {
+  .intro:has(.newgame-rules) .intro-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .intro:has(.newgame-rules) .intro-actions [data-testid=btn-start-game] { grid-column: 1 / -1; min-height: 44px; }
+  .intro:has(.newgame-rules) fieldset:first-of-type .actions.two { grid-template-columns: minmax(0, 1fr); }
+  .shell[data-ruleset^=v3-] > .hud { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 2px 6px; padding: 4px 6px; overflow: hidden; }
+  .shell[data-ruleset^=v3-] > .hud dl { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; }
+  .shell[data-ruleset^=v3-] > .hud dl > div:nth-child(n) { display: block; padding-inline: 3px; }
+  .shell[data-ruleset^=v3-] > .hud dl dt { display: inline; }
+  .shell[data-ruleset^=v3-] > .hud .season-income-bar { grid-column: 2; grid-row: 1; min-width: 0; width: auto; }
+  .shell[data-ruleset^=v3-] > .hud .hud-actions { grid-column: 1 / -1; grid-row: 2; min-width: 0; overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; font-size: .78rem; scrollbar-width: thin; }
+  .shell[data-ruleset^=v3-] > .hud .hud-actions button { display: block; min-height: 34px; }
+  .atlas-controls { top: auto; bottom: 112px; }
+  .shell[data-ruleset^=v3-] .inspector { max-height: min(148px, 22vh); }
+  .strategic-dock { position: fixed; z-index: 20; bottom: 8px; width: calc(100vw - 8px); max-width: calc(100vw - 8px); overflow-x: auto; }
+}
+@media (max-width: 900px), (max-height: 460px) {
+  .shell[data-ruleset^=v3-]:has(.tactical-art) .stage .map-art.tactical-art { width: min(100%, calc(55dvh * 9 / 7)); height: auto; min-height: 0; max-height: 55dvh; aspect-ratio: 9 / 7; }
 }
