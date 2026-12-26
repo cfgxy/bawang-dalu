@@ -48,10 +48,10 @@ export const tacticEffect = {
 export const domesticLabel = { developFarm: '发展农田', developCommerce: '发展商贸', pacifyCity: '安抚民心', buildDefense: '修筑城防', levyTroops: '征募守军' } as const;
 const commandLabels: Record<Command['type'], string> = {
   ...domesticLabel, transportSupply: '运输粮草', tradeFood: '米市交易', assignTroops: '编练部队', moveOfficer: '调动将领', searchCity: '寻访名士', rewardOfficer: '赏赐将领', recruitOfficer: '招募将领', transferEquipment: '调配装备',
-  changeTroopType: '更换兵种', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任', setRearDelegation: '设定后方委任', clearRearDelegation: '解除后方委任',
+  changeTroopType: '更换兵种', refillCityTroops: '补充兵力', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任', setRearDelegation: '设定后方委任', clearRearDelegation: '解除后方委任',
   proposeTruce: '提议停战', demandSurrender: '劝降势力', persuadePrisoner: '说服俘虏', releasePrisoner: '释放俘虏', dismissPrisoner: '遣散俘虏',
   dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
-  battleMove: '移动', battleAttack: '攻击', battleUseTactic: '施计', battleChallengeDuel: '发起单挑',
+  battleMove: '移动', battleAttack: '攻击', battleUseTactic: '施计', battleUseItem: '使用药物', battleChallengeDuel: '发起单挑',
   battleRespondDuel: '回应单挑', duelAction: '单挑招式', battleRetreat: '撤退', battleEndTurn: '结束战术回合',
   battleBorrowWind: '借风', battleQuenchWater: '水计灭火', battleDouseFire: '扑火', battleChangeFormation: '更换阵型',
 };
@@ -85,6 +85,7 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'development unavailable': '金钱不足，无法发展。', 'invalid transport': '选择相邻己方城市，且运输量不能超过粮草。',
   'invalid recruit': '需有空位的己方城市和在野将领。', 'invalid equipment transfer': '需选择装备和己方驻守将领。',
   'invalid troop type change': '须选择己方驻守将领。', 'batch only modernized': '仅现代改良支持批量内政。',
+  '驻将均已满编': '驻将均已满编。', '城中无预备守军，请先征募守军': '城中无预备守军，请先征募守军。', '粮草不足': '粮草不足。',
   'empty batch': '请先选择城市或将命令加入队列。', 'unsupported batch command': '批量内政只支持农田、商贸、城防及征募。',
   'batch precheck failed': '队列整体未通过预检；请检查城市归属、资源和剩余命令。',
   'undo sealed': '撤销已封口：没有可撤销命令，或已交权、进入战斗、读取存档。',
@@ -209,6 +210,15 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-battle-end-turn': return '战术行动权已交接。';
     case 'event-battle-withdrawal': return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
     case 'event-burning-tick': return `灼烧造成 ${metric('damage') ?? 0} 点伤害。`;
+    case 'event-unit-captured': return `${actor}兵败被俘，已押入敌营。`;
+    case 'event-unit-killed': return `${actor}战死沙场，军械随之散失。`;
+    case 'event-unit-routed': return `${actor}阵脚溃散，已退出战场。`;
+    case 'event-supply-starvation': return `${text('factionId') ? factionName(state, text('factionId')!) : '一方'}断粮，士气受挫并发生 ${metric('attrition') ?? 0} 人损耗。`;
+    case 'event-defender-supply-consumed': return `守城粮仓消耗 ${metric('amount') ?? 0}，尚余 ${metric('remaining') ?? 0}。`;
+    case 'event-defender-supply-burn': return `粮仓遭焚，守城军粮减少 ${metric('amount') ?? 0}。`;
+    case 'event-gate-defense-counter': return `城门守军放箭反击，攻军损兵 ${metric('damage') ?? 0}。`;
+    case 'event-item-use': return `${actor}取出军中药物，补回兵力并恢复体力。`;
+    case 'event-garrison-mobilized': return `${city ?? '城池'}紧急动员预备守军，补入守将麾下。`;
     case 'event-delegation-executed': return `${city ?? '城池'}委任执行：${commandLabel(text('command') ?? '')}。`;
     case 'event-truce-agreed': return text('factionId') && text('targetFactionId') ? `${factionName(state, text('factionId')!)}与${factionName(state, text('targetFactionId')!)}遣使盟约，议停战 ${metric('durationMonths') ?? '数'} 月。` : '两方势力已达成停战协议，暂罢干戈。';
     case 'event-truce-expired': return '盟约期满，停战协议已到期。';

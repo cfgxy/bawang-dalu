@@ -2,6 +2,7 @@ import type { Battle, BattleUnit, FireRoot, SimEvent, State, WindDir } from './t
 import { tacticTierForIntellect } from './m1Formulas.js';
 import { hasTriggeredTrait, markTraitTriggered, traitIdForOfficer } from './v3Traits.js';
 import { activeFormation, formationProfiles } from './v3Formations.js';
+import { resolveZeroTroopUnits } from './battle.js';
 
 type Point = { x: number; y: number };
 type Side = 'attacker' | 'defender';
@@ -73,6 +74,7 @@ function ensureRoundLedgers(battle: Battle) {
 function applyFireDamage(state: State, unit: BattleUnit, requested: number, moraleLoss: number, sourceId: string, rootId: string | null, tileId: string, reason: string) {
   const battle = state.battle!; ensureRoundLedgers(battle);
   let damageRequest = requested;
+  if (tileAt(battle, unit)?.terrain === 'forest') damageRequest = Math.floor(damageRequest * 1.3);
   if (battle.ruleset === 'v3-p2' && reason === 'sustain') {
     const formation = activeFormation(battle, unit.factionId, battle.commanderIds?.[unit.factionId ?? '']);
     if (formation) damageRequest = Math.max(0, Math.floor(damageRequest * (1 + formationProfiles[formation].fire / 100)));
@@ -284,6 +286,11 @@ function spreadAndDamage(state: State, oldBurning: ReturnType<typeof activeFire>
     for(const point of [{x:tile.x,y:tile.y},{x:tile.x+1,y:tile.y},{x:tile.x-1,y:tile.y},{x:tile.x,y:tile.y+1},{x:tile.x,y:tile.y-1}]){
       for(const unit of battle.units.filter((item)=>item.troops>0&&item.x===point.x&&item.y===point.y).sort((a,b)=>a.id.localeCompare(b.id)))events.push(applyFireDamage(state,unit,adjustedDamage(unit,state,.04),6,tile.rootId??'',tile.rootId??'',key(point),'depot-blast'));
     }
+    if (battle.defenderSupply !== undefined) {
+      const burn = Math.max(30, Math.ceil((battle.defenderSupplyInitial ?? battle.defenderSupply) * .4));
+      battle.defenderSupply = Math.max(0, battle.defenderSupply - burn);
+      events.push(fireEvent(state,'event-defender-supply-burn',{tileId:key(tile),amount:burn,remaining:battle.defenderSupply}));
+    }
     events.push(fireEvent(state,'depot-blast',{rootId:tile.rootId,tileId:key(tile),sourceId:tile.rootId,reason:'warehouse',before:false,after:true}));
   }
   return events;
@@ -298,8 +305,24 @@ export function advanceV3Environment(state: State) {
     if(tile.wetThrough===round)tile.wetThrough=null;
   }
   if(battle.windOverride){battle.windOverride.remainingEnvSteps-=1;if(battle.windOverride.remainingEnvSteps<=0)battle.windOverride=null;}
-  for(const unit of battle.units){unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);}
-  if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0).reduce((sum,unit)=>sum+unit.troops,0);const use=Math.ceil(alive/50);battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
+  for(const unit of battle.units){if(unit.eliminated){unit.acted=true;continue;}unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);const tile=tileAt(battle,unit);const ownCamp=unit.factionId===battle.attackerFactionId&&battle.attackerCamp||unit.factionId===battle.defenderFactionId&&battle.defenderCamp;if(tile?.terrain==='camp'&&ownCamp&&tile.x===ownCamp.x&&tile.y===ownCamp.y)unit.morale=Math.min(100,(unit.morale??80)+5);}
+  if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=Math.max(1,Math.ceil(alive/30));battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
+  if(battle.defenderSupply!==undefined&&battle.type==='siege'){const alive=battle.units.filter((unit)=>unit.factionId===battle.defenderFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=Math.max(1,Math.ceil(alive/45));const consumed=Math.min(use,battle.defenderSupply);battle.defenderSupply=Math.max(0,battle.defenderSupply-use);battle.defenderFoodConsumed=(battle.defenderFoodConsumed??0)+consumed;events.push({type:'event-defender-supply-consumed',step:state.step+1,amount:consumed,remaining:battle.defenderSupply});}
+  const starve=(side:'attacker'|'defender')=>{
+    const supply=side==='attacker'?battle.attackerSupply:battle.defenderSupply;
+    if(supply!==0)return;
+    if(side==='attacker')battle.attackerStarveRounds=(battle.attackerStarveRounds??0)+1;
+    else battle.defenderStarveRounds=(battle.defenderStarveRounds??0)+1;
+    const factionId=side==='attacker'?battle.attackerFactionId:battle.defenderFactionId;
+    for(const unit of battle.units.filter((item)=>item.factionId===factionId&&item.troops>0&&!item.eliminated)){
+      unit.morale=Math.max(0,(unit.morale??80)-18);
+      unit.troops=Math.max(0,unit.troops-Math.max(10,Math.ceil(unit.troops*.12)));
+    }
+    events.push({type:'event-supply-starvation',step:state.step+1,side,starveRounds:side==='attacker'?battle.attackerStarveRounds:battle.defenderStarveRounds});
+    events.push(...resolveZeroTroopUnits(state));
+  };
+  starve('attacker');
+  if(state.battle)starve('defender');
   return events;
 }
 

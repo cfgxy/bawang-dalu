@@ -203,8 +203,8 @@ export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = s
     if (command) return command;
   }
 
-  const own = battle.units.filter((unit) => unit.factionId === battle.activeFactionId && unit.troops > 0);
-  const enemies = battle.units.filter((unit) => unit.factionId !== battle.activeFactionId && unit.troops > 0);
+  const own = battle.units.filter((unit) => unit.factionId === battle.activeFactionId && unit.troops > 0 && !unit.eliminated);
+  const enemies = battle.units.filter((unit) => unit.factionId !== battle.activeFactionId && unit.troops > 0 && !unit.eliminated);
   const gateTargets = battle.type === 'siege' && battle.activeFactionId === battle.attackerFactionId && battle.gateDefense > 0
     ? battle.units.filter((unit) => unit.factionId !== battle.activeFactionId && unit.troops === 0) : [];
   const targets = [...enemies, ...gateTargets];

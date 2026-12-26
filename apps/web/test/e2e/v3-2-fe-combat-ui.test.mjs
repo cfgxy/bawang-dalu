@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, stat } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { officerCarryCap, previewCommand } from '@bawang-dalu/core-sim';
+import { startHarness, SMALL } from './browser-harness.mjs';
+
+const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
+let harness;
+before(async () => { harness = await startHarness(browser); });
+after(async () => { await harness?.close(); });
+
+async function startNational(game) {
+  await game.start('modernized', 2, { scenarioId: 'national-campaign', ruleset: 'v3-p1', playerFactionId: 'faction-003', autoAi: true });
+}
+
+async function openMilitary(game, cityId = 'city-009') {
+  await game.city(cityId);
+  await game.click('dock-military');
+  assert.equal(await game.get('city-tabpanel-military').isVisible(), true);
+}
+
+async function enterSiege(game) {
+  const source = 'city-009';
+  const target = 'city-023';
+  const commander = game.state.officers.find((officer) => officer.cityId === source && officer.troops > 0);
+  assert.ok(commander, 'source city must have an officer available for the siege proof');
+  await game.select('input-target-city', target);
+  await game.select('input-officer', commander.id);
+  await game.fill('input-amount', Math.min(180, commander.troops));
+  await game.expedition(source, target, commander.id, Math.min(180, commander.troops));
+  assert.equal(Boolean(game.state.battle), true, 'expedition should open a battle');
+  assert.equal(await game.get(`battle-map-${target}`).isVisible(), true);
+}
+
+test(`v3.2 FE combat UI (${browser})`, async (t) => {
+  const proofDir = process.env.V3_2_PROOF_DIR && browser === 'chromium' ? resolve(process.env.V3_2_PROOF_DIR) : null;
+  if (proofDir) await mkdir(proofDir, { recursive: true });
+  await harness.run(t, SMALL, async (game) => {
+    await startNational(game);
+    await openMilitary(game);
+    const summary = await game.text('military-troop-summary');
+    assert.match(summary, /城池预备守军池：\d+ 人/);
+    const stationed = game.state.officers.filter((officer) => officer.cityId === 'city-009');
+    for (const officer of stationed) assert.match(summary, new RegExp(`${officer.name} \\d+/${officerCarryCap(officer)}`));
+    assert.equal(await game.get('action-refill-all').count(), 1);
+    assert.equal(await game.get('action-refill-officer').count(), 1);
+    const under = stationed.find((officer) => officer.troops < officerCarryCap(officer));
+    if (under) {
+      await game.select('input-officer', under.id);
+      const refill = { type: 'refillCityTroops', factionId: game.playerFactionId, cityId: 'city-009', officerId: under.id };
+      if (previewCommand(game.state, refill).valid) await game.command('action-refill-officer', refill);
+    }
+    if (proofDir) await game.page.screenshot({ path: join(proofDir, '01-military-refill-1280x720.png'), animations: 'disabled' });
+    await enterSiege(game);
+    const unitButtons = game.page.locator('[data-testid^="unit-btn-"]');
+    assert.ok(await unitButtons.count() >= 2, 'siege should expose at least two live unit cards');
+    const firstUnit = unitButtons.first();
+    assert.match(await firstUnit.innerText(), /[械矢] \d+\/\d+/);
+    assert.match(await firstUnit.innerText(), /药 ×\d+/);
+    const firstBox = await firstUnit.boundingBox();
+    assert.ok(firstBox, 'first unit card must have a geometry box');
+    for (const child of await firstUnit.locator(':scope > *').all()) {
+      const childBox = await child.boundingBox();
+      if (!childBox) continue;
+      assert.ok(childBox.y >= firstBox.y - 1 && childBox.y + childBox.height <= firstBox.y + firstBox.height + 1,
+        `unit child overflow: ${JSON.stringify({ childBox, firstBox })}`);
+    }
+    const secondBox = await unitButtons.nth(1).boundingBox();
+    assert.ok(secondBox && firstBox.y + firstBox.height <= secondBox.y + 1,
+      `unit cards overlap: ${JSON.stringify({ firstBox, secondBox })}`);
+    for (const id of ['supply-left', 'defender-supply-left', 'battle-toggle-danger', 'battle-tile-terrain-bar']) assert.equal(await game.get(id).isVisible(), true, id);
+    assert.equal(await game.attr('battle-toggle-danger', 'aria-pressed'), 'false');
+    await game.click('battle-toggle-danger');
+    assert.equal(await game.attr('battle-toggle-danger', 'aria-pressed'), 'true');
+    const board = await game.get('battle-map-city-023').boundingBox();
+    const terrainBar = await game.get('battle-tile-terrain-bar').boundingBox();
+    assert.ok(board && terrainBar && terrainBar.y >= board.y + board.height - 2, 'terrain summary must sit below the board');
+    assert.equal(await game.page.locator('[data-testid^="battle-gate-hp-"]').count(), game.state.battle.gates?.length ?? 0);
+    assert.equal(await game.page.locator('.tile-caption').count(), game.state.battle.gates?.length ?? 0);
+    assert.equal(await game.get('battle-action-item').count(), 1);
+    assert.equal(await game.get('battle-fe-forecast').count(), 1);
+    assert.match(await game.text('battle-fe-forecast'), /伤害|可攻击目标/);
+    if (proofDir) await game.page.screenshot({ path: join(proofDir, '02-fe-siege-board-1280x720.png'), animations: 'disabled' });
+    await game.page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await game.get('battle-toggle-danger').isVisible(), true);
+    assert.equal(await game.get('battle-tile-terrain-bar').isVisible(), true);
+    const mobileBoard = await game.get('battle-map-city-023').boundingBox();
+    const mobileTerrain = await game.get('battle-tile-terrain-bar').boundingBox();
+    const inspector = await game.get('inspector-panel').boundingBox();
+    assert.ok(mobileBoard && mobileTerrain && mobileBoard.y + mobileBoard.height <= mobileTerrain.y + 4,
+      `mobile board must end above terrain bar: ${JSON.stringify({ mobileBoard, mobileTerrain })}`);
+    assert.ok(mobileTerrain && inspector && mobileTerrain.y + mobileTerrain.height <= inspector.y + 1,
+      `terrain bar must end before inspector: ${JSON.stringify({ mobileTerrain, inspector })}`);
+    if (proofDir) await game.page.screenshot({ path: join(proofDir, '03-fe-siege-390x844.png'), animations: 'disabled' });
+  });
+  if (proofDir) {
+    const proofs = [];
+    for (const name of ['01-military-refill-1280x720.png', '02-fe-siege-board-1280x720.png', '03-fe-siege-390x844.png']) {
+      const path = join(proofDir, name);
+      const bytes = await readFile(path);
+      proofs.push({ name, size: (await stat(path)).size, sha256: createHash('sha256').update(bytes).digest('hex') });
+    }
+    assert.ok(proofs.every(({ size }) => size > 10000), `proof bytes: ${JSON.stringify(proofs)}`);
+    t.diagnostic(`proof=${JSON.stringify(proofs)}`);
+  }
+});

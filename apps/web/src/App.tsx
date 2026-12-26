@@ -31,6 +31,7 @@ const speedMs: Record<Speed, number> = { '1x': 320, '2x': 120, skip: 0 };
 const eventCues: Record<string, SoundCue> = {
   'event-command-commit': 'commandCommit', 'event-illegal-command': 'illegalBuzz', 'event-battle-encounter': 'battleEncounter',
   'event-attack-resolve': 'attackStrike', 'event-tactic-resolve': 'tacticCast', 'event-duel-offer': 'duelHorn', 'event-duel-action': 'battleClash',
+  'event-unit-captured': 'battleClash', 'event-unit-killed': 'battleClash', 'event-unit-routed': 'battleClash', 'event-supply-starvation': 'battleClash', 'event-gate-defense-counter': 'attackStrike', 'event-item-use': 'tacticCast', 'event-garrison-mobilized': 'battleEncounter',
   'event-month-open': 'monthOpen', 'event-unification-ending': 'victoryFanfare', 'event-defeat-ending': 'defeatChord',
 };
 type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: AiScope) => void };
