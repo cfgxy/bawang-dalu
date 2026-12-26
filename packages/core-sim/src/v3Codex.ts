@@ -17,13 +17,22 @@ export interface OfficerCodexEntry {
 }
 function inRange(value: number, range?: number | { min?: number; max?: number }) { return typeof range === 'number' ? value === range : (!range || (range.min === undefined || value >= range.min) && (range.max === undefined || value <= range.max)); }
 function entryFromOfficer(officer: Officer, initialFactionId: string | null, hidden: boolean, unappeared: boolean): OfficerCodexEntry {
+  const concealed = hidden || unappeared;
   const visibility = unappeared ? 'unappeared' : hidden ? 'unseen' : 'visible';
+  const locationLabel = unappeared ? '未登场' : hidden ? '未见' : (officer.cityId ?? '在外');
+  if (concealed) return {
+    id: officer.id, name: unappeared ? '未登场' : '未见', initialFactionId: null, status: officer.status,
+    availableFromYear: officer.availableFromYear ?? 200,
+    attributes: { martial: 0, intellect: 0, command: 0, defense: 0, politics: 0, charisma: 0 },
+    troopType: officer.troopType, tacticIds: [], cityId: null, loyalty: null, recruitable: false,
+    visibility, locationLabel,
+  };
   return {
     id: officer.id, name: officer.name, ...(officer.courtesyName ? { courtesyName: officer.courtesyName } : {}), ...(officer.bio ? { bio: officer.bio } : {}),
     initialFactionId, status: officer.status, availableFromYear: officer.availableFromYear ?? 200, attributes: { ...officer.baseAttributes }, troopType: officer.troopType,
-    tacticIds: officer.tacticIds.slice(), ...(traitIdForOfficer(officer.id, officer.troopType) ? { traitId: traitIdForOfficer(officer.id, officer.troopType)! } : {}), cityId: hidden || unappeared ? null : officer.cityId,
-    ...(hidden || unappeared ? {} : { discoveryCityId: officer.discoveryCityId }), loyalty: hidden || unappeared ? null : officer.loyalty,
-    recruitable: !hidden && !unappeared && officer.status === 'inactive', visibility, locationLabel: unappeared ? '未登场' : hidden ? '未见' : (officer.cityId ?? '在外'),
+    tacticIds: officer.tacticIds.slice(), ...(traitIdForOfficer(officer.id, officer.troopType) ? { traitId: traitIdForOfficer(officer.id, officer.troopType)! } : {}), cityId: officer.cityId,
+    ...(hidden || unappeared ? {} : { discoveryCityId: officer.discoveryCityId }), loyalty: officer.loyalty,
+    recruitable: officer.status === 'inactive', visibility, locationLabel,
   };
 }
 export function queryOfficerCodex(options: OfficerCodexOptions): { entries: OfficerCodexEntry[]; knownClueCities: string[] } {
