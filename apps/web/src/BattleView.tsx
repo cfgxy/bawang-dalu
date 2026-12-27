@@ -150,7 +150,7 @@ export function BattleStage({ session, view, onCommand, speed, feedback }: { ses
   }
   return <>
     <div className="stage-heading"><div><span className="eyebrow">战术地图</span><h2>{state.cities.find(({ id }) => id === battle.targetCityId)?.name} · {battleLabel[battle.type]}</h2>
-      {state.scenarioId === 'national-campaign' && <div className="battle-context"><span data-testid="battle-map-template">{isV3Ruleset(state.ruleset) ? `一城一图 · ${state.cities.find(({ id }) => id === battle.targetCityId)?.name ?? ''}${state.cities.find(({ id }) => id === battle.targetCityId)?.region ? `（${state.cities.find(({ id }) => id === battle.targetCityId)?.region}）` : ''}` : mapTemplateLabel[battle.mapTemplate as keyof typeof mapTemplateLabel] ?? '中原城关'}</span><span data-testid="battle-supply">军粮 {battle.attackerSupply ?? 0}</span></div>}</div>
+      {state.scenarioId === 'national-campaign' && <div className="battle-context"><span data-testid="battle-map-template">{isV3Ruleset(state.ruleset) ? `一城一图 · ${state.cities.find(({ id }) => id === battle.targetCityId)?.name ?? ''}${state.cities.find(({ id }) => id === battle.targetCityId)?.region ? `（${state.cities.find(({ id }) => id === battle.targetCityId)?.region}）` : ''}` : mapTemplateLabel[battle.mapTemplate as keyof typeof mapTemplateLabel] ?? '中原城关'}</span>{!isV3Ruleset(state.ruleset) && <span data-testid="battle-supply">军粮 {battle.attackerSupply ?? 0}</span>}</div>}</div>
       <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span>{isV3Ruleset(state.ruleset) && <div className="wind-strip"><span data-testid="wind-now" data-dir={windFire.effectiveWind ?? 'e'}>风 {windFire.effectiveWind === 'n' ? '向北吹 ↑' : windFire.effectiveWind === 's' ? '向南吹 ↓' : windFire.effectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span><span data-testid="wind-next" data-dir={windFire.nextEffectiveWind ?? 'e'}>下轮 {windFire.nextEffectiveWind === 'n' ? '向北吹 ↑' : windFire.nextEffectiveWind === 's' ? '向南吹 ↓' : windFire.nextEffectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span>{windFire.windOverride && <span data-testid="wind-override" data-ttl={windFire.windOverride.remainingEnvSteps}>借风余步 {windFire.windOverride.remainingEnvSteps}</span>}<span className={(battle.attackerSupply ?? 0) === 0 ? 'supply danger' : (battle.attackerSupply ?? 0) < 10 ? 'supply warning' : undefined} data-testid="supply-left">攻方军粮 {(battle.attackerSupply ?? 0) === 0 ? '断粮' : battle.attackerSupply ?? 0}</span>{battle.type === 'siege' && <span className={(battle.defenderSupply ?? 0) === 0 ? 'supply danger' : (battle.defenderSupply ?? 0) < 20 ? 'supply warning' : undefined} data-testid="defender-supply-left">守方城粮 {(battle.defenderSupply ?? 0) === 0 ? '断粮' : battle.defenderSupply ?? 0}</span>}<span data-testid="supply-next-cost">预计耗粮 {windFire.projectedNextSupplyCost}</span><span data-testid="fire-risk-attacker">攻方火险 {windFire.unitRisks.attackerUnitIds.length}</span><span data-testid="fire-risk-defender">守方火险 {windFire.unitRisks.defenderUnitIds.length}</span></div>}{isV3Ruleset(state.ruleset) && <button type="button" className="danger-toggle" data-testid="battle-toggle-danger" aria-pressed={showDangerZone} onClick={() => setShowDangerZone((value) => !value)}>敌军危险区</button>}{speed}</div></div>
     {showGateSummary && <div className="gate" data-testid="battle-gate-hp" data-hp={battle.gateDefense}>
       <span>城门耐久 {battle.gateDefense}</span><progress aria-label="城门耐久" value={battle.gateDefense} max={state.cities.find(({ id }) => id === battle.targetCityId)?.defense || 1} />
@@ -253,12 +253,11 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
       {battle.units.filter((unit) => unit.troops <= 0 || unit.eliminated).map((unit) => <span className="unit-defeated" key={`defeated-${unit.id}`}>{unitName(state, unit)} · {unit.fate === 'captured' ? '已俘虏' : unit.fate === 'dead' ? '已阵亡' : '已溃退'}</span>)}
     </div>
     {state.ruleset === 'v3-p2' && <section className="battle-formations" aria-label="阵型指挥">
-      <strong>{formationId ? `当前阵型：${formationLabel[formationId]}·${formationPosture[formationId]}` : `阵型失效（需≥2支有将活队且主将健在）`}</strong>
-      <div>{(['fish', 'arrow', 'snake', 'crane', 'round'] as const).map((formation) => {
+      {formationInvalid ? <strong>阵型未激活（需≥2支有将活队且主将健在）</strong> : <><strong>{formationId ? `当前阵型：${formationLabel[formationId]}·${formationPosture[formationId]}` : ''}</strong><div>{(['fish', 'arrow', 'snake', 'crane', 'round'] as const).map((formation) => {
         const command: Command = { type: 'battleChangeFormation', formation: formation as FormationId };
         const preview = playerPreview(session, command);
         return <button type="button" key={formation} data-testid={`formation-${formation}`} aria-pressed={formationId === formation} disabled={blocked || ai || formationInvalid || !preview.valid} title={preview.valid ? formationLabel[formation] : preview.reason === 'formation change unavailable' ? '需要两支有将活队、主将未行动且体力不少于 12。' : preview.reason} onClick={() => onCommand(command)}>{formationLabel[formation]}</button>;
-      })}</div>
+      })}</div></>}
     </section>}
     {actingUnit && <p className="tactic-description" data-testid="battle-troop-trait">{troopLabel[actingType]} · {troopTraits[actingType]}</p>}
     <AiControls session={session} onAi={onAi} />
@@ -273,7 +272,15 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
     </fieldset>
     {isV3Ruleset(state.ruleset) && <button type="button" data-testid="battle-action-item" disabled={blocked || ai || !actingUnit || !(actingUnit.healingItems ?? 0) || !playerPreview(session, { type: 'battleUseItem', unitId: actorId, itemKind: 'medicine' }).valid} onClick={() => onCommand({ type: 'battleUseItem', unitId: actorId, itemKind: 'medicine' })}>敷药回兵 · 余 {actingUnit?.healingItems ?? 0}</button>}
     {isV3Ruleset(state.ruleset) && <section className="battle-fe-forecast" data-testid="battle-fe-forecast">
-      {(() => {
+      <div className="actions two">
+        <button data-testid="battle-preview-attack" aria-pressed={intent !== 'tactic'} disabled={blocked || ai} onClick={() => view.setIntent('attack')}>攻击预览</button>
+        <button data-testid="battle-preview-tactic" aria-pressed={intent === 'tactic'} disabled={blocked || ai} onClick={() => view.setIntent('tactic')}>计谋预览</button>
+      </div>
+      <div data-testid="battle-preview-box" className="battle-preview-unified">
+      {intent === 'tactic' ? <>
+        <div data-testid="battle-preview-bounds">计谋影响范围：{view.tacticTiles.length} 格 · 伤害范围：{analysis.damageBounds ? `${analysis.damageBounds.min}–${analysis.damageBounds.max}` : '暂无'}</div>
+        <div data-testid="battle-preview-probability">成功概率：{analysis.successProbability !== undefined ? percentage(analysis.successProbability) : '暂无'}</div>
+      </> : (() => {
         const forecast = previewAttackForecast(state, actorId, targetId);
         if (!forecast.valid) return <span>请选择可攻击目标</span>;
         const notes = forecast.terrainNotes ?? [];
@@ -294,8 +301,11 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
           {forecast.attackerStarving && <span>攻方断粮 · 攻防惩罚</span>}
           {forecast.defenderStarving && <span>守方断粮 · 攻防惩罚</span>}
           {forecast.gateSplash && forecast.gateSplash > 0 && <span>破门溅射 -{forecast.gateSplash}</span>}
+          <div data-testid="battle-preview-bounds">伤害范围：{forecast.minDamage}–{forecast.maxDamage}</div>
+          <div data-testid="battle-preview-probability">成功概率：普击无额外判定</div>
         </>;
       })()}
+      </div>
     </section>}
     {selectedTactic && <p className="tactic-description" data-testid="battle-tactic-description">
       {tacticEffect[selectedTactic.id as keyof typeof tacticEffect] ?? '请依目标与施放条件使用。'}。需习得且本轮未行动，目标为{selectedTactic.category === 'control' ? '敌军' : '己方'}，距 {selectedTactic.range} 格以内；消耗 {selectedTactic.staminaCost} 体力，持续 {selectedTactic.id === 'tactic-ambush' ? '1 轮' : '2 轮'}。
@@ -312,7 +322,7 @@ export function BattlePanel({ session, view, onCommand, onAi }: {
       <div className="actions four">{([['n', '北'], ['e', '东'], ['s', '南'], ['w', '西']] as const).map(([direction, label]) => { const command = { type: 'battleBorrowWind', unitId: actorId, direction } as const; const preview = playerPreview(session, command); return <button key={direction} data-testid={direction === 'e' ? 'action-wind' : `action-wind-${direction}`} disabled={blocked || ai || !preview.valid} title={preview.reason ?? `借风向${label}`} onClick={() => onCommand(command)}>借风向{label}</button>; })}</div>
       <div className="actions two"><button data-testid="action-water-quench" aria-pressed={intent === 'water-quench'} disabled={blocked || ai || view.waterQuenchTiles.size === 0} title={view.waterQuenchTiles.size ? '选择合法格施放水计' : playerPreview(session, { type: 'battleQuenchWater', unitId: actorId, x: 0, y: 0 }).reason} onClick={() => view.setIntent(intent === 'water-quench' ? 'attack' : 'water-quench')}>水计灭火</button><button data-testid="action-douse" aria-pressed={intent === 'douse'} disabled={blocked || ai || view.douseTiles.size === 0} title={view.douseTiles.size ? '选择自身或邻近活火格' : playerPreview(session, { type: 'battleDouseFire', unitId: actorId, x: 0, y: 0 }).reason} onClick={() => view.setIntent(intent === 'douse' ? 'attack' : 'douse')}>扑灭邻火</button></div>
     </section>}
-    {modernized && <section className="battle-preview" data-testid="battle-preview-box" aria-label="战术预览">
+    {!isV3Ruleset(state.ruleset) && modernized && <section className="battle-preview" data-testid="battle-preview-box" aria-label="战术预览">
       <div className="actions two">
         <button data-testid="battle-preview-attack" aria-pressed={intent !== 'tactic'} disabled={blocked || ai} onClick={() => view.setIntent('attack')}>攻击预览</button>
         <button data-testid="battle-preview-tactic" aria-pressed={intent === 'tactic'} disabled={blocked || ai} onClick={() => view.setIntent('tactic')}>计谋预览</button>

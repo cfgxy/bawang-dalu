@@ -70,11 +70,11 @@ function landscape(ctx: Ctx, w: number, h: number, national: boolean) {
   for (let y = 6; y < h; y += 7) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(w * .3, y - 6, w * .64, y + 8, w, y - 5); ctx.stroke();
   }
-  ctx.font = "10px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif"; ctx.textAlign = 'center';
+  ctx.font = "11px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif"; ctx.textAlign = 'center'; ctx.lineWidth = 2.4; ctx.strokeStyle = '#10201D';
   for (const [name, color, width, path, x, y] of rivers) {
     const curve = scaled(new Path2D(path));
     ctx.strokeStyle = `${color}30`; ctx.lineWidth = width + 4; ctx.stroke(curve);
-    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(curve); ctx.fillStyle = color; ctx.fillText(name, x * w, y * h);
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(curve); ctx.fillStyle = color; ctx.strokeText(name, x * w, y * h); ctx.fillText(name, x * w, y * h);
   }
   const ranges = [
     ['秦岭', .105, .385, .031, .005, 7, -13], ['太行', .47, .13, -.013, .042, 5, 15],
@@ -88,7 +88,8 @@ function landscape(ctx: Ctx, w: number, h: number, national: boolean) {
       ctx.beginPath(); ctx.moveTo(px - 10, py + 3); ctx.lineTo(px, py - height); ctx.lineTo(px + 10, py + 3);
       ctx.moveTo(px - 7, py + 4); ctx.lineTo(px, py - height / 2); ctx.lineTo(px + 3, py - 1); ctx.stroke();
     }
-    ctx.fillText(name, (x + dx * (n - 1) / 2) * w, (y + dy * (n - 1) / 2) * h + labelDy);
+    const labelX = (x + dx * (n - 1) / 2) * w, labelY = (y + dy * (n - 1) / 2) * h + labelDy;
+    ctx.strokeText(name, labelX, labelY); ctx.fillText(name, labelX, labelY);
   }
   ctx.restore();
 }
@@ -144,7 +145,7 @@ function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity:
     ctx.beginPath(); ctx.ellipse(cx, cy, Math.min(w, h) * .105, Math.min(w, h) * .075, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
   }
   ctx.save(); ctx.font = "12px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif"; ctx.textAlign = 'center'; ctx.fillStyle = '#EFE7CC'; ctx.strokeStyle = '#101913CC'; ctx.lineWidth = 3;
-  const regions = [['冀并',.57,.13],['司兖',.52,.40],['徐淮',.78,.47],['荆襄',.39,.68],['巴蜀',.17,.81],['扬州',.79,.87]] as const;
+  const regions = [['冀并',.59,.115],['司兖',.52,.40],['徐淮',.78,.47],['荆襄',.39,.68],['巴蜀',.145,.835],['扬州',.79,.87]] as const;
   for (const [name,x,y] of regions) { ctx.strokeText(name,w*x,h*y); ctx.fillText(name,w*x,h*y); }
   const mountainLabels = [['燕山',.75,.045],['太行',.44,.24],['秦岭',.25,.38],['巫山',.35,.72],['南岭',.58,.9],['浙东',.79,.79]] as const;
   for (const [name,x,y] of mountainLabels) { ctx.strokeText(name,w*x,h*y); ctx.fillStyle='#E8D6AC'; ctx.fillText(name,w*x,h*y); ctx.fillStyle='#F2E8D0C9'; }
@@ -157,7 +158,7 @@ function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity:
     ['渭水','M.035 .353 C.114 .338 .198 .325 .258 .339 .292 .334 .324 .295'],
   ] as const;
   for (const [,path] of reliefRivers) { const river=new Path2D(); river.addPath(new Path2D(path),new DOMMatrix([w,0,0,h,0,0])); ctx.strokeStyle='#153F47A8'; ctx.lineWidth=4.5; ctx.lineCap='round'; ctx.stroke(river); ctx.strokeStyle='#B8D8C9'; ctx.lineWidth=1.35; ctx.stroke(river); }
-  const riverLabels = [['黄河',.49,.30],['长江',.76,.65],['汉水',.34,.57],['淮水',.67,.58],['湘水',.62,.82],['渭水',.15,.31]] as const;
+  const riverLabels = [['黄河',.49,.30],['长江',.76,.65],['汉水',.34,.57],['淮水',.67,.58],['湘水',.645,.805],['渭水',.15,.31]] as const;
   for (const [name,x,y] of riverLabels) { ctx.strokeText(name,w*x,h*y); ctx.fillStyle='#D8EEE0'; ctx.fillText(name,w*x,h*y); ctx.fillStyle='#F2E8D0C9'; }
   ctx.restore();
   if (layers.roads || layers.supply) for (const edge of state.edges) {

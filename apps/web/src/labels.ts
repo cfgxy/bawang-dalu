@@ -142,6 +142,10 @@ export function officerName(state: State, id: string | null) {
 export function narrate(entry: SimEvent, state: State): string {
   const text = (key: string) => typeof entry[key] === 'string' ? entry[key] : undefined;
   const metric = (key: string) => typeof entry[key] === 'number' && Number.isFinite(entry[key]) ? entry[key] as number : undefined;
+  const tile = () => {
+    const match = text('tileId')?.match(/^(\d+),(\d+)$/);
+    return match ? `第 ${Number(match[1]) + 1} 列、第 ${Number(match[2]) + 1} 行` : '战场地块';
+  };
   const target = state.cities.find(({ id }) => id === text('targetCityId'))?.name;
   const city = state.cities.find(({ id }) => id === text('cityId') || id === text('sourceCityId'))?.name;
   const attacker = text('attackerFactionId') ? factionName(state, text('attackerFactionId')!) : undefined;
@@ -210,6 +214,19 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-battle-end-turn': return '战术行动权已交接。';
     case 'event-battle-withdrawal': return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
     case 'event-burning-tick': return `灼烧造成 ${metric('damage') ?? 0} 点伤害。`;
+    case 'fire-start': return `${tile()}燃起火势，火线开始蔓延。`;
+    case 'fire-spread': return `烈焰蔓延至${tile()}，须防火势扩大。`;
+    case 'fire-hit': return `${tile()}火伤 ${metric('damage') ?? 0}，${text('reason') === 'depot-blast' ? '粮仓爆燃波及部队' : '部队受到灼烧'}。`;
+    case 'wind-borrow': return `${text('reason') === 'attacker' ? '攻方' : '守方'}借风改向，火势将随新风向推进。`;
+    case 'fire-quench': return `${tile()}火势已被${text('reason') === 'manual-douse' ? '扑灭' : '水势压制'}。`;
+    case 'tile-char': return `${tile()}燃料耗尽，留下焦土。`;
+    case 'wind-shift': {
+      const wind = { n: '北风', e: '东风', s: '南风', w: '西风' };
+      const before = entry.before && typeof entry.before === 'object' ? (entry.before as Record<string, unknown>).wind : undefined;
+      const after = entry.after && typeof entry.after === 'object' ? (entry.after as Record<string, unknown>).wind : undefined;
+      return `风向由${wind[before as keyof typeof wind] ?? '平风'}转为${wind[after as keyof typeof wind] ?? '平风'}。`;
+    }
+    case 'depot-blast': return `粮仓在${tile()}遭火势引爆，爆燃波及周边部队。`;
     case 'event-unit-captured': return `${actor}兵败被俘，已押入敌营。`;
     case 'event-unit-killed': return `${actor}战死沙场，军械随之散失。`;
     case 'event-unit-routed': return `${actor}阵脚溃散，已退出战场。`;
@@ -219,6 +236,15 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-gate-defense-counter': return `城门守军放箭反击，攻军损兵 ${metric('damage') ?? 0}。`;
     case 'event-item-use': return `${actor}取出军中药物，补回兵力并恢复体力。`;
     case 'event-garrison-mobilized': return `${city ?? '城池'}紧急动员预备守军，补入守将麾下。`;
+    case 'event-formation-change': return `${factionName(state, text('factionId') ?? null)}变换为${formationLabel[text('formation') as keyof typeof formationLabel] ?? '新阵型'}，各队依阵列整备。`;
+    case 'event-rear-delegation-set': return `${city ?? '后方城池'}已设后方委任，方针为${delegationLabel[text('policy') as keyof typeof delegationLabel] ?? '均衡发展'}。`;
+    case 'event-rear-delegation-cleared': return `${city ?? '后方城池'}已解除后方委任。`;
+    case 'event-rear-delegation-skipped': return `${city ?? '后方城池'}本次后方委任未执行：${text('reason') ?? '条件不足'}。`;
+    case 'event-rear-delegation-executed': return `${city ?? '后方城池'}依委任方针执行${commandLabel(text('command') ?? '')}。`;
+    case 'event-officer-died': return text('cause') === 'aging'
+      ? `${actor}寿终正寝，享年 ${metric('age') ?? '未载'} 岁。`
+      : `${actor}在战阵中殒命。`;
+    case 'event-storage-maintenance': return `${city ?? '城池'}仓储养护：${entry.resource === 'gold' ? '金钱' : '粮草'}修剪 ${metric('amount') ?? 0}。`;
     case 'event-delegation-executed': return `${city ?? '城池'}委任执行：${commandLabel(text('command') ?? '')}。`;
     case 'event-truce-agreed': return text('factionId') && text('targetFactionId') ? `${factionName(state, text('factionId')!)}与${factionName(state, text('targetFactionId')!)}遣使盟约，议停战 ${metric('durationMonths') ?? '数'} 月。` : '两方势力已达成停战协议，暂罢干戈。';
     case 'event-truce-expired': return '盟约期满，停战协议已到期。';

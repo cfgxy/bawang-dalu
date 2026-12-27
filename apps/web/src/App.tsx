@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
+import { CONTENT_VERSION, commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
 import type { Command, GameOptions, GameRules, RuleMode, Ruleset, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
 import { seedPrng, stateDigest, upgradeV2SaveToV3 } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayer, runCommand, saveSession, startSession } from './controller.js';
@@ -246,7 +246,7 @@ export function App() {
     try {
       const payload = upgradeV2SaveToV3(json);
       downloadJson(payload, 'national-campaign');
-      setNotice('v3.0 升级档已另存下载；原存档未覆盖。');
+      setNotice(`${CONTENT_VERSION} 升级档已另存下载；原存档未覆盖。`);
       setLoadResult(null);
     } catch {
       setNotice('此存档不符合升级条件：仅支持月初、无战斗且无待决单挑的 v2 全国战役。');
@@ -353,7 +353,7 @@ export function App() {
       </div>
       <label className="field">粘贴存档 JSON<textarea data-testid="input-import-json" rows={4} spellCheck={false} value={json} onChange={(event) => setJson(event.currentTarget.value)} /></label>
       <button className="primary" data-testid="btn-import-json" onClick={() => load('json')}>导入 JSON</button>
-      {(() => { try { return JSON.parse(json).saveVersion === 2; } catch { return false; } })() && <button data-testid="btn-upgrade-v3-save" onClick={saveUpgradedV3}>另存升级至 v3.0</button>}
+      {(() => { try { return JSON.parse(json).saveVersion === 2; } catch { return false; } })() && <button data-testid="btn-upgrade-v3-save" onClick={saveUpgradedV3}>另存升级至 {CONTENT_VERSION}</button>}
       {notice && <p role="status" data-testid="save-notice">{notice}</p>}
       {saveResult && <p role="alert" className="error" data-testid="save-error-banner" data-event-type="event-save-rejected" data-restore-point={saveResult.lastRestorePoint?.kind}>
         {saveIssueLabel[saveResult.issue]}{saveResult.lastRestorePoint && <> 最近恢复点：{restoreLabel[saveResult.lastRestorePoint.kind]}，{saveResult.lastRestorePoint.month + 1} 月 · 步 {saveResult.lastRestorePoint.step}。已有存档未覆盖。</>}

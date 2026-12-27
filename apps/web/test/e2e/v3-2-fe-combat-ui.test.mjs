@@ -81,7 +81,16 @@ test(`v3.2 FE combat UI (${browser})`, async (t) => {
     assert.equal(await game.page.locator('.tile-caption').count(), game.state.battle.gates?.length ?? 0);
     assert.equal(await game.get('battle-action-item').count(), 1);
     assert.equal(await game.get('battle-fe-forecast').count(), 1);
+    assert.equal(await game.get('battle-preview-box').count(), 1, 'v3 forecast has one unified preview box');
+    assert.equal(await game.get('battle-fe-forecast').locator('[data-testid="battle-preview-box"]').count(), 1);
+    assert.equal(await game.get('battle-map-template').innerText().then((text) => text.includes('军粮')), false, 'map title does not repeat attacker supply');
+    assert.equal(await game.get('battle-supply').count(), 0, 'v3 uses the attacker supply strip');
     assert.match(await game.text('battle-fe-forecast'), /伤害|可攻击目标/);
+    await game.click('battle-preview-tactic');
+    assert.equal(await game.get('battle-preview-tactic').getAttribute('aria-pressed'), 'true');
+    assert.match(await game.text('battle-preview-box'), /计谋影响范围/);
+    await game.click('battle-preview-attack');
+    assert.equal(await game.get('battle-preview-attack').getAttribute('aria-pressed'), 'true');
     if (proofDir) await game.page.screenshot({ path: join(proofDir, '02-fe-siege-board-1280x720.png'), animations: 'disabled' });
     await game.page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await game.get('battle-toggle-danger').isVisible(), true);
