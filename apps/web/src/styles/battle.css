@@ -91,7 +91,7 @@
 
 .duel-matchup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
-.duel-side { display: grid; justify-items: center; gap: 5px; background: var(--palette-14); border: 1px solid var(--bronze); padding: 8px; border-radius: 5px; }
+.duel-side { display: grid; justify-items: center; gap: 5px; min-width: 0; overflow: hidden; background: var(--palette-14); border: 1px solid var(--bronze); padding: 8px; border-radius: 5px; }
 
 .duel-side + .duel-side { border-color: var(--enemy); }
 
@@ -100,8 +100,6 @@
 .duel-side img { display: block; border: 2px solid var(--palette-10); border-radius: 10px; object-fit: cover; overflow: hidden; background: var(--palette-37); }
 
 .duel-side + .duel-side img { border-color: var(--palette-19); }
-
-.duel-martial { width: 100%; font-size: .8rem; }
 
 .duel-meter { display: grid; grid-template-columns: 2.5em minmax(0, 1fr) 2.3em; align-items: center; gap: 5px; width: 100%; color: var(--muted); font-size: .75rem; }
 
@@ -169,7 +167,7 @@
 
 .shell[data-ruleset^=v3-]:has(.tactical-art) .battle-wind-actions button:disabled { color: var(--palette-05); background: var(--palette-41); }
 
-.melee-stage { position: absolute; z-index: 5; inset: auto 8% 8px; display: grid; grid-template-columns: 1fr auto 1fr auto; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--palette-36); background: color-mix(in srgb, var(--palette-11) 91%, transparent); color: var(--palette-53); font-size: .72rem; pointer-events: auto; }
+.melee-stage { position: absolute; z-index: 5; inset: auto 8% 8px; display: grid; grid-template-columns: 1fr auto 1fr auto; align-items: center; gap: 6px; min-height: 88px; padding: 5px 8px; border: 1px solid var(--palette-36); border-radius: 4px; background: linear-gradient(90deg, var(--palette-39), var(--palette-03) 50%, var(--palette-39)); color: var(--palette-53); font-size: .72rem; pointer-events: auto; box-shadow: 0 3px 12px color-mix(in srgb, var(--palette-09) 60%, transparent); }
 
 .melee-stage[data-phase=settled] { opacity: .72; }
 
@@ -177,13 +175,11 @@
 
 .melee-stage button { min-height: 28px; padding: 2px 6px; }
 
-.duel-inline { position: absolute; z-index: 10; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 32px)); max-height: min(75vh, 650px); overflow: auto; padding: 12px; border: 2px solid var(--palette-04); border-radius: 5px; background: radial-gradient(ellipse at 50% 20%, var(--palette-15), var(--palette-14) 75%); color: var(--palette-02); box-shadow: 0 12px 40px color-mix(in srgb, var(--palette-09) 63%, transparent); }
+.duel-inline { position: absolute; z-index: 10; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 32px)); max-height: min(75vh, 650px); overflow: auto; padding: 12px; border: 2px solid var(--palette-04); border-radius: 5px; background: linear-gradient(180deg, var(--palette-39) 0%, var(--palette-51) 40%, var(--palette-14) 41%, var(--palette-41) 100%); color: var(--palette-02); box-shadow: 0 12px 40px color-mix(in srgb, var(--palette-09) 63%, transparent); }
 
 .duel-inline .duel-matchup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .duel-inline.pending-duel { width: min(540px, calc(100vw - 32px)); }
-
-.duel-inline { background: linear-gradient(180deg, var(--palette-39) 0%, var(--palette-51) 40%, var(--palette-14) 41%, var(--palette-41) 100%); }
 
 .duel-inline .duel-matchup { position: relative; padding: 12px; border: 1px solid var(--palette-04); background: linear-gradient(180deg, var(--palette-48) 0%, var(--palette-35) 44%, var(--palette-51) 45%, var(--palette-41) 100%); }
 
@@ -196,8 +192,6 @@
 .duel-actions[data-testid=duel-strike] { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .duel-round-log { max-height: 110px; overflow: auto; padding: 6px; background: color-mix(in srgb, var(--palette-26) 91%, transparent); }
-
-.melee-stage { min-height: 88px; border-radius: 4px; background: linear-gradient(90deg, var(--palette-39), var(--palette-03) 50%, var(--palette-39)); box-shadow: 0 3px 12px color-mix(in srgb, var(--palette-09) 60%, transparent); }
 
 .melee-stage .melee-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
 
@@ -218,16 +212,6 @@
 .battle-tile-confirm { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 6px; color: var(--palette-02); background: var(--palette-11); border: 1px solid var(--palette-04); }
 
 .battle-tile-confirm button { min-height: 44px; }
-
-.duel-inline .duel-side { min-width: 0; overflow: hidden; }
-
-.duel-inline .duel-martial { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; font-size: .8rem; white-space: nowrap; }
-
-.duel-inline .duel-martial progress { width: 100%; min-width: 0; height: .6rem; }
-
-.duel-inline .duel-martial b { text-align: end; min-width: 1.5em; }
-
-.duel-side { min-width: 0; overflow: hidden; }
 
 .duel-martial { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; font-size: .8rem; white-space: nowrap; }
 

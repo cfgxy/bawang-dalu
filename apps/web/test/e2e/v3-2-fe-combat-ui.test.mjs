@@ -98,11 +98,40 @@ test(`v3.2 FE combat UI (${browser})`, async (t) => {
     const mobileBoard = await game.get('battle-map-city-023').boundingBox();
     const mobileTerrain = await game.get('battle-tile-terrain-bar').boundingBox();
     const inspector = await game.get('inspector-panel').boundingBox();
+    const mobileScrollHeight = await game.page.evaluate(() => document.documentElement.scrollHeight);
+    const hudBox = await game.page.locator('.hud').boundingBox();
+    const hudButtons = await game.page.locator('.hud .hud-actions button').all();
+    assert.ok(hudBox, 'mobile HUD must have a measurable box');
+    for (const button of hudButtons) {
+      const buttonBox = await button.boundingBox();
+      assert.ok(buttonBox && buttonBox.y + buttonBox.height <= hudBox.y + hudBox.height + 1,
+        `HUD button clipped vertically: ${JSON.stringify({ buttonBox, hudBox })}`);
+    }
+    for (const id of ['battle-toggle-danger', 'defender-supply-left']) {
+      const box = await game.get(id).boundingBox();
+      assert.ok(box && box.x + box.width <= 391,
+        `${id} must remain fully visible on the right: ${JSON.stringify(box)}`);
+    }
     assert.ok(mobileBoard && mobileTerrain && mobileBoard.y + mobileBoard.height <= mobileTerrain.y + 4,
       `mobile board must end above terrain bar: ${JSON.stringify({ mobileBoard, mobileTerrain })}`);
     assert.ok(mobileTerrain && inspector && mobileTerrain.y + mobileTerrain.height <= inspector.y + 1,
       `terrain bar must end before inspector: ${JSON.stringify({ mobileTerrain, inspector })}`);
     if (proofDir) await game.page.screenshot({ path: join(proofDir, '03-fe-siege-390x844.png'), animations: 'disabled' });
+    await game.page.setViewportSize({ width: 844, height: 390 });
+    const landscapeBoard = await game.get('battle-map-city-023').boundingBox();
+    const landscapeInspector = await game.get('inspector-panel').boundingBox();
+    const landscapeDanger = await game.get('battle-toggle-danger').boundingBox();
+    assert.ok(landscapeBoard && landscapeBoard.height >= 180 && landscapeBoard.width >= 230,
+      `landscape board must remain playable: ${JSON.stringify(landscapeBoard)}`);
+    assert.ok(landscapeBoard && landscapeInspector && landscapeBoard.x + landscapeBoard.width <= landscapeInspector.x + 1,
+      `landscape board must end before inspector: ${JSON.stringify({ landscapeBoard, landscapeInspector })}`);
+    assert.ok(landscapeDanger && landscapeDanger.y + landscapeDanger.height <= 390,
+      `landscape danger control must remain visible: ${JSON.stringify(landscapeDanger)}`);
+    const landscapeScrollHeight = await game.page.evaluate(() => document.documentElement.scrollHeight);
+    assert.ok(landscapeScrollHeight <= 400,
+      `landscape page must fit viewport: ${landscapeScrollHeight}`);
+    t.diagnostic(`layout=${JSON.stringify({ mobile: { scrollHeight: mobileScrollHeight }, landscape: { board: landscapeBoard, scrollHeight: landscapeScrollHeight } })}`);
+    if (proofDir) await game.page.screenshot({ path: join(proofDir, '04-fe-siege-844x390.png'), animations: 'disabled' });
   });
   if (proofDir) {
     const proofs = [];
