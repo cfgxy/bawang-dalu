@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { City, State } from '@bawang-dalu/core-sim';
@@ -87,11 +87,18 @@ export function StrategicMap({ state, selectedCity, onCity, locked, summaryHost 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [worldSize, setWorldSize] = useState({ width: 0, height: 0 });
+  const [fontReady, setFontReady] = useState(false);
   const [layers, setLayers] = useState({ factions: true, supply: true, forces: true, roads: true });
   const panDrag = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const surface = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
   const id = useId();
+  useEffect(() => {
+    const ready = () => setFontReady(true);
+    window.addEventListener('hanmokai-loaded', ready);
+    void document.fonts.ready.then(ready);
+    return () => window.removeEventListener('hanmokai-loaded', ready);
+  }, []);
   const inspected = locked ? '' : hovered || focused || touch;
   const city = state.cities.find((city) => city.id === inspected);
   const national = state.scenarioId === 'national-campaign';
@@ -137,7 +144,7 @@ export function StrategicMap({ state, selectedCity, onCity, locked, summaryHost 
       <button type="button" data-testid="atlas-fit" onClick={() => { const box = surface.current?.getBoundingClientRect(); setZoom(box && worldSize.width ? Math.min(box.width / worldSize.width, box.height / worldSize.height) : 1); setPan({ x: 0, y: 0 }); }}>全图</button>
       <button type="button" data-testid="atlas-locate" onClick={() => { const box = surface.current?.getBoundingClientRect(); const index = state.cities.findIndex((item) => item.id === selectedCity); const point = cityPosition(state, state.cities[index] ?? state.cities[0]!, index); setZoom(1); setPan(box ? clampAtlasPan({ x: worldSize.width / 2 - point[0] * worldSize.width, y: worldSize.height / 2 - point[1] * worldSize.height }, box, worldSize) : { x: 0, y: 0 }); }}>定位</button>
     </nav>}
-    <div className={`map-art${v3Atlas ? ' atlas-art' : ''}`} ref={surface} data-testid={v3Atlas ? 'atlas' : undefined} data-world-width={v3Atlas ? worldSize.width : undefined} data-world-height={v3Atlas ? worldSize.height : undefined} data-season={season} onPointerLeave={() => setHovered('')}
+    <div className={`map-art${v3Atlas ? ' atlas-art' : ''}`} ref={surface} data-testid={v3Atlas ? 'atlas' : undefined} data-font-ready={fontReady} data-world-width={v3Atlas ? worldSize.width : undefined} data-world-height={v3Atlas ? worldSize.height : undefined} data-season={season} onPointerLeave={() => setHovered('')}
       onPointerDown={v3Atlas ? (event) => { if (event.target instanceof HTMLCanvasElement) { panDrag.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y }; event.currentTarget.setPointerCapture(event.pointerId); } } : undefined}
       onPointerMove={v3Atlas ? (event) => { const drag = panDrag.current; if (drag) { const box = event.currentTarget.getBoundingClientRect(); setPan(clampAtlasPan({ x: drag.panX + event.clientX - drag.x, y: drag.panY + event.clientY - drag.y }, box, worldSize)); } } : undefined}
       onPointerUp={v3Atlas ? () => { panDrag.current = null; } : undefined}

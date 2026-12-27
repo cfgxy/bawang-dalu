@@ -7,6 +7,7 @@ import { resolvePortraitEntry } from './assets/OfficerPortrait.js';
 import { paintStatus, paintTerrain, paintTroop, paintV3Tile } from './assets/BattleSprites.js';
 import { drawMap, type StrategicLayers, type StrategicSeason } from './strategicMap.js';
 import { isV3Ruleset } from './ruleset.js';
+import { FONT_STACK } from './fonts.js';
 
 export type Point = { x: number; y: number };
 export const pointKey = ({ x, y }: Point) => `${x}-${y}`;
@@ -79,7 +80,7 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
     if (!camp) continue;
     const x = (camp.x + .5) * tw;
     const y = camp.y * th + th - 7;
-    ctx.font = `700 ${Math.max(11, Math.min(12, th * .18))}px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif`;
+    ctx.font = `700 ${Math.max(11, Math.min(12, th * .18))}px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = '#101713'; ctx.strokeText(label, x, y, 32);
     ctx.fillStyle = '#2A1E2DD9';
@@ -112,11 +113,11 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
     ctx.textAlign = 'center';
     ctx.fillStyle = '#14201FDD';
     ctx.fillRect(x - labelWidth / 2, labelTop, labelWidth, Math.min(27, th * .44));
-    ctx.font = `700 ${fontSize}px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif`;
+    ctx.font = `700 ${fontSize}px ${FONT_STACK}`;
     ctx.lineWidth = 3; ctx.strokeStyle = '#101713'; ctx.strokeText(officer?.name ?? '守军', x, labelTop + fontSize + 1, labelWidth - 6);
     ctx.fillStyle = '#F4E6C5';
     ctx.fillText(officer?.name ?? '守军', x, labelTop + fontSize + 1, labelWidth - 6);
-    ctx.font = `600 ${Math.max(11, fontSize)}px 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif`;
+    ctx.font = `600 ${Math.max(11, fontSize)}px ${FONT_STACK}`;
     ctx.strokeText(`${unit.troops}兵 · ${unit.stamina}力`, x, labelTop + fontSize * 2 + 2, labelWidth - 5);
     ctx.fillStyle = '#D7CFB4';
     ctx.fillText(`${unit.troops}兵 · ${unit.stamina}力`, x, labelTop + fontSize * 2 + 2, labelWidth - 5);
@@ -137,6 +138,7 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
+    let fontRepainted = false;
     const paint = () => {
       const { width, height } = canvas.getBoundingClientRect();
       if (!width || !height) return;
@@ -146,11 +148,18 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
       if (state.battle) drawBattle(ctx, state, width, height, reachable ?? new Set(), actor, target, intent, selectable, { moveTiles, attackTiles, tacticTiles, dangerTiles, showDangerZone });
       else drawMap(ctx, state, width, height, selectedCity, layers, season);
     };
+    const repaintAfterFontLoad = () => {
+      if (fontRepainted || !document.fonts.check('16px HanmoKai')) return;
+      fontRepainted = true;
+      paint();
+    };
     paint();
     canvas.addEventListener('battle-portrait-ready', paint);
+    window.addEventListener('hanmokai-loaded', repaintAfterFontLoad);
+    void document.fonts.ready.then(repaintAfterFontLoad);
     const observer = new ResizeObserver(paint);
     observer.observe(canvas);
-    return () => { observer.disconnect(); canvas.removeEventListener('battle-portrait-ready', paint); };
+    return () => { observer.disconnect(); canvas.removeEventListener('battle-portrait-ready', paint); window.removeEventListener('hanmokai-loaded', repaintAfterFontLoad); };
   }, [state, reachable, actor, target, selectedCity, intent, selectable, layers, season, moveTiles, attackTiles, tacticTiles, dangerTiles, showDangerZone]);
   const board = state.battle ? `${state.battle.width ?? 7}×${state.battle.height ?? 5}` : '';
   return <canvas ref={ref} data-testid={testId || undefined} role="img" aria-label={state.battle ? `${board}战术地图` : `${scenarioTitle[state.scenarioId]}战略地图`} />;
