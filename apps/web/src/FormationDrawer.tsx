@@ -43,7 +43,7 @@ export function FormationDrawer({ open, state, target, preview, officers, select
       <p data-testid="formation-power-player">己方兵力 {troops} · 战力 {preview?.formationPower ?? 0}</p>
       <p data-testid="formation-power-target">目标守军 {target?.garrison ?? 0} · 战力 {preview?.targetPower ?? 0}</p>
     </div>
-    {target && preview && <div className="formation-map-wrap">
+    {state.ruleset !== 'v2' && target && preview && <div className="formation-map-wrap">
       <canvas ref={canvasRef} data-testid={`battle-map-preview-${target.id}`} className="formation-map-preview" width={180} height={140} aria-label={`${target.name}战场地形预览`} />
       <small>城门 {preview.gateCount} · 粮仓 {preview.warehouseCount} · 高燃格 {preview.highFuelCount}</small>
     </div>}

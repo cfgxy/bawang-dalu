@@ -21,8 +21,10 @@ export const V3_GATE_COUNTER_MULTIPLIER = 1.1;
 export const V3_GATE_SPLASH_MULTIPLIER = 0.3;
 export const V3_UNMANNED_GATE_VOLLEY_MULTIPLIER = 0.3;
 
-export function expeditionSupplyCostPerRound(aliveTroops: number, _ruleset?: Ruleset): number {
-  return Math.max(1, Math.ceil(Math.max(0, aliveTroops) / V3_ATTACKER_SUPPLY_DIVISOR));
+export function expeditionSupplyCostPerRound(aliveTroops: number, ruleset?: Ruleset): number {
+  const alive = Math.max(0, aliveTroops);
+  if (!isV3Ruleset(ruleset)) return Math.ceil(alive / 50);
+  return Math.max(1, Math.ceil(alive / V3_ATTACKER_SUPPLY_DIVISOR));
 }
 
 export function defenderSupplyCostPerRound(aliveTroops: number): number {

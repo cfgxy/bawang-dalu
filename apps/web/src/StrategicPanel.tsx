@@ -12,7 +12,6 @@ import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 import { CityCommandTabs } from './CityCommandTabs.js';
 import { FormationDrawer } from './FormationDrawer.js';
-import { isV3Ruleset } from './ruleset.js';
 type Action = { id: string; label: string; command: Command };
 
 export function StrategicPanel({ session, city, activeDock = null, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, hideEndTurn = false }: {
@@ -150,7 +149,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const formationTroops = formationIds.reduce((sum, id) => sum + (state.officers.find((item) => item.id === id)?.troops ?? 0), 0);
   const formationTarget = state.cities.find((item) => item.id === toCityId);
   // One core preview supplies map geometry and both force estimates for the drawer.
-  const battlePreview = formationTarget && isV3Ruleset(state.ruleset)
+  const battlePreview = formationTarget
     ? createBattlePreview(state, formationTarget.id, formationIds, toCityId)
     : undefined;
   const discovered = state.officers.filter(({ discoveryCityId, discovered: isDiscovered, status }) => discoveryCityId === city.id && isDiscovered && status === 'inactive');

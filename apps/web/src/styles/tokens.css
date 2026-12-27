@@ -1,0 +1,103 @@
+:root { --palette-01: #F2E8D0; }
+:root { --palette-02: #F4E6C5; }
+:root { --palette-03: #65583D; }
+:root { --palette-04: #C6A15B; }
+:root { --palette-05: #C7BFA8; }
+:root { --palette-06: #293529; }
+:root { --palette-07: #E4C88B; }
+:root { --palette-08: #233027; }
+:root { --palette-09: #101913; }
+:root { --palette-10: #BCA16C; }
+:root { --palette-11: #202827; }
+:root { --palette-12: #15282A; }
+:root { --palette-13: #77684B; }
+:root { --palette-14: #252D28; }
+:root { --palette-15: #6E6247; }
+:root { --palette-16: #FFE0A4; }
+:root { --palette-17: #FFF0AA; }
+:root { --palette-18: #19221A; }
+:root { --palette-19: #D0785E; }
+:root { --palette-20: #FCF4AA; }
+:root { --palette-21: #EAD29C; }
+:root { --palette-22: #C1B497; }
+:root { --palette-23: #D7CDB8; }
+:root { --palette-24: #D7AE68; }
+:root { --palette-25: #5A83A4; }
+:root { --palette-26: #1A211E; }
+:root { --palette-27: #1C2522; }
+:root { --palette-28: #211A12; }
+:root { --palette-29: #D8B67A; }
+:root { --palette-30: #FFE1A6; }
+:root { --palette-31: #806744; }
+:root { --palette-32: #1A2420; }
+:root { --palette-33: #3D4A2E; }
+:root { --palette-34: #2C3822; }
+:root { --palette-35: #68746A; }
+:root { --palette-36: #D6B56F; }
+:root { --palette-37: #161E1C; }
+:root { --palette-38: #E8CE95; }
+:root { --palette-39: #22342F; }
+:root { --palette-40: #151A1B; }
+:root { --palette-41: #2B332E; }
+:root { --palette-42: #B6B39F; }
+:root { --palette-43: #B3473C; }
+:root { --palette-44: #82C8C0; }
+:root { --palette-45: #C5A96A; }
+:root { --palette-46: #69C5B4; }
+:root { --palette-47: #746C53; }
+:root { --palette-48: #AAA895; }
+:root { --palette-49: #282D29; }
+:root { --palette-50: #4A4E40; }
+:root { --palette-51: #3A453A; }
+:root { --palette-52: #251E16; }
+:root { --palette-53: #ECD3A0; }
+:root { --palette-54: #D5B47C; }
+:root {
+  font-family: 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'AR PL UMing CN', 'SimSun', serif;
+  --paper-0: var(--palette-40); --paper-1: var(--palette-11); --paper-2: var(--palette-41);
+  --ink-strong: var(--palette-02); --ink-muted: var(--palette-42); --seal-red: var(--palette-43);
+  --bronze: var(--palette-04); --river: var(--palette-44); --road: var(--palette-45); --friendly: var(--palette-46); --enemy: var(--palette-19);
+  --ink: var(--ink-strong); --muted: var(--ink-muted); --line: var(--palette-47);
+  --surface: var(--paper-1); --accent: var(--river); --gold: var(--bronze);
+  --title: ui-serif, "Songti SC", "STSong", "SimSun", serif;
+  --slats: repeating-linear-gradient(90deg, color-mix(in srgb, var(--palette-04) 4%, transparent) 0 1px, transparent 1px 10px, color-mix(in srgb, var(--palette-40) 19%, transparent) 10px 11px, transparent 11px 30px);
+  color: var(--ink); background: var(--paper-0); color-scheme: dark; font-synthesis: none;
+}
+
+
+:root {
+  --lacquer-950: var(--palette-09);
+  --jade-850: var(--palette-18);
+  --jade-750: var(--palette-06);
+  --ink-light: var(--palette-01);
+  --ink-muted: var(--palette-05);
+  --ink-on-gold: var(--palette-09);
+  --bronze-deep: var(--palette-03);
+  --bronze-line: var(--palette-10);
+  --focus: var(--palette-17);
+  --good: var(--palette-23);
+  --good-bg: var(--palette-06);
+  --danger: var(--palette-02);
+  --danger-bg: var(--palette-49);
+  --info: var(--palette-23);
+  --info-bg: var(--palette-39);
+  --caution: var(--palette-21);
+  --caution-bg: var(--palette-34);
+  --font-display: 'Kaiti SC', 'STKaiti', 'KaiTi', 'AR PL UKai CN', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif;
+  --font-body: 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'AR PL UMing CN', 'SimSun', serif;
+  --font-reading: var(--font-body);
+  --font-ui: var(--font-body);
+  --paper-0: var(--lacquer-950);
+  --paper-1: var(--jade-850);
+  --paper-2: var(--jade-750);
+  --ink-strong: var(--ink-light);
+  --ink-muted: var(--palette-05);
+  --ink: var(--ink-light);
+  --muted: var(--ink-muted);
+  --line: var(--bronze-deep);
+  --bronze: var(--bronze-line);
+  font-family: var(--font-body);
+  color: var(--ink-light);
+  background: var(--lacquer-950);
+  font-variant-numeric: tabular-nums lining-nums;
+}
