@@ -96,6 +96,33 @@ export function runM2SoakSuite() {
   return { allPassed: true, determinism, controlledLongGames, naturalAiGames };
 }
 
+export function runV3SoakSuite({ seedCount = 15, maxMonths = 36 }: { seedCount?: number; maxMonths?: number } = {}) {
+  if (!Number.isSafeInteger(seedCount) || seedCount < 15 || seedCount > 30) throw new RangeError('V3 soak requires at least 15 deterministic seeds');
+  const commandTypes = ['refillCityTroops', 'battleUseItem', 'battleChangeFormation', 'battleBorrowWind'] as const;
+  const actionCounts: Record<string, number> = Object.fromEntries([...commandTypes, 'defenderGateOccupancy'] .map((key) => [key, 0]));
+  const factions: Record<string, { games: number; surviving: number; wins: number }> = {};
+  const games = Array.from({ length: seedCount }, (_, index) => {
+    let lastState: import('./types.js').State | undefined;
+    const game = runGame('modernized', index + 1, maxMonths, defaultCommandLimit, chooseAiCommand, (result, command) => {
+      lastState = result.state;
+      if (commandTypes.includes(command.type as typeof commandTypes[number])) actionCounts[command.type] = (actionCounts[command.type] ?? 0) + 1;
+      const battle = result.state.battle;
+      if (battle && battle.activeFactionId === battle.defenderFactionId && (battle.gates ?? []).some((gate) => battle.units.some((unit) => unit.factionId === battle.defenderFactionId && unit.troops > 0 && unit.x === gate.x && unit.y === gate.y))) actionCounts.defenderGateOccupancy = (actionCounts.defenderGateOccupancy ?? 0) + 1;
+    }, { scenarioId: 'national-campaign', ruleset: 'v3-p2', aiDifficulty: 'advanced' });
+    if (!lastState) throw new Error('V3 soak did not execute');
+    for (const faction of lastState.factions) {
+      const result = factions[faction.id] ??= { games: 0, surviving: 0, wins: 0 };
+      result.games += 1;
+      if (lastState.cities.some((city) => city.factionId === faction.id)) result.surviving += 1;
+      if (game.ending === 'unification' && lastState.cities.some((city) => city.factionId === faction.id)) result.wins += 1;
+    }
+    return game;
+  });
+  const invariantErrors = games.reduce((sum, game) => sum + game.invariantErrors, 0);
+  const illegalResourceGains = games.reduce((sum, game) => sum + game.illegalResourceGains, 0);
+  return { allPassed: invariantErrors === 0 && illegalResourceGains === 0, ruleset: 'v3-p2', seeds: games.map((game) => game.seed), games, factions, actionCounts, invariantErrors, illegalResourceGains };
+}
+
 const m3Configurations = [
   { name: 'classic', ruleMode: 'classic', difficulty: 'classic' },
   { name: 'modernized-standard', ruleMode: 'modernized', difficulty: 'standard' },

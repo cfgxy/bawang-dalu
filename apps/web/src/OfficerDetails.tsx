@@ -21,7 +21,7 @@ export function OfficerBio({ officer }: { officer: Officer }) {
 }
 export function OfficerDetail({ state, officer, onClose }: { state: State; officer: Officer; onClose: () => void }) {
   const city = state.cities.find(({ id }) => id === officer.cityId);
-  const carryCap = officerCarryCap(officer);
+  const carryCap = officerCarryCap(officer, state.ruleset);
   const traitId = traitIdForOfficer(officer.id, officer.troopType);
   return <section className="officer-detail" data-testid="officer-detail-card" aria-label={`${officer.name}详情`}>
     <div className="panel-heading"><div className="emblem-label"><div className="officer-detail-portrait" data-testid="officer-detail-portrait"><OfficerPortrait officer={officer} size={80} eager /></div>

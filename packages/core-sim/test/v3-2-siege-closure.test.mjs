@@ -2,9 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeReachableTiles,
+  cloneState,
+  computeBattleRanges,
   createGame,
   dispatchCommand,
   loadSave,
+  previewAttackForecast,
+  previewCommand,
   resolveZeroTroopUnits,
   seedPrng,
   serializeSave,
@@ -131,4 +135,56 @@ test('eliminated units never block movement or a turn reset', () => {
   const turn = dispatchCommand(state, { type: 'battleEndTurn' });
   assert.equal(turn.outcome, 'applied');
   if (turn.state.battle) assert.equal(turn.state.battle.units.find((unit) => unit.id === 'defender').acted, true);
+});
+
+test('v3 dispatch leaves the caller snapshot and all nested formation and trait data untouched', () => {
+  const state = battleFixture({ ruleset: 'v3-p2' });
+  state.battle.formations = { 'faction-001': 'fish', 'faction-002': 'arrow' };
+  state.battle.formationChangedSides = ['faction-001'];
+  state.battle.traitTriggers = { 'officer-001': ['order'] };
+  state.battle.traitMonthlyCommerce = { 'officer-001': '200-3' };
+  const before = structuredClone(state);
+  const cloned = cloneState(state);
+  assert.notEqual(cloned.battle.formations, state.battle.formations);
+  assert.notEqual(cloned.battle.traitTriggers, state.battle.traitTriggers);
+  assert.notEqual(cloned.battle.traitTriggers['officer-001'], state.battle.traitTriggers['officer-001']);
+  assert.notEqual(cloned.battle.traitMonthlyCommerce, state.battle.traitMonthlyCommerce);
+  const result = dispatchCommand(state, { type: 'battleEndTurn' });
+  assert.equal(result.outcome, 'applied');
+  assert.deepEqual(state, before);
+});
+
+test('defender siege supply is charged to the target after attacker wins or loses', () => {
+  for (const attackerWon of [true, false]) {
+    const state = battleFixture();
+    state.battle.defenderSupply = 87;
+    state.battle.defenderSupplyInitial = 100;
+    state.battle.defenderFoodConsumed = 13;
+    const target = state.cities.find((city) => city.id === 'city-002');
+    target.food = 500;
+    const settled = settleBattle(state, attackerWon);
+    assert.equal(settled.cities.find((city) => city.id === target.id).food, 487);
+  }
+});
+
+test('v3 wall ranged legality agrees across preview, ranges, forecast, and dispatch', () => {
+  const state = battleFixture({ ruleset: 'v3-p2' });
+  const attackerOfficer = state.officers.find((item) => item.id === 'officer-001');
+  const defenderOfficer = state.officers.find((item) => item.id === 'officer-002');
+  attackerOfficer.troopType = 'archer';
+  defenderOfficer.troopType = 'archer';
+  const attacker = state.battle.units.find((unit) => unit.id === 'attacker');
+  const defender = state.battle.units.find((unit) => unit.id === 'defender');
+  attacker.x = 1; attacker.y = 1;
+  defender.x = 3; defender.y = 1;
+  state.battle.tiles.find((tile) => tile.x === 2 && tile.y === 1).terrain = 'wall';
+  const command = { type: 'battleAttack', attackerUnitId: attacker.id, defenderUnitId: defender.id };
+  const preview = previewCommand(state, command);
+  const ranges = computeBattleRanges(state, defender.id);
+  const forecast = previewAttackForecast(state, attacker.id, defender.id);
+  assert.equal(preview.valid, true);
+  assert.ok(ranges.attackTiles.some((tile) => tile.x === attacker.x && tile.y === attacker.y));
+  assert.ok(ranges.dangerTiles.some((tile) => tile.x === defender.x && tile.y === defender.y));
+  assert.equal(forecast.canCounter, true);
+  assert.equal(dispatchCommand(state, command).outcome, 'applied');
 });

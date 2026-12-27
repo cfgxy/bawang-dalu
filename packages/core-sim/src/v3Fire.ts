@@ -3,6 +3,7 @@ import { tacticTierForIntellect } from './m1Formulas.js';
 import { hasTriggeredTrait, markTraitTriggered, traitIdForOfficer } from './v3Traits.js';
 import { activeFormation, formationProfiles } from './v3Formations.js';
 import { resolveZeroTroopUnits } from './battle.js';
+import { defenderSupplyCostPerRound, expeditionSupplyCostPerRound } from './v3Rules.js';
 
 type Point = { x: number; y: number };
 type Side = 'attacker' | 'defender';
@@ -85,6 +86,7 @@ function applyFireDamage(state: State, unit: BattleUnit, requested: number, mora
     if (protector?.officerId) { damageRequest = Math.floor(damageRequest * .8); battle.traitTriggers = markTraitTriggered(battle.traitTriggers, protector.officerId, 'protect-army'); }
   }
   const start = battle.fireRoundStartTroops?.[unit.id] ?? unit.troops;
+  // Per-round caps prevent one fire chain from deleting a full unit before it can respond.
   const cap = Math.floor(start * .18);
   const used = battle.fireDamageByUnit?.[unit.id] ?? 0;
   const damage = Math.max(0, Math.min(damageRequest, cap - used, Math.max(0, unit.troops - 1)));
@@ -113,6 +115,7 @@ function setBurning(state: State, point: Point, root: FireRoot, sourceId: string
 function unitAt(state: State, point: Point) { return state.battle!.units.find((unit) => unit.troops > 0 && unit.x === point.x && unit.y === point.y); }
 
 export function initializeV3FireBattle(battle: Battle, firstRoll: number) {
+  // Independent seeded cursors keep wind and fire deterministic without consuming the strategic PRNG stream.
   battle.windCursor = (firstRoll || 1) >>> 0;
   battle.fireCursor = ((battle.windCursor ^ 0x9e3779b9) >>> 0) || 1;
   const natural = streamNext(battle.windCursor); battle.windCursor = natural.cursor;
@@ -306,8 +309,8 @@ export function advanceV3Environment(state: State) {
   }
   if(battle.windOverride){battle.windOverride.remainingEnvSteps-=1;if(battle.windOverride.remainingEnvSteps<=0)battle.windOverride=null;}
   for(const unit of battle.units){if(unit.eliminated){unit.acted=true;continue;}unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);const tile=tileAt(battle,unit);const ownCamp=unit.factionId===battle.attackerFactionId&&battle.attackerCamp||unit.factionId===battle.defenderFactionId&&battle.defenderCamp;if(tile?.terrain==='camp'&&ownCamp&&tile.x===ownCamp.x&&tile.y===ownCamp.y)unit.morale=Math.min(100,(unit.morale??80)+5);}
-  if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=Math.max(1,Math.ceil(alive/30));battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
-  if(battle.defenderSupply!==undefined&&battle.type==='siege'){const alive=battle.units.filter((unit)=>unit.factionId===battle.defenderFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=Math.max(1,Math.ceil(alive/45));const consumed=Math.min(use,battle.defenderSupply);battle.defenderSupply=Math.max(0,battle.defenderSupply-use);battle.defenderFoodConsumed=(battle.defenderFoodConsumed??0)+consumed;events.push({type:'event-defender-supply-consumed',step:state.step+1,amount:consumed,remaining:battle.defenderSupply});}
+  if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=expeditionSupplyCostPerRound(alive,battle.ruleset);battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
+  if(battle.defenderSupply!==undefined&&battle.type==='siege'){const alive=battle.units.filter((unit)=>unit.factionId===battle.defenderFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=defenderSupplyCostPerRound(alive);const consumed=Math.min(use,battle.defenderSupply);battle.defenderSupply=Math.max(0,battle.defenderSupply-use);battle.defenderFoodConsumed=(battle.defenderFoodConsumed??0)+consumed;events.push({type:'event-defender-supply-consumed',step:state.step+1,amount:consumed,remaining:battle.defenderSupply});}
   const starve=(side:'attacker'|'defender')=>{
     const supply=side==='attacker'?battle.attackerSupply:battle.defenderSupply;
     if(supply!==0)return;

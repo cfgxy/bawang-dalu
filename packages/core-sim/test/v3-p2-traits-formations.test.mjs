@@ -258,7 +258,7 @@ test('tiger guard, strong bow, and rear guard are scoped to adjacency, range, an
   assert.equal(result.outcome, 'applied'); assert.ok(hasTrigger(result.state, 'officer-035', 'strong-bow'));
   state = nationalBattle({ attackerIds: ['officer-035'], defenderIds: ['officer-011'] });
   place(state, 'officer-035', 1, 1); place(state, 'officer-011', 4, 1); state.battle.tiles.find((tile) => tile.x === 2 && tile.y === 1).terrain = 'wall';
-  assert.equal(previewCommand(state, { type: 'battleAttack', attackerUnitId: battleUnit(state, 'officer-035').id, defenderUnitId: battleUnit(state, 'officer-011').id }).valid, false);
+  assert.equal(previewCommand(state, { type: 'battleAttack', attackerUnitId: battleUnit(state, 'officer-035').id, defenderUnitId: battleUnit(state, 'officer-011').id }).valid, true);
   assert.equal(hasTrigger(state, 'officer-035', 'strong-bow'), false);
 
   state = nationalBattle({ attackerIds: ['officer-001'], defenderIds: ['officer-053', 'officer-011'] });

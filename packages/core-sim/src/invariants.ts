@@ -145,13 +145,28 @@ export function validateStateInvariants(state: State) {
         || !state.battle.units.some((unit) => unit.id === duel.defenderId)) errors.push('invalid active duel');
     }
     for (const unit of state.battle.units) {
-      if (unit.troops < 0 || unit.stamina < 0) errors.push(`negative battle unit ${unit.id}`);
+      // Eliminated units must have no troops; fate is terminal and only valid after elimination.
+      if (!nonNegativeInteger(unit.troops) || !nonNegativeInteger(unit.stamina)) errors.push(`negative battle unit ${unit.id}`);
+      if (unit.eliminated === true && unit.troops !== 0) errors.push(`eliminated unit has troops ${unit.id}`);
+      if (unit.fate !== undefined && !['captured', 'dead', 'routed'].includes(unit.fate)) errors.push(`invalid unit fate ${unit.id}`);
+      if (unit.fate !== undefined && unit.eliminated !== true) errors.push(`living unit has fate ${unit.id}`);
+      if (unit.maxTroops !== undefined && !nonNegativeInteger(unit.maxTroops)) errors.push(`invalid unit max troops ${unit.id}`);
+      // v3 equipment counters are bounded resources; require their maxima so malformed saves cannot evade the cap.
+      if (unit.weaponDurability !== undefined && (!nonNegativeInteger(unit.weaponDurability) || unit.maxDurability !== undefined && unit.weaponDurability > unit.maxDurability
+        || (state.battle.ruleset === 'v3-p1' || state.battle.ruleset === 'v3-p2') && unit.maxDurability === undefined)) errors.push(`invalid weapon durability ${unit.id}`);
+      if (unit.maxDurability !== undefined && !nonNegativeInteger(unit.maxDurability)) errors.push(`invalid max durability ${unit.id}`);
+      if (unit.healingItems !== undefined && (!nonNegativeInteger(unit.healingItems) || unit.maxHealingItems !== undefined && unit.healingItems > unit.maxHealingItems
+        || (state.battle.ruleset === 'v3-p1' || state.battle.ruleset === 'v3-p2') && unit.maxHealingItems === undefined)) errors.push(`invalid healing items ${unit.id}`);
+      if (unit.maxHealingItems !== undefined && !nonNegativeInteger(unit.maxHealingItems)) errors.push(`invalid max healing items ${unit.id}`);
       if (unit.officerId !== null) {
         const officer = officers.get(unit.officerId);
         if (!officer || unitOfficers.has(unit.officerId)) errors.push(`battle officer ${unit.officerId}`);
         unitOfficers.add(unit.officerId);
         if (!officer || officer.status !== 'on-expedition' || officer.expeditionUnitId !== unit.id || officer.cityId !== null || officer.factionId !== unit.factionId) errors.push(`expedition reciprocity ${unit.officerId}`);
       }
+    }
+    for (const [name, value] of Object.entries({ maxAttackerTroops: state.battle.attackerInitialTroops, attackerSupply: state.battle.attackerSupply, defenderSupply: state.battle.defenderSupply, defenderFoodConsumed: state.battle.defenderFoodConsumed, attackerStarveRounds: state.battle.attackerStarveRounds, defenderStarveRounds: state.battle.defenderStarveRounds })) {
+      if (value !== undefined && !nonNegativeInteger(value)) errors.push(`invalid battle ${name}`);
     }
     for (const officer of state.officers) if (officer.status === 'on-expedition' && !unitOfficers.has(officer.id)) errors.push(`orphan expedition ${officer.id}`);
   } else if (state.officers.some((officer) => officer.status === 'on-expedition')) errors.push('expedition without battle');

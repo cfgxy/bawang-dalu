@@ -12,6 +12,7 @@
     "test:e2e:all": "pnpm run test:e2e",
     "audit:dist": "python3 tools/clean-room-check/audit_dist.py --require-portraits",
     "soak:m3": "node packages/core-sim/scripts/run-m3-soak.mjs",
+    "soak:v3": "pnpm --filter @bawang-dalu/core-sim build && node packages/core-sim/scripts/run-v3-soak.mjs",
     "verify:deployed": "node apps/web/test/e2e/verify-deployed.mjs"
   },
   "devDependencies": {
