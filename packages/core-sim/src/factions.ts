@@ -3,6 +3,7 @@ import { calculateCityOutput } from './m1Formulas.js';
 import { seasonalFoodIncome, seasonalGoldIncome, monthlyFoodUse, commandQuotaForCityCount } from './nationalEconomy.js';
 import type { City, DiplomaticRelation, Officer, SimEvent, State } from './types.js';
 import { officerBirthYears } from './historicalOfficers.js';
+import { isV3State, V3_SEASONAL_OVERFLOW_TRIM, v3FoodSoftCap, v3GoldSoftCap } from './v3Rules.js';
 
 export function activeOfficer(officer: Officer) {
   return officer.status === 'stationed' || officer.status === 'on-expedition';
@@ -44,6 +45,16 @@ export function rollOverMonth(state: State): SimEvent[] {
       for (const officer of stationed) officer.stamina = Math.min(100, officer.stamina + (shortage ? 10 : 22));
       if (city.order !== undefined && nextMonth === 3) { const gain = seasonalGoldIncome(city.population, city.commerce, city.order, city.cityMultiplier ?? 1); city.gold = Math.min(999999, city.gold + gain); harvestCities.push(city.id); harvestTotal += gain; }
       if (city.order !== undefined && nextMonth === 9) { const gain = seasonalFoodIncome(city.population, city.farm, city.order, city.cityMultiplier ?? 1); city.food = Math.min(999999, city.food + gain); harvestCities.push(city.id); harvestTotal += gain; }
+      if (isV3State(state) && nextMonth === 3) {
+        const excess = Math.max(0, city.gold - v3GoldSoftCap(city, state.gameRules?.resourceTier));
+        const trimmed = Math.floor(excess * V3_SEASONAL_OVERFLOW_TRIM);
+        if (trimmed) { city.gold -= trimmed; events.push({ type: 'event-storage-maintenance', step: state.step + 1, cityId: city.id, resource: 'gold', amount: trimmed }); }
+      }
+      if (isV3State(state) && nextMonth === 9) {
+        const excess = Math.max(0, city.food - v3FoodSoftCap(city, state.gameRules?.resourceTier));
+        const trimmed = Math.floor(excess * V3_SEASONAL_OVERFLOW_TRIM);
+        if (trimmed) { city.food -= trimmed; events.push({ type: 'event-storage-maintenance', step: state.step + 1, cityId: city.id, resource: 'food', amount: trimmed }); }
+      }
     }
     if (harvestKind) events.push({ type: 'event-seasonal-harvest', step: state.step + 1, kind: harvestKind, month: nextMonth, totalGain: harvestTotal, cities: harvestCities });
   } else {

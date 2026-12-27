@@ -167,7 +167,7 @@ export function runGame(
     commandCounts: {}, resourceBounds: { food: range(), gold: range(), garrison: range() },
     cityCountBounds: { byFaction, activeFactions: range() }, longestNoCaptureMonths: 0, illegalResourceGains: 0, invariantErrors: 0,
   };
-  const checkState = (current: State) => {
+  const checkState = (current: State, lastCommand?: Command) => {
     const invariants = validateStateInvariants(current);
     if (!invariants.valid) throw new Error(`AI invariant failure at step ${current.step}: ${invariants.errors.join(', ')}`);
     for (const [index, key] of persistentCollections.entries()) {
@@ -194,9 +194,11 @@ export function runGame(
     include(report.cityCountBounds.activeFactions, active);
     if (current.battle) {
       const { tiles, units } = current.battle;
-      const positions = new Set(units.map(({ x, y }) => `${x},${y}`));
-      if (positions.size !== units.length || units.some((unit) => !tiles.some((tile) => tile.x === unit.x && tile.y === unit.y))) {
-        throw new Error('AI battle unit out of bounds or colliding');
+      const living = units.filter((unit) => unit.troops > 0 && !unit.eliminated);
+      const positions = new Set(living.map(({ x, y }) => `${x},${y}`));
+      if (positions.size !== living.length || units.some((unit) => !tiles.some((tile) => tile.x === unit.x && tile.y === unit.y))) {
+        const collisions = [...positions].filter((position) => living.filter((unit) => `${unit.x},${unit.y}` === position).length > 1);
+        throw new Error(`AI battle unit out of bounds or colliding at step ${current.step} after ${lastCommand?.type ?? 'initialization'}: ${units.filter((unit) => !tiles.some((tile) => tile.x === unit.x && tile.y === unit.y)).map((unit) => `${unit.id}@${unit.x},${unit.y}`).join(';')} ${collisions.map((position) => `${position}=${units.filter((unit) => `${unit.x},${unit.y}` === position).map((unit) => unit.id).join(',')}`).join(';')}`);
       }
     }
   };
@@ -237,7 +239,7 @@ export function runGame(
       if (item.type === 'event-unification-ending') report.ending = 'unification';
       if (item.type === 'event-defeat-ending') report.ending = 'defeat';
     }
-    checkState(next);
+    checkState(next, command);
     observe?.(result, command);
     state = next;
   }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, dispatchCommand, previewCommand, computeBattleRanges, computeTacticRangeTiles,
-  previewAttackForecast, getTerrainModifiers, getTroopMatchup, serializeSave, loadSave,
+  previewAttackForecast, getTerrainModifiers, getTroopMatchup, serializeSave, loadSave, stateDigest,
 } from '../dist/index.js';
 
 function openV3(seed = 7) {
@@ -75,14 +75,16 @@ test('forecast includes matchup, terrain, starvation, durability and gate fields
 
 test('loadSave supplies optional FE fields while v2 remains isolated', () => {
   const state = openV3();
-  for (const unit of state.battle.units) {
+  const envelope = JSON.parse(serializeSave(state));
+  for (const unit of envelope.state.battle.units) {
     delete unit.weaponDurability;
     delete unit.maxDurability;
     delete unit.healingItems;
     delete unit.maxHealingItems;
     delete unit.maxTroops;
   }
-  const loaded = loadSave(serializeSave(state));
+  envelope.stateDigest = stateDigest(envelope.state);
+  const loaded = loadSave(JSON.stringify(envelope));
   for (const unit of loaded.battle.units) {
     assert.equal(typeof unit.weaponDurability, 'number');
     assert.equal(typeof unit.maxDurability, 'number');

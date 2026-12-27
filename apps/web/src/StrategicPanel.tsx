@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
-import { createV3CityBattleMap, derivedOfficerAttributes, evaluateCityDefensePower, marketFoodPrices, monthlyCityConsumption, officerCarryCap } from '@bawang-dalu/core-sim';
+import { createBattlePreview, isV3Ruleset, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
 import type { City, Command, DelegationPolicy, DomesticCommand, FormationId, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
 import type { Briefing } from './briefing.js';
 import { MonthlyBriefing } from './MonthlyBriefing.js';
-import { commandLabel, delegationDisclaimer, delegationLabel, domesticLabel, equipmentLabel, equipmentSummary, factionName, formationLabel, formationSummary, officerName, officerStatusLabel, troopLabel } from './labels.js';
+import { commandLabel, delegationDisclaimer, delegationLabel, domesticLabel, equipmentLabel, equipmentSummary, factionName, officerStatusLabel, troopLabel } from './labels.js';
 import { cityRank, neighborId, rankLabel, routeLabel } from './strategicMap.js';
 import { OfficerDetail } from './OfficerDetails.js';
 import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
-import { paintV3Tile } from './assets/BattleSprites.js';
-import { isV3Ruleset } from './ruleset.js';
+import { CityCommandTabs } from './CityCommandTabs.js';
+import { FormationDrawer } from './FormationDrawer.js';
 type Action = { id: string; label: string; command: Command };
 
 export function StrategicPanel({ session, city, activeDock = null, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, hideEndTurn = false }: {
@@ -37,7 +37,6 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const [withTroops, setWithTroops] = useState(true);
   const [transportResource, setTransportResource] = useState<'food' | 'gold'>('food');
   const openingChip = useRef<HTMLButtonElement>(null);
-  const formationPreviewRef = useRef<HTMLCanvasElement>(null);
   const detail = city.stationedOfficers.includes(detailId) ? state.officers.find(({ id }) => id === detailId) : undefined;
   const closeDetail = () => { setDetail(''); openingChip.current?.focus(); };
   useEffect(() => {
@@ -148,34 +147,13 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   };
   const formationPreview = playerPreview(session, formationCommand);
   const formationTroops = formationIds.reduce((sum, id) => sum + (state.officers.find((item) => item.id === id)?.troops ?? 0), 0);
-  const formationPower = Math.round(formationIds.reduce((sum, id) => {
-    const member = state.officers.find((item) => item.id === id);
-    if (!member) return sum;
-    const attributes = derivedOfficerAttributes(state, member.id);
-    return sum + member.troops * (1 + (attributes.martial + attributes.command) / 400);
-  }, 0));
   const formationTarget = state.cities.find((item) => item.id === toCityId);
-  useEffect(() => {
-    if (!formationOpen || !formationTarget || !isV3Ruleset(state.ruleset)) return;
-    const canvas = formationPreviewRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    const map = createV3CityBattleMap(formationTarget.id, formationTarget.defense);
-    const tw = canvas.width / map.width;
-    const th = canvas.height / map.height;
-    for (const tile of map.tiles) {
-      const x = tile.x * tw; const y = tile.y * th;
-      paintV3Tile(ctx, tile, x, y, tw, th, 1);
-      ctx.strokeStyle = '#25271F'; ctx.lineWidth = .7; ctx.strokeRect(x, y, tw, th);
-      if (tile.terrain === 'gate') { ctx.fillStyle = '#F4E6C5'; ctx.beginPath(); ctx.arc(x + tw / 2, y + th / 2, 2, 0, Math.PI * 2); ctx.fill(); }
-      if (tile.hasWarehouse) { ctx.fillStyle = '#F5C85B'; ctx.beginPath(); ctx.arc(x + tw / 2, y + th / 2, 2.5, 0, Math.PI * 2); ctx.fill(); }
-      if ((tile.fuel ?? 0) >= 3) { ctx.fillStyle = '#D07339'; ctx.fillRect(x + tw - 3, y + 1, 2, 2); }
-    }
-  }, [formationOpen, formationTarget, state.ruleset]);
-  const targetPower = formationTarget
-    ? Math.round(evaluateCityDefensePower(state, formationTarget, routes.get(formationTarget.id)?.routeKind))
-    : 0;
+  // One core preview supplies map geometry and both force estimates for the drawer.
+  const battlePreview = formationTarget && state.scenarioId === 'national-campaign' && isV3Ruleset(state.ruleset)
+    ? createBattlePreview(state, formationTarget.id, formationIds, toCityId)
+    : undefined;
   const discovered = state.officers.filter(({ discoveryCityId, discovered: isDiscovered, status }) => discoveryCityId === city.id && isDiscovered && status === 'inactive');
+  const officerName = (id: string) => state.officers.find((item) => item.id === id)?.name ?? '未知将领';
 
   function cancel() {
     onCommand({ type: 'cancel' });
@@ -205,100 +183,16 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
           return <CommandButton key={id} {...item} run={() => item.command.type === 'cancel' ? cancel() : onCommand(item.command)} />;
         })}
       </div>
-      <div className="city-tabs" role="tablist" aria-label="城池分区">
-        <button type="button" role="tab" data-testid="city-tab-domestic" aria-selected={cityTab === 'domestic'} aria-controls="city-tabpanel-domestic" onClick={() => setCityTab('domestic')}>内政·米市</button>
-        <button type="button" role="tab" data-testid="city-tab-military" aria-selected={cityTab === 'military'} aria-controls="city-tabpanel-military" onClick={() => setCityTab('military')}>军备·出征</button>
-        <button type="button" role="tab" data-testid="city-tab-personnel" aria-selected={cityTab === 'personnel'} aria-controls="city-tabpanel-personnel" onClick={() => setCityTab('personnel')}>人事·寻访</button>
-      </div>
-      {cityTab === 'domestic' && <section id="city-tabpanel-domestic" role="tabpanel" data-testid="city-tabpanel-domestic" className="city-tabpanel">
-        <div className="actions two">
-          {['action-develop-farm', 'action-develop-commerce', 'action-pacify-city', 'action-build-defense'].map((id) => {
-            const item = actions.find((entry) => entry.id === id)!;
-            return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
-          })}
-        </div>
-        <p>米市：买入 {prices.buyPrice} 金／十粮，卖出 {prices.sellPrice} 金／十粮，本月额度 {Math.floor(city.population / 100)}</p>
-        <label className="field">米市数量<input type="number" data-testid="input-market-amount" min={10} step={10} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
-        <div className="actions two">
-          {['action-buy-food', 'action-sell-food'].map((id) => {
-            const item = actions.find((entry) => entry.id === id)!;
-            return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
-          })}
-        </div>
-      </section>}
-      {cityTab === 'military' && <section id="city-tabpanel-military" role="tabpanel" data-testid="city-tabpanel-military" className="city-tabpanel">
-        {isV3Ruleset(state.ruleset) && <div data-testid="military-troop-summary" className="military-troop-summary"><strong>城池预备守军池：{city.garrison} 人（守城自动补入缺编驻将）</strong><div>{stationed.map((item) => { const cap = officerCarryCap(item); return <span className={item.troops < cap ? 'roster-chip under-strength' : 'roster-chip'} key={item.id}>{item.name} {item.troops}/{cap}</span>; })}</div><div className="actions two"><CommandButton id="action-refill-all" label="全城一键补兵" preview={playerPreview(session, { type: 'refillCityTroops', factionId, cityId })} run={() => onCommand({ type: 'refillCityTroops', factionId, cityId })} /><CommandButton id="action-refill-officer" label="单将补满" preview={playerPreview(session, { type: 'refillCityTroops', factionId, cityId, officerId })} run={() => onCommand({ type: 'refillCityTroops', factionId, cityId, officerId })} /></div></div>}
-        <label className="check-field">
-          <input type="checkbox" data-testid="input-with-troops" checked={withTroops} onChange={(event) => setWithTroops(event.currentTarget.checked)} />
-          随身带兵调动
-        </label>
-        <label className="field">运输资源
-          <select data-testid="input-transport-resource" value={transportResource} onChange={(event) => setTransportResource(event.currentTarget.value as 'food' | 'gold')}>
-            <option value="food">粮草</option>
-            <option value="gold">金钱</option>
-          </select>
-        </label>
-        <div className="actions two">
-          {['action-levy-troops', 'action-assign-troops', 'action-change-troop-type', 'action-move-officer', 'action-transport-supply'].map((id) => {
-            const item = actions.find((entry) => entry.id === id)!;
-            return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
-          })}
-        </div>
-        <button type="button" data-testid="btn-open-formation" onClick={() => setFormationOpen(true)}>开启多将编队</button>
-        {formationOpen && <div className="formation-drawer" data-testid="formation-drawer">
-          <div className="formation-heading">
-            <h3>多将编队</h3>
-            <button type="button" data-testid="btn-close-formation" onClick={() => setFormationOpen(false)}>关闭</button>
-          </div>
-          {state.ruleset === 'v3-p2' && <div className="formation-picks" role="group" aria-label="出征阵型">{(['fish', 'arrow', 'snake', 'crane', 'round'] as const).map((id) => <button type="button" key={id} data-testid={`formation-pick-${id}`} aria-pressed={pickedFormation === id} title={formationSummary[id]} onClick={() => setPickedFormation(id)}>{formationLabel[id]}</button>)}</div>}
-          <div className="formation-slots">
-            {formationCandidates.map((item, index) => {
-              const checked = selectedFormation.includes(item.id);
-              return <label key={item.id} data-testid={`formation-slot-${index}`} className="check-field">
-                <input type="checkbox" checked={checked} disabled={!checked && selectedFormation.length >= 5} onChange={(event) => {
-                  if (event.currentTarget.checked) setFormation([...selectedFormation, item.id].slice(0, 5));
-                  else {
-                    setFormation(selectedFormation.filter((id) => id !== item.id));
-                    if (formationCommander === item.id) setFormationCommander('');
-                  }
-                }} />
-                {item.name} · {item.troops} 兵
-              </label>;
-            })}
-          </div>
-          <div className="formation-commanders" aria-label="主将选择">
-            {formationIds.map((id) => <button type="button" className="commander-star" data-testid={`formation-commander-${id}`} key={id} aria-pressed={formationLeader === id} onClick={() => setFormationCommander(id)}>
-              ★ {state.officers.find((item) => item.id === id)?.name}
-            </button>)}
-          </div>
-          <div className="formation-power-grid">
-            <p data-testid="formation-power-player">己方兵力 {formationTroops} · 战力 {formationPower}</p>
-            <p data-testid="formation-power-target">目标守军 {formationTarget?.garrison ?? 0} · 战力 {targetPower}</p>
-          </div>
-          {isV3Ruleset(state.ruleset) && formationTarget && <div className="formation-map-wrap">
-            <canvas ref={formationPreviewRef} data-testid={`battle-map-preview-${formationTarget.id}`} className="formation-map-preview" width={180} height={140} aria-label={`${formationTarget.name}战场地形预览`} />
-            <small>城门 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).gates.length} · 粮仓 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).tiles.filter((tile) => tile.hasWarehouse).length} · 高燃格 {createV3CityBattleMap(formationTarget.id, formationTarget.defense).tiles.filter((tile) => tile.fuel === 3).length}</small>
-          </div>}
-          <label className="field">编队粮草<input data-testid="formation-supply" type="number" min={1} value={quantity} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
-          <div className="formation-actions">
-            <button type="button" data-testid="formation-confirm" disabled={!formationPreview.valid} onClick={() => {
-              onCommand(formationCommand);
-              setFormationOpen(false);
-            }}>确认出征</button>
-            <button type="button" data-testid="formation-cancel" onClick={() => setFormationOpen(false)}>取消</button>
-          </div>
-        </div>}
-      </section>}
-      {cityTab === 'personnel' && <section id="city-tabpanel-personnel" role="tabpanel" data-testid="city-tabpanel-personnel" className="city-tabpanel">
-        <div className="actions two">
-          {['action-search-city', 'action-recruit-officer', 'action-reward-officer', 'action-transfer-equipment', 'action-change-troop-type'].map((id) => {
-            const item = actions.find((entry) => entry.id === id)!;
-            return <CommandButton key={id} {...item} run={() => onCommand(item.command)} />;
-          })}
-        </div>
-        <p>已发现武将：{discovered.map((item) => <button type="button" key={item.id} onClick={() => setOfficer(item.id)}>{item.name}</button>)}</p>
-        <small>装备归属标记：随身／城库／遗失</small>
-      </section>}
+      <CityCommandTabs state={state} session={session} city={city} cityTab={cityTab} setCityTab={setCityTab} actions={actions}
+        prices={prices} amount={amount} setAmount={setAmount} stationed={stationed} factionId={factionId} cityId={city.id}
+        officerId={officerId} setOfficer={setOfficer} withTroops={withTroops} setWithTroops={setWithTroops}
+        transportResource={transportResource} setTransportResource={setTransportResource} discovered={discovered} onCommand={onCommand}
+        formationDrawer={<><button type="button" data-testid="btn-open-formation" onClick={() => setFormationOpen(true)}>开启多将编队</button>
+          <FormationDrawer open={formationOpen} state={state} target={formationTarget} preview={battlePreview}
+            officers={formationCandidates} selected={selectedFormation} setSelected={setFormation} formationIds={formationIds}
+            leaderId={formationLeader} onLeader={setFormationCommander} picked={pickedFormation} onPicked={setPickedFormation}
+            troops={formationTroops} supply={quantity} onSupply={setAmount} command={formationCommand}
+            commandValid={formationPreview.valid} onCommand={onCommand} onClose={() => setFormationOpen(false)} /></>} />
     </>}
     <AiControls session={session} onAi={onAi} />
     <fieldset className="command-fields strategic-fields" disabled={ai || Boolean(session.ending)} aria-label="战略命令参数">
@@ -312,7 +206,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
       <label className="field">数量（出征可留空）<input type="number" data-testid="input-amount" min={1} step={1} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
       <SelectField id="input-equipment" label="调配装备" value={equipmentId} change={setEquipment}>{equipmentOptions.map((item) => {
         const ownership = item.holderOfficerId
-          ? `随身·${officerName(state, item.holderOfficerId)}`
+          ? `随身·${officerName(item.holderOfficerId)}`
           : item.ownerType === 'cityVault'
             ? `城库·${state.cities.find((place) => place.id === item.ownerCityId)?.name ?? '未知城池'}`
             : item.ownerType === 'factionVault'

@@ -1,0 +1,175 @@
+
+.intro { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--slats), radial-gradient(ellipse at 30% 20%, var(--palette-51), var(--paper-0) 70%); }
+
+.intro-card, .dialog { border: 1px solid var(--bronze); border-radius: 9px; background-color: var(--surface); color: var(--ink); padding: 22px; box-shadow: 0 16px 45px color-mix(in srgb, var(--palette-09) 66%, transparent), inset 0 0 0 3px var(--palette-06), inset 0 0 0 4px color-mix(in srgb, var(--palette-31) 31%, transparent); }
+
+.intro-card { width: min(730px, 100%); display: grid; gap: 10px; background-image: var(--slats); }
+
+.intro-heading { display: flex; gap: 10px; justify-content: space-between; align-items: center; }
+
+.intro h1 { font-size: clamp(2rem, 4vw, 3.1rem); line-height: 1.1; color: var(--palette-02); }
+
+.intro p, .dialog p { color: var(--muted); }
+
+.intro form { display: grid; gap: 10px; }
+
+.intro legend { color: var(--muted); margin-bottom: 4px; font-size: .88rem; }
+
+.faction-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+
+.faction-choice { text-align: left; display: flex; gap: 8px; align-items: center; padding: 7px 9px; }
+
+.faction-choice small { display: block; font-size: .75rem; color: var(--muted); }
+
+.intro-settings { display: grid; align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+.intro-actions { display: grid; grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr)); gap: 6px; }
+
+.mode-choice { display: grid; gap: 3px; text-align: left; padding: 8px; }
+
+.mode-choice span { color: var(--muted); font-size: .82rem; }
+
+.intro-settings .field { white-space: nowrap; }
+
+.intro-settings .field small { margin-left: 4px; font-size: .75rem; font-weight: 400; color: var(--muted); }
+
+h1, h2, h3, .brand strong, .chapter-title, .title-hero h1, .title-menu button, .newgame-steps button,
+.city-button.national, .strategic-dock button, .hud-actions button, .atlas-controls button, .faction-choice strong,
+.city-summary > strong, .officer-name, .officer-card h3, .codex-entry-title strong, button.primary { font-family: var(--font-display); letter-spacing: .04em; text-shadow: 0 1px 2px color-mix(in srgb, var(--palette-09) 80%, transparent); }
+
+:is(.intro-actions, .actions) > button[type=submit], .strategic-dock .dock-end button {
+  color: var(--ink-on-gold); background: linear-gradient(180deg, var(--palette-07), var(--palette-10)); border-color: var(--palette-07);
+}
+
+.city-summary, .panel, .dialog, .intro-card, .codex-entry, .officer-card, .result-card,
+.dashboard-card, .tutorial-card, .help-card, .save-drawer, .melee-stage, .duel-inline {
+  color: var(--ink-light); background-color: var(--jade-850); border-color: var(--bronze-deep);
+}
+
+.intro [data-testid=ruleset-choice] { display: flex; align-items: center; gap: 8px; }
+
+.intro [data-testid=ruleset-choice] legend { margin: 0; white-space: nowrap; }
+
+.intro [data-testid=ruleset-choice] .actions { display: flex; gap: 4px; }
+
+.intro [data-testid=ruleset-choice] button { min-height: 30px; padding: 2px 8px; font-size: .76rem; }
+
+.newgame-rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 3px 9px; padding: 6px 8px; }
+
+.newgame-rules > label { display: flex; align-items: flex-start; gap: 6px; font-size: .8rem; white-space: normal; }
+
+.newgame-rules > label input { margin-top: 2px; }
+
+.newgame-rules small { color: var(--muted); font-size: .75rem; white-space: normal; }
+
+.intro:has(.newgame-rules) { place-items: start center; padding: 4px; }
+
+.intro:has(.newgame-rules) .intro-card { width: min(980px, 100%); padding: 8px 12px; gap: 3px; }
+
+.intro:has(.newgame-rules) form { gap: 3px; }
+
+.intro:has(.newgame-rules) .intro-card > p { margin: 0; font-size: .82rem; line-height: 1.25; }
+
+.intro:has(.newgame-rules) .historical-note { display: none; }
+
+.intro:has(.newgame-rules) .chapter-title { margin: 0; font-size: 1rem; }
+
+.intro:has(.newgame-rules) .faction-choice .officer-emblem { width: 34px; height: 34px; }
+
+.intro:has(.newgame-rules) .intro-settings { grid-template-columns: 1fr 1fr; gap: 4px; }
+
+.intro:has(.newgame-rules) .intro-actions { grid-template-columns: 1.25fr repeat(5, minmax(0, 1fr)); }
+
+.intro:has(.newgame-rules) .intro-heading .campaign-seal { font-size: .72rem; }
+
+.intro:has(.newgame-rules) h1 { font-size: 1.7rem; }
+
+.intro:has(.newgame-rules) .faction-choices { gap: 3px; }
+
+.intro:has(.newgame-rules) .faction-choice { min-height: 46px; gap: 5px; padding: 3px 5px; }
+
+.intro:has(.newgame-rules) .faction-choice img { width: 30px; height: 30px; }
+
+.intro:has(.newgame-rules) .faction-choice small { font-size: .75rem; line-height: 1.15; }
+
+.intro:has(.newgame-rules) .mode-choice { gap: 1px; min-height: 38px; padding: 3px 5px; }
+
+.intro:has(.newgame-rules) .mode-choice span { font-size: .75rem; line-height: 1.15; }
+
+.intro:has(.newgame-rules) .intro-settings { gap: 4px; }
+
+.intro:has(.newgame-rules) .newgame-rules { gap: 1px 6px; padding: 3px 6px; }
+
+.intro:has(.newgame-rules) .intro-actions button { min-height: 32px; padding: 3px 5px; font-size: .75rem; white-space: nowrap; }
+
+
+.title-screen { position: relative; min-height: 100dvh; overflow: hidden; background: var(--palette-09); color: var(--palette-01); }
+
+.title-relief { position: absolute; inset: 0; overflow: hidden; background: var(--palette-12); }
+
+.title-relief::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--palette-09) 96%, transparent) 0%, color-mix(in srgb, var(--palette-09) 91%, transparent) 34%, color-mix(in srgb, var(--palette-09) 61%, transparent) 58%, color-mix(in srgb, var(--palette-09) 19%, transparent) 100%); }
+
+.title-relief canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.title-copy { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: center; min-height: 100dvh; width: min(620px, 100%); padding: clamp(28px, 6vw, 88px); gap: 18px; }
+
+.title-copy h1 { font-size: clamp(46px, 5vw, 68px); color: var(--palette-01); }
+
+.title-hook { max-width: 34em; color: var(--palette-05); font-size: 17px; line-height: 1.7; }
+
+.title-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(440px, 100%); }
+
+.title-menu button { min-height: 46px; }
+
+.title-menu .primary { grid-column: 1 / -1; min-height: 52px; }
+
+.newgame { min-height: 100dvh; padding: 12px; place-items: start center; }
+
+.newgame button { min-height: 44px; }
+
+.newgame .intro-card { width: min(1120px, 100%); gap: 12px; }
+
+.newgame-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.newgame-steps { display: flex; gap: 6px; }
+
+.newgame-steps button[aria-current=step] { color: var(--palette-07); border-color: var(--palette-10); }
+
+.newgame .intro-heading { margin-top: 2px; }
+
+.newgame .intro-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.newgame section > p { color: var(--palette-05); }
+
+.ruler-dossier .faction-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+
+.ruler-dossier .faction-choice { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; padding: 4px; font-size: 13px; }
+
+.newgame.step-1 .intro-card, .newgame.step-3 .intro-card { width: min(900px, 100%); }
+
+.newgame.step-1 section, .newgame.step-3 section { display: grid; gap: 10px; }
+
+.newgame fieldset { padding: 8px; border: 1px solid var(--palette-03); background: var(--palette-32); }
+
+.newgame legend { color: var(--palette-07); padding-inline: 5px; }
+
+
+/* Br2 visual corrections: keep title art and compact overlays within their intended geometry. */
+.title-relief canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100%, calc(100dvh * 8 / 5));
+  height: max(100%, calc(100vw * 5 / 8));
+}
+
+.title-menu { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+.title-menu .primary { grid-column: 1 / -1; }
+
+.title-menu button:nth-child(2), .title-menu button:nth-child(3) { grid-column: span 3; }
+
+.title-menu button:nth-child(n+4) { grid-column: span 2; }
+
+.ruler-step .intro-actions { grid-column: 1 / -1; }

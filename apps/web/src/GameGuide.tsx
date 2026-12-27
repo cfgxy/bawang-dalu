@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { createGame } from '@bawang-dalu/core-sim';
+import { CONTENT_VERSION, createGame } from '@bawang-dalu/core-sim';
 import type { AiDifficulty, GameOptions, GameRules, RuleMode, Ruleset, ScenarioId } from '@bawang-dalu/core-sim';
 import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
@@ -55,7 +55,7 @@ export function NewGame({ seed, seedValid, mode, scenario, ruleset, step, player
       <div className="intro-heading"><div><span className="eyebrow">汉末风云 · 三国策略</span><h1 id="new-title">{scenarioTitle[scenario]}</h1></div><span className="campaign-seal" aria-label="离线战役">汉末<br />战图</span></div>
       {step === 1 && <section data-testid="newgame-step-scenario"><h2 className="chapter-title">建安五年 · 官渡风云</h2><p className="historical-note">以建安五年为背景；开局势力与驻地为剧本编排，旗印、肖像与舆图为原创示意。选择战役剧本与规则版本。</p>
         <fieldset><legend>战役剧本</legend><div className="actions two">{scenarioOrder.map((id) => <button type="button" key={id} data-testid={`scenario-${id}`} aria-pressed={scenario === id} onClick={() => { onScenario(id); onRuleset(id === 'national-campaign' ? 'v3-p2' : 'v2'); }}>{scenarioLabel[id]}</button>)}</div></fieldset>
-        {scenario === 'national-campaign' && <fieldset data-testid="ruleset-choice"><legend>规则版本</legend><div className="actions two"><button type="button" data-testid="ruleset-v3-p2" aria-pressed={ruleset === 'v3-p2'} onClick={() => onRuleset('v3-p2')}>v3.0 完整版</button><button type="button" data-testid="ruleset-v3-p1" aria-pressed={ruleset === 'v3-p1'} onClick={() => onRuleset('v3-p1')}>v3.0 战棋版</button><button type="button" data-testid="ruleset-v2" aria-pressed={ruleset === 'v2'} onClick={() => onRuleset('v2')}>v2.0 经典版</button></div></fieldset>}
+        {scenario === 'national-campaign' && <fieldset data-testid="ruleset-choice"><legend>规则版本</legend><div className="actions two"><button type="button" data-testid="ruleset-v3-p2" aria-pressed={ruleset === 'v3-p2'} onClick={() => onRuleset('v3-p2')}>{CONTENT_VERSION} 完整版</button><button type="button" data-testid="ruleset-v3-p1" aria-pressed={ruleset === 'v3-p1'} onClick={() => onRuleset('v3-p1')}>{CONTENT_VERSION} 战棋版</button><button type="button" data-testid="ruleset-v2" aria-pressed={ruleset === 'v2'} onClick={() => onRuleset('v2')}>v2.0 经典版</button></div><small>完整版含特技、阵型、图鉴与自建势力；战棋版含一城一图、风火与火纹七要素；经典版保留 v2 规则。</small></fieldset>}
         <div className="intro-actions"><button data-testid="newgame-next-scenario" className="primary" onClick={() => onStep(scenario === 'national-campaign' ? 2 : 3)}>{scenario === 'national-campaign' ? '下一步：择主' : '下一步：确认'}</button></div>
       </section>}
       {step === 2 && scenario === 'national-campaign' && <section data-testid="newgame-step-ruler" className="ruler-step">

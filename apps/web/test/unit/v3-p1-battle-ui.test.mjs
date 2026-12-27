@@ -20,8 +20,8 @@ test('v3 battle UI carries per-tile fire state and tactical command controls', (
   const canvas = readFileSync(new URL('../../src/GameCanvas.tsx', import.meta.url), 'utf8');
   assert.match(canvas, /selectable\.has\(pointKey\(tile\)\)/);
   assert.match(canvas, /ctx\.translate\(x2, y2\)/);
-  const panel = readFileSync(new URL('../../src/StrategicPanel.tsx', import.meta.url), 'utf8');
-  assert.match(panel, /battle-map-preview-\$\{formationTarget\.id\}/);
+  const panel = readFileSync(new URL('../../src/FormationDrawer.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /battle-map-preview-\$\{target\.id\}/);
 });
 
 test('duel preview only permits an action during an active duel and keeps the UI skip separate', () => {

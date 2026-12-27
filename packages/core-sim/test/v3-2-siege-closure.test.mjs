@@ -2,13 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeReachableTiles,
+  cloneState,
+  computeBattleRanges,
   createGame,
+  chooseBattleAiCommand,
   dispatchCommand,
   loadSave,
+  advanceV3Environment,
+  previewAttackForecast,
+  previewCommand,
   resolveZeroTroopUnits,
   seedPrng,
   serializeSave,
   settleBattle,
+  stateDigest,
+  validateStateInvariants,
+  v3FoodSoftCap,
+  v3GoldSoftCap,
 } from '../dist/index.js';
 
 function battleFixture({ ruleset = 'v3-p1', noBattleDeath = true } = {}) {
@@ -23,8 +33,8 @@ function battleFixture({ ruleset = 'v3-p1', noBattleDeath = true } = {}) {
     attackerSupply: 100, attackerStarveRounds: 0, defenderStarveRounds: 0,
     tiles: Array.from({ length: 63 }, (_, index) => ({ x: index % 9, y: Math.floor(index / 9), terrain: 'plain' })),
     units: [
-      { id: 'attacker', officerId: attacker.id, factionId: 'faction-001', x: 1, y: 1, troops: 100, stamina: 100, morale: 80, acted: false, statusEffects: [] },
-      { id: 'defender', officerId: defender.id, factionId: 'faction-002', x: 2, y: 1, troops: 100, stamina: 100, morale: 80, acted: false, statusEffects: [] },
+      { id: 'attacker', officerId: attacker.id, factionId: 'faction-001', x: 1, y: 1, troops: 100, stamina: 100, morale: 80, acted: false, statusEffects: [], maxTroops: 100, weaponDurability: 8, maxDurability: 8, healingItems: 2, maxHealingItems: 2 },
+      { id: 'defender', officerId: defender.id, factionId: 'faction-002', x: 2, y: 1, troops: 100, stamina: 100, morale: 80, acted: false, statusEffects: [], maxTroops: 100, weaponDurability: 8, maxDurability: 8, healingItems: 2, maxHealingItems: 2 },
     ],
     pendingDuel: null,
   };
@@ -114,13 +124,103 @@ test('old v3 saves receive safe defaults and v2/five-city remain isolated', () =
   const commander = fresh.officers.find((officer) => officer.status === 'stationed' && officer.cityId === source.id);
   const started = dispatchCommand(fresh, { type: 'dispatchExpedition', factionId: fresh.activeFactionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id });
   const state = started.state;
-  delete state.battle.attackerStarveRounds; delete state.battle.defenderStarveRounds;
-  for (const unit of state.battle.units) { delete unit.eliminated; delete unit.maxTroops; }
-  const loaded = loadSave(serializeSave(state));
+  const envelope = JSON.parse(serializeSave(state));
+  delete envelope.state.battle.attackerStarveRounds; delete envelope.state.battle.defenderStarveRounds;
+  for (const unit of envelope.state.battle.units) {
+    delete unit.eliminated; delete unit.maxTroops; delete unit.maxDurability; delete unit.weaponDurability; delete unit.maxHealingItems; delete unit.healingItems;
+  }
+  envelope.stateDigest = stateDigest(envelope.state);
+  const loaded = loadSave(JSON.stringify(envelope));
   assert.equal(loaded.battle.attackerStarveRounds, 0); assert.equal(loaded.battle.defenderStarveRounds, 0);
   assert.ok(loaded.battle.units.every((unit) => unit.eliminated === false));
   const five = createGame('modernized', 2, { scenarioId: 'five-city', ruleset: 'v2' });
   assert.equal(dispatchCommand(five, { type: 'refillCityTroops', factionId: five.activeFactionId, cityId: five.cities[0].id }).outcome, 'invalid');
+});
+
+test('v3 battle invariants reject invalid troop, equipment, medicine, formation, and defender food ledgers', () => {
+  const valid = battleFixture();
+  valid.battle.type = 'siege';
+  valid.battle.defenderSupply = 80; valid.battle.defenderSupplyInitial = 100; valid.battle.defenderFoodConsumed = 20;
+  valid.battle.formations = { 'faction-001': 'fish', 'faction-002': 'arrow' };
+  valid.factions.find((faction) => faction.id === 'faction-001').successorOfficerId = 'officer-003';
+  for (const unit of valid.battle.units) {
+    const officer = valid.officers.find((item) => item.id === unit.officerId);
+    valid.cities.forEach((city) => { city.stationedOfficers = city.stationedOfficers.filter((id) => id !== officer.id); });
+    officer.status = 'on-expedition'; officer.cityId = null; officer.expeditionUnitId = unit.id; officer.factionId = unit.factionId;
+  }
+  assert.equal(validateStateInvariants(valid).valid, true, JSON.stringify(validateStateInvariants(valid).errors));
+  const invalidCases = [
+    (state) => { state.battle.units[0].troops = 101; },
+    (state) => { delete state.battle.units[0].weaponDurability; },
+    (state) => { delete state.battle.units[0].maxDurability; },
+    (state) => { delete state.battle.units[0].healingItems; },
+    (state) => { delete state.battle.units[0].maxHealingItems; },
+    (state) => { state.battle.defenderFoodConsumed = 101; },
+    (state) => { state.battle.defenderSupply = 79; },
+    (state) => { state.battle.formations['faction-001'] = 'not-a-formation'; },
+  ];
+  for (const mutate of invalidCases) {
+    const invalid = structuredClone(valid);
+    mutate(invalid);
+    assert.equal(validateStateInvariants(invalid).valid, false);
+  }
+});
+
+test('defender food ledger charges round use and warehouse burn after either siege outcome', () => {
+  for (const attackerWon of [true, false]) {
+    const state = battleFixture();
+    state.battle.type = 'siege';
+    state.battle.defenderSupply = 100; state.battle.defenderSupplyInitial = 100; state.battle.defenderFoodConsumed = 0;
+    state.battle.tiles[10] = { x: 1, y: 1, terrain: 'forest', fuel: 1, burnState: 'burning', bornRound: 0, ttl: 2, rootId: 'fire-1', hasWarehouse: true };
+    state.battle.fireRoots = [{ id: 'fire-1', sourceId: 'attacker', factionId: 'faction-001', createdRound: 0, tileIds: ['1,1'], rallyTriggered: false }];
+    state.battle.fireCursor = 1; state.battle.windCursor = 1; state.battle.naturalWind = 'e'; state.battle.plannedNaturalWind = 'e';
+    const target = state.cities.find((city) => city.id === 'city-002'); target.food = 1000;
+    advanceV3Environment(state);
+    assert.equal(state.battle.defenderSupply + state.battle.defenderFoodConsumed, state.battle.defenderSupplyInitial);
+    assert.equal(state.battle.defenderFoodConsumed, 41);
+    const settled = settleBattle(state, attackerWon);
+    assert.equal(settled.cities.find((city) => city.id === target.id).food, 959);
+  }
+});
+
+test('v3 battle AI avoids empty grass fires and attacks a nearby defender instead of walking around its camp', () => {
+  const empty = battleFixture({ ruleset: 'v3-p2' });
+  const actor = empty.battle.units[0];
+  const officer = empty.officers.find((item) => item.id === actor.officerId);
+  officer.tacticIds = ['tactic-fire']; officer.baseAttributes.intellect = 100;
+  empty.battle.units[1].x = 7; empty.battle.units[1].y = 5;
+  empty.battle.tiles[2].fuel = 3;
+  empty.battle.defenderCamp = { x: 7, y: 3 };
+  assert.notEqual(chooseBattleAiCommand(empty).type, 'battleUseTactic');
+
+  const enemy = structuredClone(empty);
+  enemy.battle.units[1].x = 2; enemy.battle.units[1].y = 1;
+  const enemyTile = enemy.battle.tiles.find((tile) => tile.x === 2 && tile.y === 1);
+  enemyTile.fuel = 1; enemyTile.burnState = 'dry';
+  const fire = chooseBattleAiCommand(enemy);
+  assert.equal(fire.type, 'battleUseTactic');
+  assert.deepEqual(fire.targetPoint, { x: 2, y: 1 });
+
+  const warehouse = structuredClone(empty);
+  const warehouseTile = warehouse.battle.tiles.find((tile) => tile.x === 3 && tile.y === 1);
+  warehouseTile.fuel = 1; warehouseTile.burnState = 'dry'; warehouseTile.hasWarehouse = true;
+  const warehouseFire = chooseBattleAiCommand(warehouse);
+  assert.equal(warehouseFire.type, 'battleUseTactic');
+  assert.deepEqual(warehouseFire.targetPoint, { x: 3, y: 1 });
+
+  const camp = battleFixture({ ruleset: 'v3-p2' });
+  camp.battle.defenderCamp = { x: 7, y: 3 };
+  camp.battle.gates = [];
+  const command = chooseBattleAiCommand(camp);
+  assert.equal(command.type, 'battleAttack');
+});
+
+test('v3 seasonal storage soft caps scale monotonically with resource tier', () => {
+  const city = { population: 100000 };
+  assert.ok(v3GoldSoftCap(city, 'tight') < v3GoldSoftCap(city, 'standard'));
+  assert.ok(v3GoldSoftCap(city, 'standard') < v3GoldSoftCap(city, 'abundant'));
+  assert.ok(v3FoodSoftCap(city, 'tight') < v3FoodSoftCap(city, 'standard'));
+  assert.ok(v3FoodSoftCap(city, 'standard') < v3FoodSoftCap(city, 'abundant'));
 });
 
 test('eliminated units never block movement or a turn reset', () => {
@@ -131,4 +231,56 @@ test('eliminated units never block movement or a turn reset', () => {
   const turn = dispatchCommand(state, { type: 'battleEndTurn' });
   assert.equal(turn.outcome, 'applied');
   if (turn.state.battle) assert.equal(turn.state.battle.units.find((unit) => unit.id === 'defender').acted, true);
+});
+
+test('v3 dispatch leaves the caller snapshot and all nested formation and trait data untouched', () => {
+  const state = battleFixture({ ruleset: 'v3-p2' });
+  state.battle.formations = { 'faction-001': 'fish', 'faction-002': 'arrow' };
+  state.battle.formationChangedSides = ['faction-001'];
+  state.battle.traitTriggers = { 'officer-001': ['order'] };
+  state.battle.traitMonthlyCommerce = { 'officer-001': '200-3' };
+  const before = structuredClone(state);
+  const cloned = cloneState(state);
+  assert.notEqual(cloned.battle.formations, state.battle.formations);
+  assert.notEqual(cloned.battle.traitTriggers, state.battle.traitTriggers);
+  assert.notEqual(cloned.battle.traitTriggers['officer-001'], state.battle.traitTriggers['officer-001']);
+  assert.notEqual(cloned.battle.traitMonthlyCommerce, state.battle.traitMonthlyCommerce);
+  const result = dispatchCommand(state, { type: 'battleEndTurn' });
+  assert.equal(result.outcome, 'applied');
+  assert.deepEqual(state, before);
+});
+
+test('defender siege supply is charged to the target after attacker wins or loses', () => {
+  for (const attackerWon of [true, false]) {
+    const state = battleFixture();
+    state.battle.defenderSupply = 87;
+    state.battle.defenderSupplyInitial = 100;
+    state.battle.defenderFoodConsumed = 13;
+    const target = state.cities.find((city) => city.id === 'city-002');
+    target.food = 500;
+    const settled = settleBattle(state, attackerWon);
+    assert.equal(settled.cities.find((city) => city.id === target.id).food, 487);
+  }
+});
+
+test('v3 wall ranged legality agrees across preview, ranges, forecast, and dispatch', () => {
+  const state = battleFixture({ ruleset: 'v3-p2' });
+  const attackerOfficer = state.officers.find((item) => item.id === 'officer-001');
+  const defenderOfficer = state.officers.find((item) => item.id === 'officer-002');
+  attackerOfficer.troopType = 'archer';
+  defenderOfficer.troopType = 'archer';
+  const attacker = state.battle.units.find((unit) => unit.id === 'attacker');
+  const defender = state.battle.units.find((unit) => unit.id === 'defender');
+  attacker.x = 1; attacker.y = 1;
+  defender.x = 3; defender.y = 1;
+  state.battle.tiles.find((tile) => tile.x === 2 && tile.y === 1).terrain = 'wall';
+  const command = { type: 'battleAttack', attackerUnitId: attacker.id, defenderUnitId: defender.id };
+  const preview = previewCommand(state, command);
+  const ranges = computeBattleRanges(state, defender.id);
+  const forecast = previewAttackForecast(state, attacker.id, defender.id);
+  assert.equal(preview.valid, true);
+  assert.ok(ranges.attackTiles.some((tile) => tile.x === attacker.x && tile.y === attacker.y));
+  assert.ok(ranges.dangerTiles.some((tile) => tile.x === defender.x && tile.y === defender.y));
+  assert.equal(forecast.canCounter, true);
+  assert.equal(dispatchCommand(state, command).outcome, 'applied');
 });

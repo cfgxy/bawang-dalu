@@ -8,7 +8,8 @@ import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollO
 import { initializeV3FireBattle } from './v3Fire.js';
 import { traitIdForOfficer } from './v3Traits.js';
 import { validFormation } from './v3Formations.js';
-import type { Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile, RearDelegationPolicy } from './types.js';
+import { defenderSupplyCostPerRound, expeditionSupplyCostPerRound, V3_DEFAULT_SUPPLY_ROUNDS, V3_GARRISON_MOBILIZE_CAP, V3_GARRISON_MOBILIZE_RATIO } from './v3Rules.js';
+import type { City, Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile, RearDelegationPolicy } from './types.js';
 
 export function cloneState<T>(value: T): T {
   if (!value || typeof value !== 'object' || !('scenarioId' in value) || !('undoState' in value) || !('events' in value) || !('cities' in value)) {
@@ -39,6 +40,10 @@ export function cloneState<T>(value: T): T {
       ...(state.battle.windOverride ? { windOverride: { ...state.battle.windOverride } } : {}),
       ...(state.battle.windUsedSides ? { windUsedSides: state.battle.windUsedSides.slice() } : {}),
       ...(state.battle.fireAttempts ? { fireAttempts: state.battle.fireAttempts.slice() } : {}),
+      ...(state.battle.formations ? { formations: { ...state.battle.formations } } : {}),
+      ...(state.battle.formationChangedSides ? { formationChangedSides: state.battle.formationChangedSides.slice() } : {}),
+      ...(state.battle.traitTriggers ? { traitTriggers: Object.fromEntries(Object.entries(state.battle.traitTriggers).map(([id, traits]) => [id, traits.slice()])) } : {}),
+      ...(state.battle.traitMonthlyCommerce ? { traitMonthlyCommerce: { ...state.battle.traitMonthlyCommerce } } : {}),
       ...(state.battle.fireRoots ? { fireRoots: state.battle.fireRoots.map((root) => ({ ...root, tileIds: root.tileIds.slice() })) } : {}),
       ...(state.battle.fireRoundStartTroops ? { fireRoundStartTroops: { ...state.battle.fireRoundStartTroops } } : {}),
       ...(state.battle.fireDamageByUnit ? { fireDamageByUnit: { ...state.battle.fireDamageByUnit } } : {}),
@@ -112,7 +117,138 @@ function endTurn(state: State, command: Extract<Command, { type: 'endFactionTurn
   return applied(state, next, events);
 }
 
+function buildExpeditionUnits(next: State, command: Extract<Command, { type: 'dispatchExpedition' }>, source: City, target: City,
+  national: boolean, v3National: boolean, ids: string[], troops: number, totalOfficerTroops: number) {
+  let remainingToAssign = troops;
+  const carriedByOfficer = new Map<string, number>();
+  if (national && command.troops !== undefined) {
+    for (const id of ids) {
+      const officer = next.officers.find((item) => item.id === id)!;
+      const carried = Math.min(officer.troops, Math.floor(troops * officer.troops / totalOfficerTroops));
+      carriedByOfficer.set(id, carried); remainingToAssign -= carried;
+    }
+    for (const id of ids) {
+      if (remainingToAssign <= 0) break;
+      const officer = next.officers.find((item) => item.id === id)!;
+      const carried = carriedByOfficer.get(id) ?? 0;
+      const additional = Math.min(officer.troops - carried, remainingToAssign);
+      carriedByOfficer.set(id, carried + additional); remainingToAssign -= additional;
+    }
+  }
+  const units: BattleUnit[] = [];
+  ids.forEach((id, index) => {
+    const officer = next.officers.find((item) => item.id === id)!;
+    const carried = national ? command.troops === undefined ? officer.troops : carriedByOfficer.get(id) ?? 0
+      : Math.floor(troops / ids.length) + (index < troops % ids.length ? 1 : 0);
+    remainingToAssign -= command.troops === undefined || !national ? carried : 0;
+    source.stationedOfficers = source.stationedOfficers.filter((value) => value !== id);
+    officer.status = 'on-expedition'; officer.cityId = null;
+    const unitId = index === 0 ? 'unit-attacker' : `unit-attacker-${index + 1}`;
+    officer.expeditionUnitId = unitId; officer.troops = carried;
+    units.push({ id: unitId, officerId: officer.id, factionId: command.factionId, x: national ? 0 : 1, y: national ? Math.min(5, index + 1) : 2, troops: carried, stamina: officer.stamina, acted: false, statusEffects: [] });
+  });
+  const defenders = national ? target.stationedOfficers.map((id) => next.officers.find((officer) => officer.id === id))
+    .filter((officer): officer is NonNullable<typeof officer> => Boolean(officer && officer.troops > 0))
+    .sort((a, b) => (b.baseAttributes.command + b.baseAttributes.martial) - (a.baseAttributes.command + a.baseAttributes.martial)).slice(0, 5)
+    : target.stationedOfficers.length > 0 ? [next.officers.find((officer) => officer.id === target.stationedOfficers[0])]
+      .filter((officer): officer is NonNullable<typeof officer> => Boolean(officer)) : [];
+  let mobilized = 0;
+  if (v3National && defenders.length > 0 && target.garrison > 0) {
+    let mobilizationBudget = Math.min(Math.floor(target.garrison * V3_GARRISON_MOBILIZE_RATIO), V3_GARRISON_MOBILIZE_CAP);
+    for (const officer of defenders.slice().sort((a, b) => b.baseAttributes.command - a.baseAttributes.command || a.id.localeCompare(b.id))) {
+      const amount = Math.min(Math.max(0, officerCarryCap(officer, next.ruleset) - officer.troops), target.garrison, mobilizationBudget);
+      if (amount <= 0) continue;
+      officer.troops += amount; target.garrison -= amount; mobilized += amount; mobilizationBudget -= amount;
+    }
+  }
+  const defenderIds = new Set(defenders.map((officer) => officer.id));
+  target.stationedOfficers = target.stationedOfficers.filter((id) => !defenderIds.has(id));
+  defenders.forEach((officer, index) => {
+    const unitId = index === 0 ? 'unit-defender' : `unit-defender-${index + 1}`;
+    officer.status = 'on-expedition'; officer.cityId = null; officer.expeditionUnitId = unitId;
+    units.push({ id: unitId, officerId: officer.id, factionId: officer.factionId, x: national ? 7 : 2, y: national ? Math.min(5, index + 1) : 2, troops: officer.troops, stamina: officer.stamina, acted: false, statusEffects: [] });
+  });
+  if (!defenders.length && target.garrison > 0) units.push({ id: 'unit-neutral', officerId: null, factionId: target.factionId, x: national ? 7 : 2, y: national ? 3 : 2, troops: target.garrison, stamina: 100, acted: false, statusEffects: [] });
+  for (const unit of units) {
+    unit.initialTroops = unit.troops; unit.maxTroops = unit.troops; unit.eliminated = false;
+    unit.morale = unit.officerId ? next.officers.find((officer) => officer.id === unit.officerId)?.morale ?? 80 : 80;
+    unit.damageDealt = 0; unit.tacticSuccesses = 0;
+    if (!v3National) continue;
+    const officer = unit.officerId ? next.officers.find((item) => item.id === unit.officerId) : undefined;
+    unit.maxDurability = (officer?.troopType === 'archer' ? 6 : 8) + (officer?.equipmentIds.some((id) => next.equipment.find((item) => item.id === id)?.category === 'weapon') ? 3 : 0);
+    unit.weaponDurability = unit.maxDurability; unit.healingItems = 2; unit.maxHealingItems = 2;
+  }
+  if (national && troops < totalOfficerTroops) source.garrison = Math.min(10000, source.garrison + totalOfficerTroops - troops);
+  return { units, defenders, mobilized, defenderTroops: units.filter((unit) => unit.factionId !== command.factionId).reduce((sum, unit) => sum + unit.troops, 0) };
+}
+
+function applyBattleOpeningTraits(state: State, next: State) {
+  if (state.ruleset !== 'v3-p2' || !next.battle) return;
+  const battle = next.battle;
+  for (const side of [battle.attackerFactionId, battle.defenderFactionId].filter((id): id is string => Boolean(id))) {
+    const commanderId = battle.commanderIds?.[side];
+    const own = battle.units.filter((unit) => unit.factionId === side);
+    const commanderPresent = Boolean(commanderId && own.some((unit) => unit.officerId === commanderId));
+    const trait = commanderPresent ? traitIdForOfficer(commanderId!) : undefined;
+    if (commanderId && trait === 'order') {
+      for (const unit of own) unit.morale = Math.min(100, (unit.morale ?? 80) + 4);
+      battle.traitTriggers![commanderId] = ['order'];
+    }
+    const popularWillId = own.some((unit) => unit.officerId === 'officer-011') ? 'officer-011' : undefined;
+    if (popularWillId && own.length >= 4) {
+      for (const unit of own) if (unit.officerId !== commanderId) unit.morale = Math.min(100, (unit.morale ?? 80) + 5);
+      battle.traitTriggers![popularWillId] = [...(battle.traitTriggers![popularWillId] ?? []), 'popular-will'];
+    }
+    if (side === battle.defenderFactionId && commanderId && commanderPresent && trait === 'river-lord') {
+      const navalUnits = own.filter((unit) => state.officers.find((officer) => officer.id === unit.officerId)?.troopType === 'naval');
+      if (navalUnits.length > 0) {
+        for (const unit of navalUnits) unit.morale = Math.min(100, (unit.morale ?? 80) + 6);
+        battle.traitTriggers![commanderId] = [...(battle.traitTriggers![commanderId] ?? []), 'river-lord'];
+      }
+    }
+  }
+}
+
+function createExpeditionBattle(state: State, next: State, command: Extract<Command, { type: 'dispatchExpedition' }>, source: City, target: City,
+  built: ReturnType<typeof buildExpeditionUnits>, supply: number, troops: number, national: boolean, v3National: boolean) {
+  const { units, defenders, defenderTroops } = built;
+  const sides = { attackerFactionId: command.factionId, defenderFactionId: target.factionId, sourceCityId: source.id, targetCityId: target.id };
+  let tiles: BattleTile[] = Array.from({ length: national ? 63 : 35 }, (_, index) => ({ x: index % (national ? 9 : 7), y: Math.floor(index / (national ? 9 : 7)), terrain: 'plain' }));
+  let mapTemplate: string | undefined;
+  let gateDefense = target.defense;
+  let battleMap: ReturnType<typeof generateBattleMap> | ReturnType<typeof createV3CityBattleMap> | undefined;
+  if (national) {
+    battleMap = v3National ? createV3CityBattleMap(target.id, target.defense) : generateBattleMap(mapTemplateForCity(target), state.prng.state, target.defense);
+    tiles = battleMap.tiles.map((item) => ({ ...item })); mapTemplate = battleMap.template;
+    gateDefense = battleMap.gates.reduce((sum, gate) => sum + gate.gateHp, 0);
+    units.filter((unit) => unit.factionId === command.factionId).forEach((unit, index) => Object.assign(unit, battleMap!.attackerSpawn[index] ?? battleMap!.attackerSpawn[0]));
+    units.filter((unit) => unit.factionId !== command.factionId).forEach((unit, index) => {
+      const neutralSpawn = command.officerIds === undefined ? battleMap!.defenderCamp : battleMap!.defenderSpawn[index] ?? battleMap!.defenderSpawn[0];
+      Object.assign(unit, unit.officerId ? battleMap!.defenderSpawn[index] ?? battleMap!.defenderSpawn[0] : neutralSpawn);
+    });
+  }
+  // A defender can spend only the city's current stock, but receives the same nine-round planning horizon.
+  const defenderSupply = v3National && target.defense > 0 ? Math.min(target.food, defenderSupplyCostPerRound(defenderTroops) * V3_DEFAULT_SUPPLY_ROUNDS) : undefined;
+  next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides,
+    commanderIds: { [command.factionId]: command.commanderId, ...(target.factionId && defenders[0] ? { [target.factionId]: defenders[0].id } : {}) },
+    activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense,
+    ...(state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2' ? { ruleset: state.ruleset, scenarioId: state.scenarioId, ...(national ? { mapRevision: 'v3-p1-24maps' } : {}) } : {}),
+    maxGateHp: gateDefense, width: national ? 9 : 7, height: national ? 7 : 5, ...(mapTemplate ? { mapTemplate } : {}), attackerSupply: supply,
+    ...(defenderSupply !== undefined ? { defenderSupply, defenderSupplyInitial: defenderSupply, defenderFoodConsumed: 0 } : {}),
+    attackerStarveRounds: 0, defenderStarveRounds: 0, tiles, units, pendingDuel: null, activeDuel: null,
+    ...(national && battleMap ? { gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [] } : {}),
+    attackerInitialTroops: troops, defenderInitialTroops: defenderTroops,
+    ...(state.ruleset === 'v3-p2' ? { formations: { [command.factionId]: command.formation ?? 'fish', ...(target.factionId ? { [target.factionId]: 'fish' as const } : {}) }, formationChangedSides: [], traitTriggers: Object.fromEntries(units.filter((unit) => unit.officerId).map((unit) => [unit.officerId!, []])) } : {}) };
+  if (state.ruleset !== 'v3-p1' && state.ruleset !== 'v3-p2') Object.defineProperties(next.battle, {
+    scenarioId: { value: state.scenarioId, writable: true, configurable: true, enumerable: false }, ruleset: { value: 'v2', writable: true, configurable: true, enumerable: false },
+  });
+  if (v3National) { const windRoll = drawUint32(next.prng); next.prng = windRoll.next; initializeV3FireBattle(next.battle, windRoll.value); }
+  applyBattleOpeningTraits(state, next);
+  return sides;
+}
+
 function dispatch(state: State, command: Extract<Command, { type: 'dispatchExpedition' }>): Transition {
+  // Validate against the input snapshot before drafting so every rejected command is mutation-free.
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate);
   if (command.formation !== undefined && !validFormation(command.formation)) return illegal(state, 'invalid formation');
   const national = state.scenarioId === 'national-campaign';
@@ -131,144 +267,23 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
   const troops = command.troops ?? totalOfficerTroops;
   if (!Number.isInteger(troops) || troops <= 0 || (national && troops > totalOfficerTroops) || (!national && troops > source.garrison) || troops > totalOfficerTroops) return illegal(state, 'insufficient troops');
   const v3National = national && (state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2');
-  const supply = command.supplyFood ?? (v3National ? Math.min(source.food, Math.max(25, Math.ceil(troops / 15))) : Math.max(1, Math.ceil(troops / 40)));
+  const supply = command.supplyFood ?? (v3National ? Math.min(source.food, Math.max(45, expeditionSupplyCostPerRound(troops, state.ruleset) * V3_DEFAULT_SUPPLY_ROUNDS)) : Math.max(1, Math.ceil(troops / 40)));
   if (!Number.isInteger(supply) || supply < Math.max(1, Math.ceil(troops / 100)) || supply > source.food) return illegal(state, 'insufficient supply');
+  // Once validated, charge supply and build both sides on the isolated draft before publishing the battle.
   const next = strategicDraft(state); const sourceNext = cityFor(next, source.id)!; const targetNext = cityFor(next, target.id)!;
   next.lastRestorePoint = { kind: 'pre-dispatch', month: next.month, step: next.step + 1 };
   if (national) sourceNext.cooldownMonths = 1;
   if (!national) sourceNext.garrison -= troops;
   sourceNext.food -= supply;
-  let remainingToAssign = troops;
-  const carriedByOfficer = new Map<string, number>();
-  if (national && command.troops !== undefined) {
-    for (const id of ids) {
-      const officer = next.officers.find((item) => item.id === id)!;
-      const carried = Math.min(officer.troops, Math.floor(troops * officer.troops / totalOfficerTroops));
-      carriedByOfficer.set(id, carried);
-      remainingToAssign -= carried;
-    }
-    for (const id of ids) {
-      if (remainingToAssign <= 0) break;
-      const officer = next.officers.find((item) => item.id === id)!;
-      const carried = carriedByOfficer.get(id) ?? 0;
-      const additional = Math.min(officer.troops - carried, remainingToAssign);
-      carriedByOfficer.set(id, carried + additional);
-      remainingToAssign -= additional;
-    }
-  }
-  const units: BattleUnit[] = [];
-  ids.forEach((id, index) => {
-    const officer = next.officers.find((item) => item.id === id)!;
-    const carried = national
-      ? command.troops === undefined ? officer.troops : carriedByOfficer.get(id) ?? 0
-      : Math.floor(troops / ids.length) + (index < troops % ids.length ? 1 : 0);
-    remainingToAssign -= command.troops === undefined || !national ? carried : 0;
-    sourceNext.stationedOfficers = sourceNext.stationedOfficers.filter((value) => value !== id);
-    officer.status = 'on-expedition';
-    officer.cityId = null;
-    const unitId = index === 0 ? 'unit-attacker' : `unit-attacker-${index + 1}`;
-    officer.expeditionUnitId = unitId;
-    officer.troops = carried;
-    units.push({ id: unitId, officerId: officer.id, factionId: command.factionId, x: national ? 0 : 1, y: national ? Math.min(5, index + 1) : 2, troops: carried, stamina: officer.stamina, acted: false, statusEffects: [] });
-  });
-  const defenders = national
-    ? targetNext.stationedOfficers
-      .map((id) => next.officers.find((officer) => officer.id === id))
-      .filter((officer): officer is NonNullable<typeof officer> => Boolean(officer && officer.troops > 0))
-      .sort((a, b) => (b.baseAttributes.command + b.baseAttributes.martial) - (a.baseAttributes.command + a.baseAttributes.martial))
-      .slice(0, 5)
-    : targetNext.stationedOfficers.length > 0
-      ? [next.officers.find((officer) => officer.id === targetNext.stationedOfficers[0])].filter((officer): officer is NonNullable<typeof officer> => Boolean(officer))
-      : [];
-  let mobilized = 0;
-  if (v3National && defenders.length > 0 && targetNext.garrison > 0) {
-    for (const officer of defenders.slice().sort((a, b) => b.baseAttributes.command - a.baseAttributes.command || a.id.localeCompare(b.id))) {
-      const amount = Math.min(Math.max(0, officerCarryCap(officer) - officer.troops), targetNext.garrison);
-      if (amount <= 0) continue;
-      officer.troops += amount; targetNext.garrison -= amount; mobilized += amount;
-    }
-  }
-  const defenderIds = new Set(defenders.map((officer) => officer.id));
-  targetNext.stationedOfficers = targetNext.stationedOfficers.filter((id) => !defenderIds.has(id));
-  defenders.forEach((officer, index) => { const unitId = index === 0 ? 'unit-defender' : `unit-defender-${index + 1}`; officer.status = 'on-expedition'; officer.cityId = null; officer.expeditionUnitId = unitId; units.push({ id: unitId, officerId: officer.id, factionId: officer.factionId, x: national ? 7 : 2, y: national ? Math.min(5, index + 1) : 2, troops: officer.troops, stamina: officer.stamina, acted: false, statusEffects: [] }); });
-  if (!defenders.length && targetNext.garrison > 0) units.push({ id: 'unit-neutral', officerId: null, factionId: targetNext.factionId, x: national ? 7 : 2, y: national ? 3 : 2, troops: targetNext.garrison, stamina: 100, acted: false, statusEffects: [] });
-  units.forEach((unit) => {
-    unit.initialTroops = unit.troops;
-    unit.maxTroops = unit.troops;
-    unit.eliminated = false;
-    unit.morale = unit.officerId ? next.officers.find((o) => o.id === unit.officerId)?.morale ?? 80 : 80;
-    unit.damageDealt = 0;
-    unit.tacticSuccesses = 0;
-    if (v3National) {
-      const officer = unit.officerId ? next.officers.find((o) => o.id === unit.officerId) : undefined;
-      const troopType = officer?.troopType ?? 'guard';
-      unit.maxDurability = (troopType === 'archer' ? 8 : 10) + (officer?.equipmentIds.some((id) => next.equipment.find((item) => item.id === id)?.category === 'weapon') ? 4 : 0);
-      unit.weaponDurability = unit.maxDurability;
-      unit.healingItems = 2;
-      unit.maxHealingItems = 2;
-    }
-  });
-  const defenderTroops = units.filter((unit) => unit.factionId !== command.factionId).reduce((sum, unit) => sum + unit.troops, 0);
-  const sides = { attackerFactionId: command.factionId, defenderFactionId: target.factionId, sourceCityId: source.id, targetCityId: target.id };
-  let tiles: BattleTile[] = Array.from({ length: national ? 63 : 35 }, (_, index) => ({ x: index % (national ? 9 : 7), y: Math.floor(index / (national ? 9 : 7)), terrain: 'plain' }));
-  let mapTemplate: string | undefined;
-  let gateDefense = target.defense;
-  let battleMap: ReturnType<typeof generateBattleMap> | ReturnType<typeof createV3CityBattleMap> | undefined;
-  if (national) {
-    battleMap = state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2'
-      ? createV3CityBattleMap(target.id, target.defense)
-      : generateBattleMap(mapTemplateForCity(target), state.prng.state, target.defense);
-    tiles = battleMap.tiles.map((item) => ({ ...item }));
-    mapTemplate = battleMap.template;
-    gateDefense = battleMap.gates.reduce((sum, gate) => sum + gate.gateHp, 0);
-    units.filter((unit) => unit.factionId === command.factionId).forEach((unit, index) => {
-      Object.assign(unit, battleMap!.attackerSpawn[index] ?? battleMap!.attackerSpawn[0]);
-    });
-    units.filter((unit) => unit.factionId !== command.factionId).forEach((unit, index) => {
-      const neutralSpawn = command.officerIds === undefined ? battleMap!.defenderCamp : battleMap!.defenderSpawn[index] ?? battleMap!.defenderSpawn[0];
-      Object.assign(unit, unit.officerId ? battleMap!.defenderSpawn[index] ?? battleMap!.defenderSpawn[0] : neutralSpawn);
-    });
-  }
-  if (national && troops < totalOfficerTroops) sourceNext.garrison = Math.min(10000, sourceNext.garrison + totalOfficerTroops - troops);
-  const defenderSupply = v3National && target.defense > 0 ? Math.min(targetNext.food, Math.max(80, Math.ceil(defenderTroops / 8))) : undefined;
-  next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides, commanderIds: { [command.factionId]: command.commanderId, ...(target.factionId && defenders[0] ? { [target.factionId]: defenders[0].id } : {}) }, activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense, ...(state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2' ? { ruleset: state.ruleset, scenarioId: state.scenarioId, ...(national ? { mapRevision: 'v3-p1-24maps' } : {}) } : {}), maxGateHp: gateDefense, width: national ? 9 : 7, height: national ? 7 : 5, ...(mapTemplate ? { mapTemplate } : {}), attackerSupply: supply, ...(defenderSupply !== undefined ? { defenderSupply, defenderSupplyInitial: defenderSupply, defenderFoodConsumed: 0 } : {}), attackerStarveRounds: 0, defenderStarveRounds: 0, tiles, units, pendingDuel: null, activeDuel: null, ...(national && battleMap ? { gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [] } : {}), attackerInitialTroops: troops, defenderInitialTroops: defenderTroops,
-    ...(state.ruleset === 'v3-p2' ? { formations: { [command.factionId]: command.formation ?? 'fish', ...(target.factionId ? { [target.factionId]: 'fish' as const } : {}) }, formationChangedSides: [], traitTriggers: Object.fromEntries(units.filter((unit) => unit.officerId).map((unit) => [unit.officerId!, []])) } : {}) };
-  if (state.ruleset !== 'v3-p1' && state.ruleset !== 'v3-p2') Object.defineProperties(next.battle, {
-    scenarioId: { value: state.scenarioId, writable: true, configurable: true, enumerable: false },
-    ruleset: { value: 'v2', writable: true, configurable: true, enumerable: false },
-  });
-  if ((state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2') && national) {
-    const windRoll = drawUint32(next.prng); next.prng = windRoll.next;
-    initializeV3FireBattle(next.battle, windRoll.value);
-  }
-  if (state.ruleset === 'v3-p2') for (const side of [command.factionId, target.factionId].filter((id): id is string => Boolean(id))) {
-    const commanderId = next.battle!.commanderIds?.[side];
-    const own = units.filter((unit) => unit.factionId === side);
-    const commanderPresent = Boolean(commanderId && own.some((unit) => unit.officerId === commanderId));
-    const trait = commanderPresent ? traitIdForOfficer(commanderId!) : undefined;
-    if (commanderId && trait === 'order') {
-      for (const unit of own) unit.morale = Math.min(100, (unit.morale ?? 80) + 4);
-      next.battle!.traitTriggers![commanderId] = ['order'];
-    }
-    const popularWillId = own.some((unit) => unit.officerId === 'officer-011') ? 'officer-011' : undefined;
-    if (popularWillId && own.length >= 4) {
-      for (const unit of own) if (unit.officerId !== commanderId) unit.morale = Math.min(100, (unit.morale ?? 80) + 5);
-      next.battle!.traitTriggers![popularWillId] = [...(next.battle!.traitTriggers![popularWillId] ?? []), 'popular-will'];
-    }
-    if (side === next.battle!.defenderFactionId && commanderId && commanderPresent && trait === 'river-lord') {
-      const navalUnits = own.filter((unit) => state.officers.find((officer) => officer.id === unit.officerId)?.troopType === 'naval');
-      if (navalUnits.length > 0) {
-        for (const unit of navalUnits) unit.morale = Math.min(100, (unit.morale ?? 80) + 6);
-        next.battle!.traitTriggers![commanderId] = [...(next.battle!.traitTriggers![commanderId] ?? []), 'river-lord'];
-      }
-    }
-  }
+  const built = buildExpeditionUnits(next, command, sourceNext, targetNext, national, v3National, ids, troops, totalOfficerTroops);
+  const { mobilized, defenderTroops } = built;
+  const sides = createExpeditionBattle(state, next, command, source, target, built, supply, troops, national, v3National);
   next.phase = 'battle';
   next.undoState = null;
   factionFor(next, command.factionId)!.commandsRemaining -= 1;
   const events = [
     event(state, 'event-dispatch-departure', { ...sides, commanderId: commander.id, officerIds: ids, troops, supplyFood: supply }),
-    event(state, 'event-battle-encounter', { ...sides, battleType: next.battle.type }),
+    event(state, 'event-battle-encounter', { ...sides, battleType: next.battle!.type }),
   ];
   if (mobilized > 0) events.push(event(state, 'event-garrison-mobilized', { cityId: target.id, factionId: target.factionId, amount: mobilized }));
   if (national && defenderTroops === 0) events.push(...maybeSettle(next).events);
@@ -496,7 +511,7 @@ function trade(state: State, command: Extract<Command, { type: 'tradeFood' }>): 
 function assignTroops(state: State, command: Extract<Command, { type: 'assignTroops' }>): Transition {
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate); const city = cityFor(state, command.cityId); const officer = state.officers.find((item) => item.id === command.officerId);
   if (!isNational(state) || !city || city.factionId !== command.factionId || !officer || officer.status !== 'stationed' || officer.cityId !== city.id || !Number.isInteger(command.delta) || command.delta === 0) return illegal(state, 'invalid troop assignment');
-  const amount = Math.abs(command.delta), cap = officerCarryCap(officer);
+  const amount = Math.abs(command.delta), cap = officerCarryCap(officer, state.ruleset);
   const foodCost = Math.max(1, Math.ceil(Math.abs(command.delta) / 100));
   if (city.food < foodCost) return illegal(state, 'insufficient food for troop assignment');
   if (command.delta > 0 && (city.garrison < amount || officer.troops + amount > cap)) return illegal(state, 'troop carry cap');
@@ -521,7 +536,7 @@ function refillCityTroops(state: State, command: Extract<Command, { type: 'refil
   let remaining = city.garrison;
   let total = 0;
   for (const officer of candidates) {
-    const amount = Math.min(Math.max(0, officerCarryCap(officer) - officer.troops), remaining);
+    const amount = Math.min(Math.max(0, officerCarryCap(officer, state.ruleset) - officer.troops), remaining);
     total += amount;
     remaining -= amount;
   }
@@ -537,7 +552,7 @@ function refillCityTroops(state: State, command: Extract<Command, { type: 'refil
   for (const officer of candidates) {
     if (left <= 0 || target.garrison <= 0) break;
     const person = next.officers.find((item) => item.id === officer.id)!;
-    const amount = Math.min(Math.max(0, officerCarryCap(person) - person.troops), target.garrison, left);
+    const amount = Math.min(Math.max(0, officerCarryCap(person, state.ruleset) - person.troops), target.garrison, left);
     if (amount <= 0) continue;
     person.troops += amount; target.garrison -= amount; left -= amount;
     moved.push({ officerId: person.id, amount });
