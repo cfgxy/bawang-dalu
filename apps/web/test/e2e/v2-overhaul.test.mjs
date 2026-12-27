@@ -248,8 +248,10 @@ async function verifyFormationAndBattle(t, harness, viewport) {
     assert.equal(await game.get('formation-commander-officer-002').getAttribute('aria-pressed'), 'true');
     const ownPower = (await game.text('formation-power-player')).match(/兵力 (\d+) · 战力 (\d+)/);
     const targetPower = (await game.text('formation-power-target')).match(/守军 (\d+) · 战力 (\d+)/);
-    assert.ok(ownPower && Number(ownPower[1]) > 100 && Number(ownPower[2]) > 100);
-    assert.ok(targetPower && Number(targetPower[1]) > 100 && Number(targetPower[2]) > 100);
+    assert.ok(ownPower && Number(ownPower[1]) > 100);
+    assert.ok(targetPower && Number(targetPower[1]) > 100);
+    assert.equal(Number(ownPower[2]), 0, 'v2 leaves the v3-only battle force preview empty');
+    assert.equal(Number(targetPower[2]), 0, 'v2 leaves the v3-only target force preview empty');
     await screenshot(harness, game, viewport, '04-formation-drawer.png');
     const formation = {
       type: 'dispatchExpedition',

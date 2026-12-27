@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
-import { createBattlePreview, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
+import { createBattlePreview, isV3Ruleset, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
 import type { City, Command, DelegationPolicy, DomesticCommand, FormationId, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
@@ -149,7 +149,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const formationTroops = formationIds.reduce((sum, id) => sum + (state.officers.find((item) => item.id === id)?.troops ?? 0), 0);
   const formationTarget = state.cities.find((item) => item.id === toCityId);
   // One core preview supplies map geometry and both force estimates for the drawer.
-  const battlePreview = formationTarget
+  const battlePreview = formationTarget && state.scenarioId === 'national-campaign' && isV3Ruleset(state.ruleset)
     ? createBattlePreview(state, formationTarget.id, formationIds, toCityId)
     : undefined;
   const discovered = state.officers.filter(({ discoveryCityId, discovered: isDiscovered, status }) => discoveryCityId === city.id && isDiscovered && status === 'inactive');

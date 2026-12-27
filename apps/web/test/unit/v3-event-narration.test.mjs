@@ -5,6 +5,15 @@ import { narrate } from '../../build/test/labels.js';
 
 const state = createGame('modernized', 11, { scenarioId: 'national-campaign' });
 const events = [
+  { type: 'event-supply-starvation', factionId: 'faction-001', attrition: 12 },
+  { type: 'event-defender-supply-consumed', amount: 20, remaining: 80 },
+  { type: 'event-defender-supply-burn', amount: 15, remaining: 65 },
+  { type: 'event-item-use', unitId: 'unit-attacker', item: 'medicine' },
+  { type: 'event-garrison-mobilized', cityId: 'city-001', amount: 300 },
+  { type: 'event-gate-defense-counter', damage: 8 },
+  { type: 'event-unit-captured', unitId: 'unit-attacker', officerId: 'officer-001' },
+  { type: 'event-unit-killed', unitId: 'unit-attacker', officerId: 'officer-001' },
+  { type: 'event-unit-routed', unitId: 'unit-attacker', officerId: 'officer-001' },
   { type: 'event-formation-change', factionId: 'faction-001', formation: 'fish' },
   { type: 'event-rear-delegation-set', cityId: 'city-001', policy: 'farm' },
   { type: 'event-rear-delegation-cleared', cityId: 'city-001' },
@@ -24,9 +33,10 @@ const events = [
 
 test('all v3 strategic, formation, and fire events have localized narration', () => {
   const output = events.map((event) => narrate(event, state));
-  assert.equal(output.length, 15);
+  assert.equal(output.length, 24);
   for (const line of output) {
     assert.notEqual(line, '战局记录已更新。');
     assert.doesNotMatch(line, /event-|officer-\d+|city-\d+|faction-\d+|tactic-/);
+    assert.doesNotMatch(line, /\b(?:unit|fire|wind|warehouse|supply|medicine|attrition|damage)\b/i);
   }
 });

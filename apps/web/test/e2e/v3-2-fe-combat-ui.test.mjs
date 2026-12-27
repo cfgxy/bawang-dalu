@@ -91,7 +91,10 @@ test(`v3.2 FE combat UI (${browser})`, async (t) => {
     assert.match(await game.text('battle-preview-box'), /计谋影响范围/);
     await game.click('battle-preview-attack');
     assert.equal(await game.get('battle-preview-attack').getAttribute('aria-pressed'), 'true');
-    if (proofDir) await game.page.screenshot({ path: join(proofDir, '02-fe-siege-board-1280x720.png'), animations: 'disabled' });
+    if (proofDir) {
+      await game.page.screenshot({ path: join(proofDir, '02-fe-siege-board-1280x720.png'), animations: 'disabled' });
+      await game.page.screenshot({ path: join(proofDir, '03-siege-1280x720.png'), animations: 'disabled' });
+    }
     await game.page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await game.get('battle-toggle-danger').isVisible(), true);
     assert.equal(await game.get('battle-tile-terrain-bar').isVisible(), true);
@@ -99,6 +102,19 @@ test(`v3.2 FE combat UI (${browser})`, async (t) => {
     const mobileTerrain = await game.get('battle-tile-terrain-bar').boundingBox();
     const inspector = await game.get('inspector-panel').boundingBox();
     const mobileScrollHeight = await game.page.evaluate(() => document.documentElement.scrollHeight);
+    assert.ok(mobileScrollHeight <= 844, `portrait battle must not grow the page: ${mobileScrollHeight}`);
+    const windBounds = await game.page.locator('.v3-wind-strip, .wind-strip').first().evaluate((wind) => ({ rect: wind.getBoundingClientRect().toJSON(), style: { display: getComputedStyle(wind).display, flexWrap: getComputedStyle(wind).flexWrap, width: getComputedStyle(wind).width }, children: [...wind.children].map((item) => item.getBoundingClientRect().toJSON()) }));
+    for (const item of windBounds.children) assert.ok(item.right <= 390, `wind item overflows portrait viewport: ${JSON.stringify({ item, windBounds })}`);
+    assert.ok(mobileBoard && mobileBoard.width >= 320, `portrait board must remain readable: ${JSON.stringify(mobileBoard)}`);
+    assert.ok(inspector && inspector.height > 0, 'portrait command rail must remain visible');
+    const lastCommand = game.page.locator('.inspector [data-testid^="action-"]').last();
+    if (await lastCommand.count()) {
+      await lastCommand.scrollIntoViewIfNeeded();
+      const commandBox = await lastCommand.boundingBox();
+      const inspectorAfterScroll = await game.get('inspector-panel').boundingBox();
+      assert.ok(commandBox && inspectorAfterScroll && commandBox.y >= inspectorAfterScroll.y - 1 && commandBox.y + commandBox.height <= inspectorAfterScroll.y + inspectorAfterScroll.height + 1,
+        `last command must be reachable inside the inspector: ${JSON.stringify({ commandBox, inspectorAfterScroll })}`);
+    }
     const hudBox = await game.page.locator('.hud').boundingBox();
     const hudButtons = await game.page.locator('.hud .hud-actions button').all();
     assert.ok(hudBox, 'mobile HUD must have a measurable box');
@@ -116,7 +132,10 @@ test(`v3.2 FE combat UI (${browser})`, async (t) => {
       `mobile board must end above terrain bar: ${JSON.stringify({ mobileBoard, mobileTerrain })}`);
     assert.ok(mobileTerrain && inspector && mobileTerrain.y + mobileTerrain.height <= inspector.y + 1,
       `terrain bar must end before inspector: ${JSON.stringify({ mobileTerrain, inspector })}`);
-    if (proofDir) await game.page.screenshot({ path: join(proofDir, '03-fe-siege-390x844.png'), animations: 'disabled' });
+    if (proofDir) {
+      await game.page.screenshot({ path: join(proofDir, '03-fe-siege-390x844.png'), animations: 'disabled' });
+      await game.page.screenshot({ path: join(proofDir, '04-siege-390x844.png'), animations: 'disabled' });
+    }
     await game.page.setViewportSize({ width: 844, height: 390 });
     const landscapeBoard = await game.get('battle-map-city-023').boundingBox();
     const landscapeInspector = await game.get('inspector-panel').boundingBox();
@@ -128,10 +147,13 @@ test(`v3.2 FE combat UI (${browser})`, async (t) => {
     assert.ok(landscapeDanger && landscapeDanger.y + landscapeDanger.height <= 390,
       `landscape danger control must remain visible: ${JSON.stringify(landscapeDanger)}`);
     const landscapeScrollHeight = await game.page.evaluate(() => document.documentElement.scrollHeight);
-    assert.ok(landscapeScrollHeight <= 400,
+    assert.ok(landscapeScrollHeight <= 390,
       `landscape page must fit viewport: ${landscapeScrollHeight}`);
     t.diagnostic(`layout=${JSON.stringify({ mobile: { scrollHeight: mobileScrollHeight }, landscape: { board: landscapeBoard, scrollHeight: landscapeScrollHeight } })}`);
-    if (proofDir) await game.page.screenshot({ path: join(proofDir, '04-fe-siege-844x390.png'), animations: 'disabled' });
+    if (proofDir) {
+      await game.page.screenshot({ path: join(proofDir, '04-fe-siege-844x390.png'), animations: 'disabled' });
+      await game.page.screenshot({ path: join(proofDir, '05-siege-844x390.png'), animations: 'disabled' });
+    }
   });
   if (proofDir) {
     const proofs = [];

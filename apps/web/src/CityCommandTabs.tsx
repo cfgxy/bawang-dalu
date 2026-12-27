@@ -26,7 +26,10 @@ export function CityCommandTabs({ state, session, city, cityTab, setCityTab, act
     </div>
     {cityTab === 'domestic' && <section id="city-tabpanel-domestic" role="tabpanel" data-testid="city-tabpanel-domestic" className="city-tabpanel">
       <div className="actions two">{['action-develop-farm', 'action-develop-commerce', 'action-pacify-city', 'action-build-defense'].map((id) => <CommandButton key={id} {...item(id)} run={() => onCommand(item(id).command)} />)}</div>
-      <p>米市：买入 {prices.buyPrice} 金／十粮，卖出 {prices.sellPrice} 金／十粮，本月额度 {Math.floor(city.population / 100)}</p>
+      <p>
+        米市：买入 {prices.buyPrice} 金／十粮，卖出 {prices.sellPrice} 金／十粮，
+        本月额度 {Math.floor(city.population / 100)}
+      </p>
       <label className="field">米市数量<input type="number" data-testid="input-market-amount" min={10} step={10} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
       <div className="actions two">{['action-buy-food', 'action-sell-food'].map((id) => <CommandButton key={id} {...item(id)} run={() => onCommand(item(id).command)} />)}</div>
     </section>}
@@ -39,7 +42,14 @@ export function CityCommandTabs({ state, session, city, cityTab, setCityTab, act
     </section>}
     {cityTab === 'personnel' && <section id="city-tabpanel-personnel" role="tabpanel" data-testid="city-tabpanel-personnel" className="city-tabpanel">
       <div className="actions two">{['action-search-city', 'action-recruit-officer', 'action-reward-officer', 'action-transfer-equipment', 'action-change-troop-type'].map((id) => <CommandButton key={id} {...item(id)} run={() => onCommand(item(id).command)} />)}</div>
-      <p>已发现武将：{discovered.map((officer) => <button type="button" key={officer.id} onClick={() => setOfficer(officer.id)}>{officer.name}</button>)}</p><small>装备归属标记：随身／城库／遗失</small>
+      <p>
+        已发现武将：{discovered.map((officer) => (
+          <button type="button" key={officer.id} onClick={() => setOfficer(officer.id)}>
+            {officer.name}
+          </button>
+        ))}
+      </p>
+      <small>装备归属标记：随身／城库／遗失</small>
     </section>}
   </>;
 }

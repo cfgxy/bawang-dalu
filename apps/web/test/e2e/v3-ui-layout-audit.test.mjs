@@ -64,8 +64,8 @@ async function audit(page) {
     }).flat() : [];
     const hudActions = document.querySelector('.shell[data-ruleset^="v3-"] > .hud .hud-actions');
     const hudActionBounds = innerWidth === 390 && visible(hudActions)
-      ? [...hudActions.querySelectorAll('button')].filter(visible).map((button) => button.getBoundingClientRect().right)
-      : [];
+      ? { right: hudActions.getBoundingClientRect().right, overflowX: getComputedStyle(hudActions).overflowX, scrollWidth: hudActions.scrollWidth, clientWidth: hudActions.clientWidth }
+      : null;
     const seasonIncome = document.querySelector('.shell[data-ruleset^="v3-"] > .hud .season-income-bar');
     const strategic = Boolean(atlas && !document.querySelector('.tactical-art'));
     const strategicRects = strategic ? {
@@ -119,7 +119,10 @@ async function audit(page) {
   for (const bounds of result.duelBounds) {
     assert.ok(bounds.childRight <= bounds.cardRight + 1 && bounds.childLeft >= bounds.cardLeft - 1, `duel martial content overflows its card: ${JSON.stringify(bounds)}`);
   }
-  for (const right of result.hudActionBounds) assert.ok(right <= result.width + 1, `HUD action clips right edge: ${right} > ${result.width}`);
+  if (result.hudActionBounds) {
+    assert.ok(result.hudActionBounds.right <= result.width + 1, `HUD action rail clips right edge: ${JSON.stringify(result.hudActionBounds)}`);
+    assert.equal(result.hudActionBounds.overflowX, 'auto', `HUD actions should scroll horizontally: ${JSON.stringify(result.hudActionBounds)}`);
+  }
   if (result.seasonIncomeBackground) assert.notEqual(result.seasonIncomeBackground, 'rgb(82, 105, 91)', 'season income pill reverted to light olive');
   assert.equal(result.hudHeightClips, false, 'HUD clips its own height');
   if (result.strategicRects) {
@@ -163,8 +166,35 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
         if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '07-atlas-1280x720.png'), animations: 'disabled' });
         await game.get('atlas-fit').evaluate((element) => element.click());
         await game.get('atlas-locate').evaluate((element) => element.click());
+        if (viewport.width === 390 && viewport.height === 844) {
+          const keji = game.page.locator('.city-button.national').filter({ hasText: '会稽' });
+          const kejiBox = await keji.boundingBox();
+          const controlsBox = await game.page.locator('.atlas-controls').boundingBox();
+          const dockBox = await game.page.locator('.strategic-dock').boundingBox();
+          assert.ok(kejiBox && kejiBox.y + kejiBox.height <= 844, `会稽 must stay in the portrait viewport: ${JSON.stringify(kejiBox)}`);
+          for (const [name, box] of [['atlas-controls', controlsBox], ['strategic-dock', dockBox]]) {
+            assert.ok(box && !(kejiBox.x < box.x + box.width && kejiBox.x + kejiBox.width > box.x && kejiBox.y < box.y + box.height && kejiBox.y + kejiBox.height > box.y),
+              `会稽 overlaps ${name}: ${JSON.stringify({ kejiBox, box })}`);
+          }
+          for (const selector of ['.hud-actions button', '.atlas-controls button', '.strategic-dock button']) {
+            const heights = await game.page.locator(selector).evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+            assert.ok(heights.length && heights.every((height) => height >= 44), `small touch target in ${selector}: ${JSON.stringify(heights)}`);
+          }
+        }
         await game.click('dock-domestic');
         await audit(game.page);
+        if (proofDir && browserName === 'chromium' && viewport.width === 1280 && viewport.height === 720) {
+          await game.page.screenshot({ path: join(proofDir, '01-strategy-1280x720.png'), animations: 'disabled' });
+        }
+        if (proofDir && browserName === 'chromium' && viewport.width === 390 && viewport.height === 844) {
+          await game.page.screenshot({ path: join(proofDir, '02-strategy-390x844.png'), animations: 'disabled' });
+        }
+        if (viewport.width === 1280 && viewport.height === 720) {
+          const market = await game.get('input-market-amount').boundingBox();
+          const footer = await game.page.locator('.inspector[data-open=true] .turn-footer').boundingBox();
+          const footerStyle = await game.page.locator('.inspector[data-open=true] .turn-footer').evaluate((element) => ({ position: getComputedStyle(element).position, display: getComputedStyle(element).display, parent: element.parentElement?.className }));
+          assert.ok(market && (!footer || market.y + market.height <= footer.y + 1), `turn footer obscures market quantity: ${JSON.stringify({ market, footer, footerStyle })}`);
+        }
       });
     }
     await harness.run(t, { width: 390, height: 844 }, async (game) => {
