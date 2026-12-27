@@ -46,12 +46,12 @@ export function rollOverMonth(state: State): SimEvent[] {
       if (city.order !== undefined && nextMonth === 3) { const gain = seasonalGoldIncome(city.population, city.commerce, city.order, city.cityMultiplier ?? 1); city.gold = Math.min(999999, city.gold + gain); harvestCities.push(city.id); harvestTotal += gain; }
       if (city.order !== undefined && nextMonth === 9) { const gain = seasonalFoodIncome(city.population, city.farm, city.order, city.cityMultiplier ?? 1); city.food = Math.min(999999, city.food + gain); harvestCities.push(city.id); harvestTotal += gain; }
       if (isV3State(state) && nextMonth === 3) {
-        const excess = Math.max(0, city.gold - v3GoldSoftCap(city));
+        const excess = Math.max(0, city.gold - v3GoldSoftCap(city, state.gameRules?.resourceTier));
         const trimmed = Math.floor(excess * V3_SEASONAL_OVERFLOW_TRIM);
         if (trimmed) { city.gold -= trimmed; events.push({ type: 'event-storage-maintenance', step: state.step + 1, cityId: city.id, resource: 'gold', amount: trimmed }); }
       }
       if (isV3State(state) && nextMonth === 9) {
-        const excess = Math.max(0, city.food - v3FoodSoftCap(city));
+        const excess = Math.max(0, city.food - v3FoodSoftCap(city, state.gameRules?.resourceTier));
         const trimmed = Math.floor(excess * V3_SEASONAL_OVERFLOW_TRIM);
         if (trimmed) { city.food -= trimmed; events.push({ type: 'event-storage-maintenance', step: state.step + 1, cityId: city.id, resource: 'food', amount: trimmed }); }
       }

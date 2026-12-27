@@ -5,6 +5,7 @@ import { derivedOfficerAttributes } from './scenario.js';
 import type { AiDifficulty, City, Command, Officer, RouteKind, State } from './types.js';
 import { previewWindAndFire } from './v3Previews.js';
 import { officerCarryCap } from './nationalEconomy.js';
+import { troopProfiles } from './battle.js';
 
 const bounded = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const stationed = (state: State, city: City) => state.officers.filter((officer) =>
@@ -45,7 +46,9 @@ export function chooseV3NationalBattleCommand(state: State): Command | undefined
     const commands: Array<{command:Command;score:number}> = [];
     for(const fire of fires){
       const range=Math.abs(actor.x-fire.x)+Math.abs(actor.y-fire.y);
-      const threatened=riskIds.has(actor.id)||fire.hasWarehouse||battle.units.some((unit)=>unit.troops>0&&Math.abs(unit.x-fire.x)+Math.abs(unit.y-fire.y)<=1);
+      const threatened = battle.units.some((unit) => unit.factionId === battle.activeFactionId && unit.troops > 0 && !unit.eliminated
+        && (riskIds.has(unit.id) || Math.abs(unit.x - fire.x) + Math.abs(unit.y - fire.y) <= 1))
+        || battle.activeFactionId === battle.defenderFactionId && fire.hasWarehouse;
       if(!threatened)continue;
       if(range<=1){const command:Command={type:'battleDouseFire',unitId:actor.id,x:fire.x,y:fire.y};if(legal(command))commands.push({command,score:fire.hasWarehouse?180:120});}
       if(officer?.tacticIds.includes('tactic-flood')&&range<=2){const command:Command={type:'battleQuenchWater',unitId:actor.id,x:fire.x,y:fire.y};if(legal(command))commands.push({command,score:fire.hasWarehouse?220:140});}
@@ -56,13 +59,24 @@ export function chooseV3NationalBattleCommand(state: State): Command | undefined
   const fireChoices=actors.flatMap((actor)=>{
     const officer=state.officers.find((item)=>item.id===actor.officerId);
     if(!officer?.tacticIds.includes('tactic-fire'))return [];
-    return battle.tiles.filter((tile)=>(tile.fuel??0)>0&&tile.burnState==='dry'&&!tile.spent).sort((a,b)=>Number(b.hasWarehouse)-Number(a.hasWarehouse)||(b.fuel??0)-(a.fuel??0)||a.y*9+a.x-(b.y*9+b.x)).map((tile)=>{
-      const command:Command={type:'battleUseTactic',unitId:actor.id,tacticId:'tactic-fire',targetPoint:{x:tile.x,y:tile.y}};
-      const followsFire=battle.tiles.some((fire)=>fire.burnState==='burning'&&Math.abs(fire.x-tile.x)+Math.abs(fire.y-tile.y)<=2);
-      return {command,score:(tile.hasWarehouse?80:0)+(tile.fuel??0)*12+(followsFire?24:0)};
-    }).filter((candidate)=>legal(candidate.command));
+    const windVector = preview.effectiveWind === 'n' ? { x: 0, y: -1 } : preview.effectiveWind === 'e' ? { x: 1, y: 0 }
+      : preview.effectiveWind === 's' ? { x: 0, y: 1 } : { x: -1, y: 0 };
+    const enemies = battle.units.filter((unit) => unit.factionId !== battle.activeFactionId && unit.troops > 0 && !unit.eliminated);
+    const allies = battle.units.filter((unit) => unit.factionId === battle.activeFactionId && unit.troops > 0 && !unit.eliminated);
+    return battle.tiles.filter((tile) => (tile.fuel ?? 0) > 0 && tile.burnState === 'dry' && !tile.spent).flatMap((tile) => {
+      const directEnemy = enemies.some((unit) => unit.x === tile.x && unit.y === tile.y);
+      const enemyWarehouse = battle.activeFactionId === battle.attackerFactionId && tile.hasWarehouse;
+      const safeException = directEnemy || enemyWarehouse;
+      const nearFriendly = allies.some((unit) => Math.abs(unit.x - tile.x) + Math.abs(unit.y - tile.y) <= 1);
+      if (nearFriendly && !safeException) return [];
+      const downwindEnemy = enemies.some((unit) => unit.x === tile.x + windVector.x && unit.y === tile.y + windVector.y);
+      const targetValue = enemyWarehouse ? 110 : directEnemy ? 95 : downwindEnemy ? 65 : 0;
+      const command: Command = { type: 'battleUseTactic', unitId: actor.id, tacticId: 'tactic-fire', targetPoint: { x: tile.x, y: tile.y } };
+      const score = targetValue + (tile.fuel ?? 0) * 5;
+      return score >= 60 && legal(command) ? [{ command, score }] : [];
+    });
   }).sort((a,b)=>b.score-a.score||JSON.stringify(a.command).localeCompare(JSON.stringify(b.command)));
-  if(fireChoices[0]&&fireChoices[0].score>=36)return fireChoices[0].command;
+  if(fireChoices[0])return fireChoices[0].command;
   const windChoices=actors.flatMap((actor)=>{
     const officer=state.officers.find((item)=>item.id===actor.officerId);
     if(!officer||officer.baseAttributes.intellect<90||!officer.tacticIds.some((id)=>id==='tactic-fire'||id==='tactic-flood'))return [];
@@ -91,7 +105,10 @@ export function chooseV3NationalBattleCommand(state: State): Command | undefined
     const closest = enemies[0];
     const campHeld = battle.units.some((unit) => unit.troops > 0 && unit.factionId === battle.activeFactionId && unit.x === camp.x && unit.y === camp.y);
     const intactGate = (battle.gates ?? []).some((gate) => gate.gateHp > 0);
-    if (closest && (!intactGate || Math.abs(closest.x-camp.x)+Math.abs(closest.y-camp.y) <= 5) && !campHeld) {
+    const wallX = battle.gates?.find((gate) => gate.gateHp > 0)?.x;
+    const canInterceptCamp = closest && (!intactGate && Math.abs(closest.x-camp.x)+Math.abs(closest.y-camp.y) <= 4
+      || intactGate && wallX !== undefined && closest.x >= wallX);
+    if (closest && canInterceptCamp && !campHeld) {
       const intercept = actors.flatMap((actor) => {
         const attack = enemies.filter((enemy) => Math.abs(actor.x-enemy.x)+Math.abs(actor.y-enemy.y) <= 1)
           .map((enemy) => ({ command: { type: 'battleAttack' as const, attackerUnitId: actor.id, defenderUnitId: enemy.id }, score: 100 - (Math.abs(enemy.x-camp.x)+Math.abs(enemy.y-camp.y))*8 }));
@@ -107,6 +124,13 @@ export function chooseV3NationalBattleCommand(state: State): Command | undefined
     for (const actor of actors) {
       for (const gate of intactGates) {
         if (battle.units.some((unit) => unit.factionId === battle.defenderFactionId && unit.troops > 0 && !unit.eliminated && unit.x === gate.x && unit.y === gate.y)) continue;
+        const officer = state.officers.find((item) => item.id === actor.officerId);
+        const range = officer ? troopProfiles[officer.troopType].attackRange : 1;
+        const enemyInRange = battle.units.some((unit) => unit.factionId !== battle.activeFactionId && unit.troops > 0 && !unit.eliminated
+          && Math.abs(actor.x - unit.x) + Math.abs(actor.y - unit.y) <= range);
+        const enemyThreatensGate = battle.units.some((unit) => unit.factionId !== battle.activeFactionId && unit.troops > 0 && !unit.eliminated
+          && Math.abs(unit.x - gate.x) + Math.abs(unit.y - gate.y) <= 2);
+        if (enemyInRange && !enemyThreatensGate) continue;
         const command: Command = { type: 'battleMove', unitId: actor.id, x: gate.x, y: gate.y };
         if (legal(command)) return command;
       }

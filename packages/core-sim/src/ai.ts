@@ -8,7 +8,7 @@ import { officerCarryCap } from './nationalEconomy.js';
 import { runGame, type AiGameReport } from './gameRunner.js';
 import { chooseNationalCommand } from './nationalAi.js';
 import { formationProfiles } from './v3Formations.js';
-import { canRangedFireThroughWall } from './v3Rules.js';
+import { canRangedFireThroughWall, isV3Ruleset } from './v3Rules.js';
 import type { AiDifficulty, Battle, City, Command, GameOptions, Officer, RuleMode, SimEvent, State, Transition } from './types.js';
 
 export type { AiDifficulty } from './types.js';
@@ -342,7 +342,7 @@ export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = s
       .some((point) => point.x === camp.x && point.y === camp.y);
     if (canEnterCamp) {
       candidates.push({ command: { type: 'battleMove', unitId: actor.id, ...camp }, score: 300 });
-    } else if (actor.factionId === battle.attackerFactionId) {
+    } else if (actor.factionId === battle.attackerFactionId && !isV3Ruleset(battle.ruleset)) {
       for (const tile of computeReachableTiles(state, actor.id, camp)) {
         const command: Command = { type: 'battleMove', unitId: actor.id, ...tile };
         if (legal(command)) {

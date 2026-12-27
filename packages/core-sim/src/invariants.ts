@@ -1,5 +1,7 @@
 import { activeOfficer } from './factions.js';
 import type { State } from './types.js';
+import { formationProfiles } from './v3Formations.js';
+import { isV3Ruleset } from './v3Rules.js';
 
 const nonNegativeInteger = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const mapCoordinate = (value: number | undefined) => typeof value === 'number' && value >= 0 && value <= 1;
@@ -148,6 +150,7 @@ export function validateStateInvariants(state: State) {
       // Eliminated units must have no troops; fate is terminal and only valid after elimination.
       if (!nonNegativeInteger(unit.troops) || !nonNegativeInteger(unit.stamina)) errors.push(`negative battle unit ${unit.id}`);
       if (unit.eliminated === true && unit.troops !== 0) errors.push(`eliminated unit has troops ${unit.id}`);
+      if (unit.maxTroops !== undefined && unit.troops > unit.maxTroops) errors.push(`battle unit over max troops ${unit.id}`);
       if (unit.fate !== undefined && !['captured', 'dead', 'routed'].includes(unit.fate)) errors.push(`invalid unit fate ${unit.id}`);
       if (unit.fate !== undefined && unit.eliminated !== true) errors.push(`living unit has fate ${unit.id}`);
       if (unit.maxTroops !== undefined && !nonNegativeInteger(unit.maxTroops)) errors.push(`invalid unit max troops ${unit.id}`);
@@ -158,6 +161,13 @@ export function validateStateInvariants(state: State) {
       if (unit.healingItems !== undefined && (!nonNegativeInteger(unit.healingItems) || unit.maxHealingItems !== undefined && unit.healingItems > unit.maxHealingItems
         || (state.battle.ruleset === 'v3-p1' || state.battle.ruleset === 'v3-p2') && unit.maxHealingItems === undefined)) errors.push(`invalid healing items ${unit.id}`);
       if (unit.maxHealingItems !== undefined && !nonNegativeInteger(unit.maxHealingItems)) errors.push(`invalid max healing items ${unit.id}`);
+      if (state.scenarioId === 'national-campaign' && isV3Ruleset(state.battle.ruleset)) {
+        const required = [unit.maxTroops, unit.weaponDurability, unit.maxDurability, unit.healingItems, unit.maxHealingItems];
+        if (required.some((value) => value === undefined || !nonNegativeInteger(value))) errors.push(`missing v3 battle unit resources ${unit.id}`);
+        if (unit.maxTroops !== undefined && unit.troops > unit.maxTroops) errors.push(`v3 battle unit over max troops ${unit.id}`);
+        if (unit.weaponDurability !== undefined && unit.maxDurability !== undefined && unit.weaponDurability > unit.maxDurability) errors.push(`v3 unit over max durability ${unit.id}`);
+        if (unit.healingItems !== undefined && unit.maxHealingItems !== undefined && unit.healingItems > unit.maxHealingItems) errors.push(`v3 unit over max healing items ${unit.id}`);
+      }
       if (unit.officerId !== null) {
         const officer = officers.get(unit.officerId);
         if (!officer || unitOfficers.has(unit.officerId)) errors.push(`battle officer ${unit.officerId}`);
@@ -167,6 +177,15 @@ export function validateStateInvariants(state: State) {
     }
     for (const [name, value] of Object.entries({ maxAttackerTroops: state.battle.attackerInitialTroops, attackerSupply: state.battle.attackerSupply, defenderSupply: state.battle.defenderSupply, defenderFoodConsumed: state.battle.defenderFoodConsumed, attackerStarveRounds: state.battle.attackerStarveRounds, defenderStarveRounds: state.battle.defenderStarveRounds })) {
       if (value !== undefined && !nonNegativeInteger(value)) errors.push(`invalid battle ${name}`);
+    }
+    const { defenderSupplyInitial, defenderSupply, defenderFoodConsumed } = state.battle;
+    if (defenderSupplyInitial !== undefined && !nonNegativeInteger(defenderSupplyInitial)) errors.push('invalid battle defenderSupplyInitial');
+    if (defenderSupplyInitial !== undefined && defenderSupply !== undefined && defenderSupply > defenderSupplyInitial) errors.push('defender supply exceeds initial supply');
+    if (defenderSupplyInitial !== undefined && defenderFoodConsumed !== undefined && defenderFoodConsumed > defenderSupplyInitial) errors.push('defender food consumed exceeds initial supply');
+    if (defenderSupplyInitial !== undefined && defenderSupply !== undefined && defenderFoodConsumed !== undefined
+      && defenderSupply + defenderFoodConsumed !== defenderSupplyInitial) errors.push('defender supply conservation mismatch');
+    if (state.battle.formations && Object.values(state.battle.formations).some((formation) => !formation || !Object.hasOwn(formationProfiles, formation))) {
+      errors.push('invalid battle formation');
     }
     for (const officer of state.officers) if (officer.status === 'on-expedition' && !unitOfficers.has(officer.id)) errors.push(`orphan expedition ${officer.id}`);
   } else if (state.officers.some((officer) => officer.status === 'on-expedition')) errors.push('expedition without battle');

@@ -291,8 +291,14 @@ function spreadAndDamage(state: State, oldBurning: ReturnType<typeof activeFire>
     }
     if (battle.defenderSupply !== undefined) {
       const burn = Math.max(30, Math.ceil((battle.defenderSupplyInitial ?? battle.defenderSupply) * .4));
-      battle.defenderSupply = Math.max(0, battle.defenderSupply - burn);
-      events.push(fireEvent(state,'event-defender-supply-burn',{tileId:key(tile),amount:burn,remaining:battle.defenderSupply}));
+      const actualBurn = Math.min(burn, battle.defenderSupply);
+      battle.defenderSupply = Math.max(0, battle.defenderSupply - actualBurn);
+      battle.defenderFoodConsumed = (battle.defenderFoodConsumed ?? 0) + actualBurn;
+      events.push(fireEvent(state, 'event-defender-supply-burn', {
+        tileId: key(tile),
+        amount: actualBurn,
+        remaining: battle.defenderSupply,
+      }));
     }
     events.push(fireEvent(state,'depot-blast',{rootId:tile.rootId,tileId:key(tile),sourceId:tile.rootId,reason:'warehouse',before:false,after:true}));
   }

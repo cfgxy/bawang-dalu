@@ -1,4 +1,4 @@
-import type { Battle, BattleUnit, City, Officer, Ruleset, State, TroopType } from './types.js';
+import type { Battle, BattleUnit, City, Officer, ResourceTier, Ruleset, State, TroopType } from './types.js';
 import { createV3CityBattleMap } from './battleMaps.js';
 
 export const CONTENT_VERSION = 'v3.3.0' as const;
@@ -9,8 +9,8 @@ export const V3_DEFENDER_SUPPLY_DIVISOR = 120;
 export const V3_DEFAULT_SUPPLY_ROUNDS = 9;
 export const V3_GARRISON_MOBILIZE_CAP = 600;
 export const V3_GARRISON_MOBILIZE_RATIO = 0.5;
-export const V3_SEASONAL_OVERFLOW_TRIM = 0.18;
-export const V3_GOLD_POPULATION_DIVISOR = 25;
+export const V3_SEASONAL_OVERFLOW_TRIM = 0.22;
+export const V3_GOLD_POPULATION_DIVISOR = 16;
 export const V3_FOOD_POPULATION_DIVISOR = 20;
 export const V3_WALL_COVER_MULTIPLIER = 0.85;
 export const V3_STARVATION_ATTACK_MULTIPLIER = 0.75;
@@ -83,5 +83,12 @@ export function createBattlePreview(state: State, cityId: string, officerIds: st
 export function isV3Ruleset(ruleset: Ruleset | undefined): boolean { return ruleset === 'v3-p1' || ruleset === 'v3-p2'; }
 export function isV3State(state: Pick<State, 'scenarioId' | 'ruleset'>): boolean { return state.scenarioId === 'national-campaign' && isV3Ruleset(state.ruleset); }
 
-export function v3FoodSoftCap(city: Pick<City, 'population'>): number { return Math.max(1500, Math.floor(city.population / V3_FOOD_POPULATION_DIVISOR)); }
-export function v3GoldSoftCap(city: Pick<City, 'population'>): number { return Math.max(1200, Math.floor(city.population / V3_GOLD_POPULATION_DIVISOR)); }
+const resourceTierMultiplier: Record<ResourceTier, number> = { tight: 0.9, standard: 1, abundant: 1.1 };
+
+export function v3FoodSoftCap(city: Pick<City, 'population'>, tier: ResourceTier = 'standard'): number {
+  return Math.floor(Math.max(1500, Math.floor(city.population / V3_FOOD_POPULATION_DIVISOR)) * resourceTierMultiplier[tier]);
+}
+
+export function v3GoldSoftCap(city: Pick<City, 'population'>, tier: ResourceTier = 'standard'): number {
+  return Math.floor(Math.max(1200, Math.floor(city.population / V3_GOLD_POPULATION_DIVISOR)) * resourceTierMultiplier[tier]);
+}

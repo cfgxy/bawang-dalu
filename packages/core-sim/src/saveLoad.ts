@@ -17,6 +17,29 @@ export function serializeSave(state: State): string {
   return JSON.stringify(envelope);
 }
 export function trySerializeSave(state: State) { try { return { ok: true as const, save: serializeSave(state) }; } catch (error) { if (error instanceof Rejection) return { ok: false as const, error }; throw error; } }
+
+function normalizeLegacyV3Battle(state: State): void {
+  if (!state.battle || state.scenarioId !== 'national-campaign'
+    || state.battle.ruleset !== 'v3-p1' && state.battle.ruleset !== 'v3-p2') return;
+  state.battle.attackerStarveRounds ??= 0;
+  state.battle.defenderStarveRounds ??= 0;
+  if (state.battle.defenderSupply !== undefined) {
+    state.battle.defenderFoodConsumed ??= 0;
+    state.battle.defenderSupplyInitial ??= state.battle.defenderSupply + state.battle.defenderFoodConsumed;
+  }
+  for (const unit of state.battle.units) {
+    unit.eliminated ??= false;
+    unit.maxTroops ??= unit.initialTroops ?? unit.troops;
+    const officer = unit.officerId ? state.officers.find((item) => item.id === unit.officerId) : undefined;
+    const troopType = officer?.troopType ?? 'guard';
+    unit.maxDurability ??= (troopType === 'archer' ? 6 : 8)
+      + (officer?.equipmentIds.some((id) => state.equipment.find((item) => item.id === id)?.category === 'weapon') ? 3 : 0);
+    unit.weaponDurability ??= unit.maxDurability;
+    unit.maxHealingItems ??= 2;
+    unit.healingItems ??= unit.maxHealingItems;
+  }
+}
+
 export function deserializeSave(payload: string): SaveEnvelope {
   let value: unknown; try { value = JSON.parse(payload); } catch { throw new Rejection('malformed JSON', 'event-load-rejected'); }
   if (!value || typeof value !== 'object') throw new Rejection('malformed save', 'event-load-rejected');
@@ -33,6 +56,8 @@ export function deserializeSave(payload: string): SaveEnvelope {
     if (outer.seed !== inner.seed || outer.cursor !== inner.cursor) throw new TypeError();
   } catch { throw new Rejection('PRNG mismatch', 'event-load-rejected'); }
   if (stateDigest(state) !== envelope.stateDigest) throw new Rejection('digest mismatch', 'event-load-rejected');
+  // Apply defaults only after checking the serialized digest, before strict invariants inspect old v3 battles.
+  normalizeLegacyV3Battle(state);
   if (envelope.saveVersion === 1 && state.scenarioId === 'national-campaign') {
     const warnings: string[] = ['v1 national save migrated to seasonal-v2'];
     state.economyModel = 'seasonal-v2'; state.contentRevision = 'v2.0-b';
@@ -49,21 +74,6 @@ export function deserializeSave(payload: string): SaveEnvelope {
 }
 export function loadSave(payload: string): State {
   const envelope = deserializeSave(payload); const state = { ...(envelope.state as State), prng: restorePrng(envelope.prng), undoState: null };
-  if (state.battle && (state.battle.ruleset === 'v3-p1' || state.battle.ruleset === 'v3-p2' || state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2')) {
-    state.battle.attackerStarveRounds ??= 0;
-    state.battle.defenderStarveRounds ??= 0;
-    if (state.battle.defenderSupply !== undefined) state.battle.defenderFoodConsumed ??= 0;
-    for (const unit of state.battle.units) {
-      unit.eliminated ??= false;
-      unit.maxTroops ??= unit.initialTroops ?? unit.troops;
-      const officer = unit.officerId ? state.officers.find((item) => item.id === unit.officerId) : undefined;
-      const troopType = officer?.troopType ?? 'guard';
-      unit.maxDurability ??= (troopType === 'archer' ? 8 : 10) + (officer?.equipmentIds.some((id) => state.equipment.find((item) => item.id === id)?.category === 'weapon') ? 4 : 0);
-      unit.weaponDurability ??= unit.maxDurability;
-      unit.maxHealingItems ??= 2;
-      unit.healingItems ??= unit.maxHealingItems;
-    }
-  }
   if (envelope.saveVersion < 3 && !state.ruleset) Object.defineProperty(state, 'ruleset', { value: 'v2', writable: true, configurable: true, enumerable: false });
   if (state.battle && envelope.saveVersion < 3 && !state.battle.ruleset) Object.defineProperty(state.battle, 'ruleset', { value: 'v2', writable: true, configurable: true, enumerable: false });
   return state;

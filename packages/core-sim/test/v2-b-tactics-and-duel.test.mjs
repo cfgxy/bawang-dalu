@@ -372,8 +372,8 @@ test('4 two-versus-two duel resolution applies morale to every participating uni
     const state = makeBattle(seed, { attackerIds: ['officer-001', 'officer-002'], defenderIds: ['officer-011', 'officer-012'] });
     const attackers = state.battle.units.filter(({ factionId }) => factionId === state.battle.attackerFactionId);
     const defenders = state.battle.units.filter(({ factionId }) => factionId !== state.battle.attackerFactionId);
-    attackers.forEach((unit, index) => { unit.troops = 600; unit.morale = 80; unit.x = 2; unit.y = 2 + index; });
-    defenders.forEach((unit, index) => { unit.troops = 600; unit.morale = 80; unit.x = 3; unit.y = 2 + index; });
+    attackers.forEach((unit, index) => { unit.troops = 600; unit.maxTroops = 600; unit.morale = 80; unit.x = 2; unit.y = 2 + index; });
+    defenders.forEach((unit, index) => { unit.troops = 600; unit.maxTroops = 600; unit.morale = 80; unit.x = 3; unit.y = 2 + index; });
     state.battle.activeFactionId = state.battle.attackerFactionId;
     const offer = dispatchCommand(state, { type: 'battleChallengeDuel', challengerUnitId: attackers[0].id, challengedUnitId: defenders[0].id });
     assert.equal(offer.outcome, 'applied', offer.reason);
