@@ -18,10 +18,12 @@ MEDIA_EXTENSIONS = set('''
 PORTRAIT_COUNT = 96
 PORTRAIT_MAX_BYTES = 100_000
 PORTRAITS_MAX_BYTES = 6_000_000
+FONT_MAX_BYTES = 650 * 1024
 PORTRAIT_ID_RE = re.compile(r'^officer-(?:0[0-9]{2}|[1-9][0-9])$')
 TEXT_RULES = {
     'research path reference': re.compile(r'(?<![\w.-])research[/\\]', re.I),
     'external URL': re.compile(r'https?://', re.I),
+    'embedded font data URI': re.compile(r'data:font/', re.I),
     'prohibited title': re.compile(r'霸王|namco', re.I),
     'placeholder residue': re.compile('占位'),
     'Japanese kana': re.compile(r'[\u3040-\u30ff]'),
@@ -31,6 +33,8 @@ TEXT_RULES = {
 DEFAULT_DIST = Path(__file__).resolve().parents[2] / 'apps' / 'web' / 'dist'
 DIR_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
 PORTRAIT_MANIFEST = Path('portraits/portrait-manifest.json')
+FONT_MANIFEST_SOURCE = Path(__file__).resolve().parents[2] / 'apps' / 'web' / 'src' / 'assets' / 'fontManifest.ts'
+FONT_PATH = Path('fonts/lxgw-wenkai-subset.woff2')
 
 
 def open_directory(path):
@@ -76,6 +80,8 @@ def scan_directory(fd, prefix, files, directories, hits):
         elif stat.S_ISREG(mode):
             files.add(path)
             text_hits(label, path.as_posix(), hits)
+            if path == FONT_PATH:
+                continue
             # Path.suffix would miss a dotfile named exactly after a prohibited suffix.
             extension = '.' + name.lower().rsplit('.', 1)[1] if '.' in name else ''
             if extension in ROM_EXTENSIONS:
@@ -102,7 +108,7 @@ def scan_directory(fd, prefix, files, directories, hits):
             hits.append(f'{label}: not a regular file or directory')
 
 
-def read_regular_file(root_fd, relative, hits):
+def read_regular_file(root_fd, relative, hits, max_bytes=PORTRAITS_MAX_BYTES):
     parts = relative.parts
     fd = root_fd
     opened = []
@@ -116,7 +122,7 @@ def read_regular_file(root_fd, relative, hits):
                 hits.append(f'{str(relative)!r}: not a regular file')
                 return None
             chunks = []
-            remaining = PORTRAITS_MAX_BYTES + 1
+            remaining = max_bytes + 1
             while remaining > 0:
                 chunk = os.read(file_fd, min(65_536, remaining))
                 if not chunk:
@@ -222,23 +228,71 @@ def validate_portraits(root_fd, files, hits):
             hits.append(f"'{path}': unregistered portrait artifact")
 
 
+def load_font_manifest(hits):
+    try:
+        source = FONT_MANIFEST_SOURCE.read_text(encoding='utf-8')
+    except OSError:
+        hits.append(f"{str(FONT_MANIFEST_SOURCE)!r}: missing or unreadable font manifest")
+        return None
+    values = {}
+    for field in ('file', 'bytes', 'sha256'):
+        pattern = rf"\b{field}:\s*(?:'([^']*)'|([0-9]+))"
+        match = re.search(pattern, source)
+        if match:
+            values[field] = match.group(1) or match.group(2)
+    if values.get('file') != FONT_PATH.as_posix() or not values.get('bytes') or not re.fullmatch(r'[0-9a-f]{64}', values.get('sha256', '')):
+        hits.append(f"{str(FONT_MANIFEST_SOURCE)!r}: invalid allowlisted font manifest")
+        return None
+    try:
+        values['bytes'] = int(values['bytes'])
+    except ValueError:
+        hits.append(f"{str(FONT_MANIFEST_SOURCE)!r}: invalid byte count")
+        return None
+    return values
+
+
+def validate_font(root_fd, files, manifest, hits):
+    if FONT_PATH not in files:
+        hits.append(f"'{FONT_PATH}': missing allowlisted OFL font")
+        return False
+    content = read_regular_file(root_fd, FONT_PATH, hits, FONT_MAX_BYTES)
+    if content is None:
+        hits.append(f"'{FONT_PATH}': missing or unreadable allowlisted OFL font")
+        return False
+    if len(content) > FONT_MAX_BYTES:
+        hits.append(f"'{FONT_PATH}': font exceeds 665600 bytes")
+    if content[:4] != b'wOF2':
+        hits.append(f"'{FONT_PATH}': WOFF2 magic mismatch")
+    if len(content) != manifest['bytes']:
+        hits.append(f"'{FONT_PATH}': byte count mismatch")
+    if hashlib.sha256(content).hexdigest() != manifest['sha256']:
+        hits.append(f"'{FONT_PATH}': sha256 mismatch")
+    return len(content) <= FONT_MAX_BYTES and content[:4] == b'wOF2' and len(content) == manifest['bytes'] and hashlib.sha256(content).hexdigest() == manifest['sha256']
+
+
 def scan(dist_dir, require_portraits=False):
+    manifest_hits = []
+    font_manifest = load_font_manifest(manifest_hits)
     try:
         fd = open_directory(dist_dir.absolute())
     except OSError:
         return ['dist directory must exist with no symlink or non-directory path components']
-    files, directories, hits = set(), set(), []
+    files, directories, hits = set(), set(), manifest_hits
     try:
         scan_directory(fd, Path(), files, directories, hits)
         has_portraits = Path('portraits') in directories or any(path.parts[:1] == ('portraits',) for path in files)
         if require_portraits or has_portraits:
             validate_portraits(fd, files, hits)
+        if font_manifest is not None:
+            validate_font(fd, files, font_manifest, hits)
     finally:
         os.close(fd)
     if not files:
         hits.append('dist directory is empty (no regular files)')
     if Path('index.html') not in files:
         hits.append('missing index.html')
+    if font_manifest is None:
+        hits.append('allowlisted OFL font could not be verified')
     for extension in ('.js', '.css'):
         if not any(path.is_relative_to('assets') and path.suffix == extension for path in files):
             hits.append(f'missing {extension} asset under assets/')
@@ -258,7 +312,7 @@ def main():
     if hits:
         print('Dist clean-room violations:', *hits, sep='\n', file=sys.stderr)
         return 1
-    print('Dist clean-room audit passed (0 violations).')
+    print('Dist clean-room audit passed (0 violations, 96/96 portraits, 1/1 allowlisted OFL font verified).')
     return 0
 
 

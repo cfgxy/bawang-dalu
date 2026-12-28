@@ -14,9 +14,9 @@ import { CityCommandTabs } from './CityCommandTabs.js';
 import { FormationDrawer } from './FormationDrawer.js';
 type Action = { id: string; label: string; command: Command };
 
-export function StrategicPanel({ session, city, activeDock = null, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, hideEndTurn = false }: {
+export function StrategicPanel({ session, city, activeDock = null, onCommand, onAi, summaryHostRef, briefing, briefingRef, manualAi, onManualAi, onCollapseCityCard, hideEndTurn = false }: {
   session: Session; city: City; activeDock?: 'domestic' | 'personnel' | 'military' | 'diplomacy' | 'intel' | null; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; summaryHostRef: RefCallback<HTMLDivElement>;
-  briefing: Briefing | null; briefingRef: Ref<HTMLDetailsElement>; manualAi: boolean; onManualAi: (enabled: boolean) => void; hideEndTurn?: boolean;
+  briefing: Briefing | null; briefingRef: Ref<HTMLDetailsElement>; manualAi: boolean; onManualAi: (enabled: boolean) => void; onCollapseCityCard?: () => void; hideEndTurn?: boolean;
 }) {
   const { state } = session;
   const factionId = state.activeFactionId;
@@ -164,7 +164,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   return <>
     <div className="city-overview" data-testid="city-card">
       <div className="city-summary-host" ref={summaryHostRef} />
-      <div className="panel-heading"><div><span className="eyebrow">城池军简 · {rankLabel[cityRank(city)]}</span><h2 data-testid="inspector-city">{city.name}</h2></div><span className="tag emblem-label"><FactionEmblem factionId={city.factionId} name={owner} size={24} />{owner}</span></div>
+      <div className="panel-heading"><div><span className="eyebrow">城池军简 · {rankLabel[cityRank(city)]}</span><h2 data-testid="inspector-city">{city.name}</h2></div><span className="tag emblem-label"><FactionEmblem factionId={city.factionId} name={owner} size={24} />{owner}</span><button className="city-card-collapse" type="button" data-testid="btn-city-card-collapse" disabled={Boolean(session.ending)} onClick={onCollapseCityCard}>×</button></div>
       <div className="city-facts" data-testid="inspector-city-stats"><div className="city-metrics"><span>粮 <b>{city.food}</b></span><span>金 <b>{city.gold}</b></span><span>守军 <b>{city.garrison}</b></span><span>城防 <b>{city.defense}</b></span></div><small>农田 {city.farm} · 商贸 {city.commerce} · 人口 {city.population}</small></div>
     </div>
     <h3 className="section-caption">驻城将领</h3>

@@ -90,25 +90,71 @@
   .hud-actions { flex-wrap: wrap; }
   .faction-choices, .intro-actions, .dashboard-grid, .dashboard-grid:has(.officer-card), .dashboard-alerts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .diplomatic-card, .diplomatic-card.prisoner-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .shell[data-ruleset^=v3-] > .hud { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 2px 6px; padding: 4px 6px; overflow: hidden; }
-  .shell[data-ruleset^=v3-] > .hud dl { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; }
-  .shell[data-ruleset^=v3-] > .hud dl > div:nth-child(n) { display: block; padding-inline: 3px; }
-  .shell[data-ruleset^=v3-] > .hud dl dt { display: none; }
-  .shell[data-ruleset^=v3-] > .hud .season-income-bar { grid-column: 2; grid-row: 1; min-width: 0; width: auto; }
-  .shell[data-ruleset^=v3-] > .hud .hud-actions { grid-column: 1 / -1; grid-row: 2; min-width: 0; overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; gap: 4px; font-size: .78rem; scrollbar-width: thin; }
-  .shell[data-ruleset^=v3-] > .hud .hud-actions button { display: block; flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 2px 7px; }
-  .shell[data-ruleset^=v3-] .inspector { top: 8px; left: 8px; width: min(230px, 62vw); max-height: min(198px, 25vh); }
-  .atlas-controls { left: 4px; right: auto; top: auto; bottom: 106px; width: auto; max-width: calc(100vw - 12px); gap: 0; padding: 0; border: 0; background: transparent; box-shadow: none; overflow: visible; }
-  .atlas-controls .atlas-spacer { flex: 0 0 clamp(12px, 8vw, 34px); }
-  .atlas-controls button { min-width: 44px; min-height: 44px; padding-inline: 8px; font-size: .78rem; white-space: nowrap; }
-  .atlas-controls button:nth-child(2) { border-radius: 5px 0 0 5px; }
-  .atlas-controls button:nth-child(5) { border-radius: 0 5px 5px 0; }
-  .atlas-controls button:nth-child(7) { border-radius: 5px 0 0 5px; }
-  .atlas-controls button:last-child { border-radius: 0 5px 5px 0; }
-  .strategic-dock { position: fixed; z-index: 20; bottom: 6px; width: calc(100vw - 8px); max-width: calc(100vw - 8px); overflow-x: auto; justify-content: flex-start; gap: 5px; }
-  .strategic-dock > button { flex: 1 0 48px; min-width: 44px; min-height: 44px; }
-  .strategic-dock .dock-end { flex: 0 0 55px; margin-left: 2px; }
-  .strategic-dock .dock-end button { min-width: 55px; min-height: 44px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud { position: relative; z-index: 10; display: flex; flex-wrap: nowrap; height: 48px; min-height: 48px; max-height: 48px; gap: 4px; padding: 2px 5px; overflow: visible; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .brand { display: none; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .hud-mobile-summary { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink-light); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud dl { display: none; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud dl > div { display: none; padding-inline: 1px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud dl > div:nth-child(2), .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud dl > div:nth-child(3), .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud dl > div:nth-child(4) { display: block; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud dl dt { display: none; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud dl dd { font-size: 11px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .season-income-bar { display: flex; flex: 0 0 auto; min-width: 100px; width: 106px; padding: 2px; gap: 2px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .season-income-bar > span { display: block; font-size: 0; white-space: nowrap; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .season-income-bar > span::before { font-size: 11px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .season-income-bar > span:first-child::before { content: '金'; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .season-income-bar > span:last-child::before { content: '粮'; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .season-income-bar b { font-size: 11px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .season-income-bar small { display: none; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .hud-actions { display: none; position: absolute; top: calc(100% + 4px); right: 4px; z-index: 12; width: min(248px, calc(100vw - 12px)); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 6px; border: 1px solid var(--bronze-deep); background: var(--palette-40); box-shadow: 0 4px 12px color-mix(in srgb, var(--palette-09) 63%, transparent); }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .hud-actions.is-open { display: grid; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud .hud-actions button { min-width: 0; min-height: 38px; padding: 2px 4px; white-space: nowrap; }
+  .hud-menu-toggle, .hud-collapse-toggle, .hud-expand { display: block; flex: 0 0 auto; min-width: 38px; min-height: 44px; padding: 2px 5px; font-size: 11px; white-space: nowrap; }
+  .hud-expand { display: none; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud.is-collapsed { position: relative; justify-self: end; width: auto; height: 34px; min-height: 34px; max-height: 34px; padding: 2px 5px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud.is-collapsed > :not(.hud-expand) { display: none; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud.is-collapsed .hud-expand { display: block; min-height: 28px; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud { position: relative; z-index: 10; display: flex; flex-wrap: nowrap; height: 48px; min-height: 48px; max-height: 48px; gap: 4px; padding: 2px 5px; overflow: visible; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .brand,
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud dl,
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .season-income-bar { display: none; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-mobile-summary { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink-light); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions { display: none; position: absolute; top: calc(100% + 4px); right: 4px; z-index: 12; width: min(248px, calc(100vw - 12px)); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 6px; border: 1px solid var(--bronze-deep); background: var(--palette-40); box-shadow: 0 4px 12px color-mix(in srgb, var(--palette-09) 63%, transparent); }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions.is-open { display: grid; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions button { min-width: 0; min-height: 38px; padding: 2px 4px; white-space: nowrap; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-menu-toggle,
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-collapse-toggle { display: block; flex: 0 0 auto; min-width: 38px; min-height: 44px; padding: 2px 5px; font-size: 11px; white-space: nowrap; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-expand { display: none; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud.is-collapsed { justify-self: end; width: auto; height: 34px; min-height: 34px; max-height: 34px; padding: 2px 5px; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud.is-collapsed > :not(.hud-expand) { display: none; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud.is-collapsed .hud-expand { display: block; min-height: 28px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector { top: 8px; left: 8px; width: min(216px, calc(100vw - 16px)); max-height: none; height: auto; padding: 5px; overflow: visible; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-city-collapsed=true] { right: auto; width: fit-content; min-width: 0; max-width: none; padding: 0; border: 0; background: transparent; background-image: none; box-shadow: none; overflow: visible; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector:not([data-open=true]) .city-roster,
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector:not([data-open=true]) .section-caption { display: none; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-city-collapsed=true] .city-overview { display: none; }
+  .city-card-collapse { display: block; min-width: 26px; min-height: 26px; padding: 0; }
+  .city-card-expand { display: none; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-city-collapsed=true] > .city-card-expand:not(.city-overview):not(.city-roster):not(.city-facts-detail):not(.officer-detail) { display: block; width: auto; min-width: 0; min-height: 32px; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-city-collapsed=true]) .city-card-expand { display: none; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-overview { display: grid; gap: 2px; padding: 1px; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-overview .panel-heading { margin: 0; gap: 4px; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-overview .panel-heading .eyebrow { display: none; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-overview h2 { font-size: 14px; white-space: nowrap; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-overview .emblem-label { font-size: 11px; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-metrics { display: flex; justify-content: space-between; gap: 2px; white-space: nowrap; font-size: 11px; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-metrics span { display: inline; padding: 1px; border: 0; background: transparent; font-size: 11px; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-metrics b { font-size: 11px; }
+  .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-facts small { display: block; white-space: nowrap; font-size: 11px; }
+  .atlas-controls { left: 4px; right: 4px; top: auto; bottom: 52px; display: flex; width: auto; max-width: none; gap: 3px; padding: 0; border: 0; background: transparent; box-shadow: none; overflow: visible; }
+  .atlas-controls .atlas-spacer { flex: 1 1 12px; }
+  .atlas-controls button { min-width: 34px; min-height: 36px; padding: 0 3px; font-size: 12px; white-space: nowrap; }
+  .atlas-controls .atlas-layers-toggle { display: block; }
+  .atlas-layer-menu { display: none; position: absolute; left: 0; bottom: calc(100% + 4px); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; padding: 4px; border: 1px solid var(--bronze-deep); background: var(--palette-40); }
+  .atlas-layer-menu.is-open { display: grid; }
+  .strategic-dock { position: fixed; z-index: 20; left: 4px; bottom: 4px; transform: none; box-sizing: border-box; width: calc(100vw - 8px); max-width: calc(100vw - 8px); padding: 3px; gap: 3px; flex-wrap: nowrap; overflow: hidden; justify-content: center; }
+  .strategic-dock > button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 2px; font-size: 12px; white-space: nowrap; }
+  .strategic-dock .dock-end { flex: 0 0 54px; width: 54px; min-width: 54px; margin-left: 0; }
+  .strategic-dock .dock-end button { width: 54px; min-width: 54px; min-height: 40px; padding: 0 2px; font-size: 12px; white-space: nowrap; }
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-open=true] { bottom: 68px; max-height: min(56vh, 470px); padding-bottom: 14px; }
   .shell[data-ruleset^=v3-] > .log-section { width: 120px; right: 4px; top: 48px; }
   .result-card { right: 4px; left: auto; bottom: 60px; width: min(340px, calc(100vw - 8px)); max-height: 140px; grid-template-columns: 78px minmax(0, 1fr); }

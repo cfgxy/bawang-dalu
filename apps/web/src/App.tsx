@@ -37,9 +37,9 @@ const eventCues: Record<string, SoundCue> = {
 type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: AiScope) => void };
 type Drawer = 'load' | 'dashboard' | 'tutorial' | 'help' | 'codex';
 
-function Layout({ stage, panel, panelOpen = false, activeDock = null }: { stage: ReactNode; panel: ReactNode; panelOpen?: boolean; activeDock?: string | null }) {
+function Layout({ stage, panel, panelOpen = false, activeDock = null, cityCardCollapsed = false }: { stage: ReactNode; panel: ReactNode; panelOpen?: boolean; activeDock?: string | null; cityCardCollapsed?: boolean }) {
   return <div className="layout"><section className="stage" aria-label="地图">{stage}</section>
-    <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} data-active-dock={activeDock ?? 'none'} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
+    <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} data-city-collapsed={cityCardCollapsed} data-active-dock={activeDock ?? 'none'} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
 }
 
 function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, ...props }: CommandsProps & {
@@ -58,6 +58,7 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     details.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   };
   const [summaryHost, setSummaryHost] = useState<HTMLDivElement | null>(null);
+  const [cityCardCollapsed, setCityCardCollapsed] = useState(false);
   const [activeDock, setActiveDock] = useState<'domestic' | 'personnel' | 'military' | 'diplomacy' | 'intel' | null>(null);
   const dockButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   useEffect(() => {
@@ -77,7 +78,7 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
       <span>{narrate(settlement, state)}</span><button data-testid="btn-dismiss-settlement" disabled={Boolean(ending)} onClick={onDismissSettlement}>收起</button>
     </div>}
     {result && isV3Ruleset(state.ruleset) && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} />}
-    <StrategicMap state={state} selectedCity={city.id} onCity={onCity} locked={Boolean(ending)} summaryHost={summaryHost} />
+    <StrategicMap state={state} selectedCity={city.id} onCity={(id) => { setCityCardCollapsed(false); onCity(id); }} onEmptyTap={() => { setActiveDock(null); setCityCardCollapsed(true); }} locked={Boolean(ending)} summaryHost={summaryHost} />
     <div className="stage-key" aria-label="势力图例">
       {state.factions.filter(({ ended }) => !ended).map(({ id, name }) => <span key={id}><FactionEmblem factionId={id} name={name} size={19} {...(state.customFactionMeta ? { customMeta: state.customFactionMeta } : {})} />{name}</span>)}
       <span><FactionEmblem factionId={null} name="中立" size={19} />中立</span>
@@ -88,14 +89,15 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
       <div className="dock-end" data-testid="end-turn"><button type="button" data-testid="action-end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button></div>
     </nav>}
   </>} panel={<>
+    <button className="city-card-expand" type="button" data-testid="btn-city-card-expand" disabled={Boolean(ending)} onClick={() => setCityCardCollapsed(false)}>{city.name} ▾</button>
     {isV3Ruleset(state.ruleset) && state.scenarioId === 'national-campaign' && <button className="drawer-close" type="button" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起命令</button>}
     {activeDock === 'diplomacy' && <section className="dock-content" data-dock-content="diplomacy"><h2>外交与俘虏</h2><p>查看势力关系、停战协定与俘虏处置。</p><button data-testid="dock-open-diplomacy" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览外交</button></section>}
     {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}{state.ruleset === 'v3-p2' && state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}{state.ruleset === 'v3-p2' && <RearDelegationPanel session={props.session} onCommand={props.onCommand} />}<button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
     {activeDock === 'domestic' && <section className="dock-content" data-dock-content="domestic"><h2>城池内政与米市</h2><p>发展农田、商贸、安抚、城防、买卖粮草、批量内政与委任。</p></section>}
     {activeDock === 'personnel' && <section className="dock-content" data-dock-content="personnel"><h2>寻访名士</h2><p>登庸、赏赐、调将与装备调配。</p></section>}
     {activeDock === 'military' && <section className="dock-content" data-dock-content="military"><h2>征募守军</h2><p>编兵、改兵种、运输补给与多将编队出征。</p></section>}
-    {activeDock !== 'diplomacy' && activeDock !== 'intel' && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} hideEndTurn={isV3Ruleset(state.ruleset)} />}
-  </>} panelOpen={activeDock !== null} activeDock={activeDock} />;
+    {activeDock !== 'diplomacy' && activeDock !== 'intel' && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} onCollapseCityCard={() => setCityCardCollapsed(true)} hideEndTurn={isV3Ruleset(state.ruleset)} />}
+  </>} panelOpen={activeDock !== null} activeDock={activeDock} cityCardCollapsed={cityCardCollapsed} />;
 }
 
 function BattleScreen({ speed, feedback, ...props }: CommandsProps & { speed: ReactNode; feedback: CombatFeedback | null }) {
@@ -206,6 +208,15 @@ export function App() {
   const [strategicResult, setStrategicResult] = useState<ResultSnapshot | null>(null);
   const [sound] = useState(() => createSoundEngine(browserStorage));
   const [muted, setMuted] = useState(sound.muted);
+  const [hudCollapsed, setHudCollapsed] = useState(false);
+  const [hudMenuOpen, setHudMenuOpen] = useState(false);
+  useEffect(() => {
+    const closeMenu = () => setHudMenuOpen(false);
+    window.addEventListener('atlas-empty-tap', closeMenu);
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setHudMenuOpen(false); };
+    document.addEventListener('keydown', escape);
+    return () => { window.removeEventListener('atlas-empty-tap', closeMenu); document.removeEventListener('keydown', escape); };
+  }, []);
   const [saveResult, setSaveResult] = useState<Extract<SaveResult, { ok: false }> | null>(null);
   const [loadResult, setLoadResult] = useState<Extract<LoadResult, { ok: false }> | null>(null);
   const [notice, setNotice] = useState('');
@@ -298,8 +309,10 @@ export function App() {
     if (event.target instanceof Element && event.target.closest('button:not(:disabled):not([data-testid="btn-audio-mute"])')) sound.play('uiClick');
   }}>
     {!session || !state ? <>{entryScreen === 'title' ? <TitleScreen onNewGame={() => { setEntryScreen('new-game'); setNewGameStep(1); }} onOpen={openDrawer} onCustomFaction={() => setCustomFactionOpen(true)} /> : <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} ruleset={draftRuleset} step={newGameStep} playerFactionId={draftFaction} onFaction={setDraftFaction} onStep={setNewGameStep} onBackTitle={() => setEntryScreen('title')} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onRuleset={setDraftRuleset} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} />}</> : <main className="shell" data-ruleset={state.ruleset ?? 'v2'}>
-      <header className="hud" data-testid="hud-bar" data-ruleset={state.ruleset ?? 'v2'}>
+      <header className={`hud${hudCollapsed ? ' is-collapsed' : ''}`} data-testid="hud-bar" data-ruleset={state.ruleset ?? 'v2'}>
+        <button className="hud-expand" type="button" data-testid="btn-hud-expand" aria-expanded={!hudCollapsed} disabled={locked} onClick={() => setHudCollapsed(false)}>顶栏 ▾</button>
         <div className="brand"><span className="eyebrow">三国策略</span><strong>汉末风云</strong></div>
+        <span className="hud-mobile-summary">{state.year}年{state.month + 1}月 · {active?.name ?? '中立'} · {state.battle ? '战术' : `令${remaining}`}</span>
         <dl>
           <div><dt>规则</dt><dd data-testid="hud-mode" data-mode={state.ruleMode}>{modeLabel[state.ruleMode]}</dd></div>
           <div><dt>日期</dt><dd data-testid="hud-date">{state.year} 年 {state.month + 1} 月</dd></div>
@@ -320,7 +333,9 @@ export function App() {
             </>;
           })()}
         </div>}
-        <div className="hud-actions">
+        <button className="hud-menu-toggle" type="button" data-testid="btn-hud-menu" aria-expanded={hudMenuOpen} disabled={locked} onClick={() => setHudMenuOpen((open) => !open)}>菜单</button>
+        <button className="hud-collapse-toggle" type="button" data-testid="btn-hud-collapse" aria-expanded={hudCollapsed} disabled={locked} onClick={() => { setHudCollapsed(true); setHudMenuOpen(false); }}>收起</button>
+        <div className={`hud-actions${hudMenuOpen ? ' is-open' : ''}`} data-testid="hud-menu-popover" onClick={() => setHudMenuOpen(false)}>
           <button data-testid="btn-dashboard" disabled={locked} onClick={() => openDrawer('dashboard')}>总览</button>
           <button data-testid="btn-open-codex-session" disabled={locked} onClick={() => openDrawer('codex')}>群英图鉴</button>
           <button data-testid="btn-audio-mute" disabled={locked} aria-pressed={muted} data-muted={String(muted)} onClick={() => {

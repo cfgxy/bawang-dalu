@@ -53,13 +53,13 @@
 :root { --palette-53: #ECD3A0; }
 :root { --palette-54: #D5B47C; }
 :root {
-  font-family: 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'AR PL UMing CN', 'SimSun', serif;
+  font-family: 'HanmoKai', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', 'Songti SC', 'Noto Serif CJK SC', serif;
   --paper-0: var(--palette-40); --paper-1: var(--palette-11); --paper-2: var(--palette-41);
   --ink-strong: var(--palette-02); --ink-muted: var(--palette-42); --seal-red: var(--palette-43);
   --bronze: var(--palette-04); --river: var(--palette-44); --road: var(--palette-45); --friendly: var(--palette-46); --enemy: var(--palette-19);
   --ink: var(--ink-strong); --muted: var(--ink-muted); --line: var(--palette-47);
   --surface: var(--paper-1); --accent: var(--river); --gold: var(--bronze);
-  --title: ui-serif, "Songti SC", "STSong", "SimSun", serif;
+  --title: 'HanmoKai', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', 'Songti SC', 'Noto Serif CJK SC', serif;
   --slats: repeating-linear-gradient(90deg, color-mix(in srgb, var(--palette-04) 4%, transparent) 0 1px, transparent 1px 10px, color-mix(in srgb, var(--palette-40) 19%, transparent) 10px 11px, transparent 11px 30px);
   color: var(--ink); background: var(--paper-0); color-scheme: dark; font-synthesis: none;
 }
@@ -83,10 +83,10 @@
   --info-bg: var(--palette-39);
   --caution: var(--palette-21);
   --caution-bg: var(--palette-34);
-  --font-display: 'Kaiti SC', 'STKaiti', 'KaiTi', 'AR PL UKai CN', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif;
-  --font-body: 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'AR PL UMing CN', 'SimSun', serif;
-  --font-reading: var(--font-body);
-  --font-ui: var(--font-body);
+  --font-display: 'HanmoKai', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', 'Songti SC', 'Noto Serif CJK SC', serif;
+  --font-body: 'HanmoKai', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', 'Songti SC', 'Noto Serif CJK SC', serif;
+  --font-reading: 'HanmoKai', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', 'Songti SC', 'Noto Serif CJK SC', serif;
+  --font-ui: 'HanmoKai', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', 'Songti SC', 'Noto Serif CJK SC', serif;
   --paper-0: var(--lacquer-950);
   --paper-1: var(--jade-850);
   --paper-2: var(--jade-750);

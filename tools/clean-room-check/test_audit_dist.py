@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from audit_dist import scan
+from audit_dist import FONT_PATH, scan
 
 
 class DistAuditTest(unittest.TestCase):
@@ -19,6 +19,10 @@ class DistAuditTest(unittest.TestCase):
         self.artifact('index.html', '<!doctype html><title>五城战记</title>')
         self.artifact('assets/chunk/app.js', 'console.log("五城战记");')
         self.artifact('assets/app.css', 'body { margin: 0; }')
+        font_source = Path(__file__).resolve().parents[2] / 'apps' / 'web' / 'public' / FONT_PATH
+        font_target = self.dist / FONT_PATH
+        font_target.parent.mkdir(parents=True, exist_ok=True)
+        font_target.write_bytes(font_source.read_bytes())
 
     def artifact(self, path, content):
         path = self.dist / path
@@ -49,7 +53,7 @@ class DistAuditTest(unittest.TestCase):
         result = subprocess.run([sys.executable, str(Path(__file__).with_name('audit_dist.py')),
                                  '--dist-dir', str(self.dist)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, 'Dist clean-room audit passed (0 violations).\n')
+        self.assertEqual(result.stdout, 'Dist clean-room audit passed (0 violations, 96/96 portraits, 1/1 allowlisted OFL font verified).\n')
         self.assertEqual(result.stderr, '')
 
     def test_missing_target_or_non_directory(self):
@@ -138,6 +142,35 @@ class DistAuditTest(unittest.TestCase):
                 self.assertIn(f"'assets/{asset.name}': prohibited binary media/font extension", scan(self.dist))
                 asset.unlink()
 
+    def test_valid_allowlisted_font_matches_manifest(self):
+        self.assertEqual(scan(self.dist), [])
+
+    def test_allowlisted_font_digest_and_magic_are_checked(self):
+        font = self.dist / FONT_PATH
+        content = font.read_bytes()
+        font.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
+        self.assertIn("'fonts/lxgw-wenkai-subset.woff2': sha256 mismatch", scan(self.dist))
+        font.write_bytes(b'NOPE' + content[4:])
+        hits = scan(self.dist)
+        self.assertIn("'fonts/lxgw-wenkai-subset.woff2': WOFF2 magic mismatch", hits)
+        self.assertIn("'fonts/lxgw-wenkai-subset.woff2': sha256 mismatch", hits)
+
+    def test_non_allowlisted_font_extensions_are_rejected(self):
+        self.artifact('assets/other.woff2', 'font')
+        self.artifact('assets/other.ttf', 'font')
+        hits = scan(self.dist)
+        self.assertIn("'assets/other.woff2': prohibited binary media/font extension", hits)
+        self.assertIn("'assets/other.ttf': prohibited binary media/font extension", hits)
+
+    def test_allowlisted_font_symlink_is_rejected(self):
+        font = self.dist / FONT_PATH
+        target = self.dist / 'assets/chunk/app.js'
+        font.unlink()
+        font.symlink_to(target)
+        hits = scan(self.dist)
+        self.assertIn("'fonts/lxgw-wenkai-subset.woff2': symlink prohibited", hits)
+        self.assertIn("'fonts/lxgw-wenkai-subset.woff2': missing allowlisted OFL font", hits)
+
     def test_prohibited_dotfiles(self):
         self.artifact('assets/.nes', 'asset')
         self.artifact('assets/.PNG', 'asset')
@@ -152,6 +185,7 @@ class DistAuditTest(unittest.TestCase):
         cases = {
             'research path reference': ('../research/private', r'..\research\private'),
             'external URL': ('http://example.test/', 'HTTPS://example.test/'),
+            'embedded font data URI': ('data:font/woff2;base64,AA==',),
             'prohibited title': ('霸王', 'Namco', 'NAMCO', 'namco'),
             'Japanese kana': ('あ', 'ア'),
             'ROM SHA reference': ('8E7B722E',),
