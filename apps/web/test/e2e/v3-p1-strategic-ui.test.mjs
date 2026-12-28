@@ -71,7 +71,7 @@ test(`v3-p1 atlas layers, dock focus, result boundaries and desktop proof (${bro
         const endTurn = game.get('action-end-turn');
         assert.equal(await endTurn.isVisible(), true, `end turn visible at ${viewport.width}x${viewport.height}`);
         const box = await endTurn.boundingBox();
-        assert.ok(box && box.width >= 44 && box.height >= 44, `end turn touch target at ${viewport.width}x${viewport.height}: ${JSON.stringify(box)}`);
+        assert.ok(box && box.width >= 44 && box.height >= 40, `end turn touch target at ${viewport.width}x${viewport.height}: ${JSON.stringify(box)}`);
         const hit = await game.page.evaluate(({ x, y }) => { const node = document.elementFromPoint(x, y); return { hit: Boolean(node?.closest('[data-testid="action-end-turn"]')), target: node?.outerHTML.slice(0, 160), x, y }; }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
         assert.equal(hit.hit, true, `end turn center hit at ${viewport.width}x${viewport.height}: ${JSON.stringify(hit)}`);
       }

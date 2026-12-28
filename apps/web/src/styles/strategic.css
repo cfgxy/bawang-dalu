@@ -200,6 +200,11 @@
 
 .atlas-controls { display: flex; align-items: center; gap: 4px; position: absolute; z-index: 5; right: 10px; top: 10px; padding: 4px; border: 1px solid var(--palette-13); background: color-mix(in srgb, var(--palette-40) 95%, transparent); color: var(--palette-01); }
 
+.atlas-layers-toggle { display: none; }
+.atlas-layer-menu { display: contents; }
+.hud-menu-toggle, .hud-collapse-toggle, .hud-expand, .city-card-collapse, .city-card-expand { display: none; }
+.hud-mobile-summary { display: none; }
+
 .atlas-controls button { min-height: 36px; background: var(--palette-06); color: var(--palette-01); border-color: var(--palette-03); }
 
 .atlas-controls button[aria-pressed=true] { background: linear-gradient(180deg, var(--palette-33), var(--palette-34)); color: var(--palette-01); border-color: var(--palette-10); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--palette-07) 53%, transparent); }

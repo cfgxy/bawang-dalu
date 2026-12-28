@@ -1,7 +1,7 @@
 import type { Battle, BattleUnit, City, Officer, ResourceTier, Ruleset, State, TroopType } from './types.js';
 import { createV3CityBattleMap } from './battleMaps.js';
 
-export const CONTENT_VERSION = 'v3.3.0' as const;
+export const CONTENT_VERSION = 'v3.3.1' as const;
 
 // Supply is charged once per completed battle round; ceil keeps small forces from being free.
 export const V3_ATTACKER_SUPPLY_DIVISOR = 100;

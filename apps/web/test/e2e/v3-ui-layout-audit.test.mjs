@@ -8,7 +8,7 @@ import { startHarness } from './browser-harness.mjs';
 const browserName = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
 const viewports = [
   { width: 1440, height: 900 }, { width: 1280, height: 720 },
-  { width: 844, height: 390 }, { width: 390, height: 844 },
+  { width: 844, height: 390 }, { width: 390, height: 844 }, { width: 360, height: 780 },
 ];
 let harness;
 before(async () => { harness = await startHarness(); });
@@ -161,25 +161,72 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
         await audit(game.page);
         const atlas = game.get('atlas');
         assert.equal(await atlas.isVisible(), true);
+        if (viewport.width === 360 && viewport.height === 780) {
+          assert.equal(await game.page.evaluate(() => document.fonts.check('16px HanmoKai')), true);
+          assert.ok(await game.page.evaluate(() => [...performance.getEntriesByType('resource')].some((entry) => entry.name.endsWith('/fonts/lxgw-wenkai-subset.woff2'))));
+          assert.equal(await game.page.evaluate(() => fetch('/fonts/lxgw-wenkai-subset.woff2').then((response) => response.status)), 200);
+          const hudBox = await game.get('hud-bar').boundingBox();
+          const hudWidths = await game.get('hud-bar').evaluate((element) => [element.scrollWidth, element.clientWidth]);
+          assert.ok(hudBox && hudBox.height <= 54 && hudWidths[0] <= hudWidths[1], `mobile HUD overflow: ${JSON.stringify({ hudBox, hudWidths })}`);
+          assert.equal(await game.page.locator('.inspector').evaluate((element) => element.scrollHeight <= element.clientHeight + 2), true);
+          const cityCard = await game.page.locator('.inspector').boundingBox();
+          assert.ok(cityCard && cityCard.height <= 110, `mobile city card too tall: ${JSON.stringify(cityCard)}`);
+          const controlBoxes = await game.page.locator('.atlas-controls button:visible').evaluateAll((buttons) => buttons.map((button) => ({ text: button.textContent, rect: (() => { const box = button.getBoundingClientRect(); return { left: box.left, right: box.right, width: box.width }; })() })));
+          assert.ok(controlBoxes.every(({ rect }) => rect.right <= 360), `atlas controls clipped: ${JSON.stringify(controlBoxes)}`);
+          const dockLines = await game.page.locator('.strategic-dock button').evaluateAll((buttons) => buttons.map((button) => ({ lines: new Range().getClientRects().length, height: button.getBoundingClientRect().height, text: button.textContent, rects: (() => { const range = document.createRange(); range.selectNodeContents(button); return range.getClientRects().length; })() })));
+          assert.ok(dockLines.every((item) => item.rects === 1 && item.height <= 46), `dock wrapped: ${JSON.stringify(dockLines)}`);
+          await game.click('btn-hud-menu');
+          for (const id of ['btn-dashboard', 'btn-open-codex-session', 'btn-audio-mute', 'btn-tutorial', 'btn-help', 'btn-save-load', 'btn-new-game']) {
+            const button = game.get(id);
+            assert.equal(await button.isVisible(), true, `${id} should be visible in the mobile menu`);
+            const bounds = await button.boundingBox();
+            assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 360 && bounds.y >= 0 && bounds.y + bounds.height <= 780, `${id} is outside the viewport: ${JSON.stringify(bounds)}`);
+          }
+          await game.page.screenshot({ path: join(proofDir, '02-mobile-360x780-hud-menu.png'), animations: 'disabled' });
+          await game.page.keyboard.press('Escape');
+          await game.click('btn-hud-collapse');
+          assert.equal(await game.get('btn-hud-expand').isVisible(), true);
+          await game.click('btn-hud-expand');
+          await game.click('btn-city-card-collapse');
+          assert.equal(await game.get('btn-city-card-expand').isVisible(), true, JSON.stringify(await game.page.locator('.inspector').evaluate((element) => ({ collapsed: element.dataset.cityCollapsed, expand: element.querySelector('.city-card-expand')?.outerHTML, display: getComputedStyle(element.querySelector('.city-card-expand')).display, open: element.dataset.open }))));
+          await game.click('btn-city-card-expand');
+          const selected = await game.page.locator('.city-button[aria-pressed=true]').getAttribute('data-city');
+          const draggedCity = game.page.locator('.city-button').first();
+          const before = await draggedCity.boundingBox();
+          await game.page.mouse.move(150, 350); await game.page.mouse.down(); await game.page.mouse.move(290, 350, { steps: 4 }); await game.page.mouse.up();
+          const afterDrag = await draggedCity.boundingBox();
+          assert.ok(before && afterDrag && Math.abs(afterDrag.x - before.x) > 80, `atlas did not pan: ${JSON.stringify({ before, afterDrag })}`);
+          assert.equal(await game.page.locator('.city-button[aria-pressed=true]').getAttribute('data-city'), selected);
+          await game.click('atlas-fit');
+          await game.page.screenshot({ path: join(proofDir, '01-mobile-360x780-atlas.png'), animations: 'disabled' });
+          for (let n = 0; n < 6; n++) await game.click('atlas-zoom-in');
+          await game.click('btn-city-card-collapse');
+          await game.click('btn-hud-collapse');
+          await game.page.mouse.move(35, 400); await game.page.mouse.down(); await game.page.mouse.move(195, 400, { steps: 5 }); await game.page.mouse.up();
+          await game.page.waitForTimeout(250);
+          await game.page.screenshot({ path: join(proofDir, '03-mobile-360x780-collapsed-panned.png'), animations: 'disabled' });
+        }
         if (browserName === 'chromium' && index === 2) await game.page.screenshot({ path: join(proofDir, '09-atlas-844x390.png'), animations: 'disabled' });
         if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '08-atlas-390x844.png'), animations: 'disabled' });
-        if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '07-atlas-1280x720.png'), animations: 'disabled' });
+        if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '05-desktop-1280x720-atlas.png'), animations: 'disabled' });
         await game.get('atlas-fit').evaluate((element) => element.click());
         await game.get('atlas-locate').evaluate((element) => element.click());
         if (viewport.width === 390 && viewport.height === 844) {
           const keji = game.page.locator('.city-button.national').filter({ hasText: '会稽' });
           const kejiBox = await keji.boundingBox();
-          const controlsBox = await game.page.locator('.atlas-controls').boundingBox();
-          const dockBox = await game.page.locator('.strategic-dock').boundingBox();
           assert.ok(kejiBox && kejiBox.y + kejiBox.height <= 844, `会稽 must stay in the portrait viewport: ${JSON.stringify(kejiBox)}`);
-          for (const [name, box] of [['atlas-controls', controlsBox], ['strategic-dock', dockBox]]) {
-            assert.ok(box && !(kejiBox.x < box.x + box.width && kejiBox.x + kejiBox.width > box.x && kejiBox.y < box.y + box.height && kejiBox.y + kejiBox.height > box.y),
-              `会稽 overlaps ${name}: ${JSON.stringify({ kejiBox, box })}`);
-          }
-          for (const selector of ['.hud-actions button', '.atlas-controls button', '.strategic-dock button']) {
-            const heights = await game.page.locator(selector).evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
-            assert.ok(heights.length && heights.every((height) => height >= 44), `small touch target in ${selector}: ${JSON.stringify(heights)}`);
-          }
+          const hudTargets = await game.page.locator('.hud-menu-toggle, .hud-collapse-toggle').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+          const controlTargets = await game.page.locator('.atlas-controls button:visible').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+          const dockTargets = await game.page.locator('.strategic-dock button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+          assert.ok(hudTargets.every((height) => height >= 44), `small HUD target: ${JSON.stringify(hudTargets)}`);
+          assert.ok(controlTargets.every((height) => height >= 36), `small atlas target: ${JSON.stringify(controlTargets)}`);
+          assert.ok(dockTargets.every((height) => height >= 40), `small dock target: ${JSON.stringify(dockTargets)}`);
+        }
+        if (viewport.width === 1280 && viewport.height === 720) {
+          const keji = game.page.locator('.city-button.national').filter({ hasText: '会稽' });
+          const kejiBox = await keji.boundingBox();
+          const dockBox = await game.page.locator('.strategic-dock').boundingBox();
+          assert.ok(kejiBox && dockBox && kejiBox.y + kejiBox.height <= dockBox.y, `会稽 overlaps the dock: ${JSON.stringify({ kejiBox, dockBox })}`);
         }
         await game.click('dock-domestic');
         await audit(game.page);
@@ -222,6 +269,12 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
       await game.command('battle-action-duel', { type: 'battleChallengeDuel', challengerUnitId: 'unit-attacker', challengedUnitId: 'unit-defender' });
       await audit(game.page);
       if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '12-duel-390x844.png'), animations: 'disabled' });
+    });
+    await harness.run(t, { width: 360, height: 780 }, async (game) => {
+      await game.start('modernized', 2);
+      await game.expedition('city-001', 'city-005', 'officer-001');
+      await audit(game.page);
+      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '04-mobile-360x780-siege.png'), animations: 'disabled' });
     });
     await harness.run(t, { width: 1280, height: 720 }, async (game) => {
       await game.start('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });

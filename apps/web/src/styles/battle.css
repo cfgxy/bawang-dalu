@@ -1,6 +1,10 @@
 
 .city-overlay, .tile-overlay { position: absolute; inset: 0; }
 
+.atlas-art, .atlas-art .city-overlay, .atlas-art .city-button { touch-action: none; }
+.atlas-art .city-overlay { pointer-events: none; }
+.atlas-art .city-button { pointer-events: auto; }
+
 .tile-overlay { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); }
 
 .tile-overlay button { display: flex; align-items: flex-start; justify-content: center; background: transparent; border: 0; border-radius: 0; cursor: pointer; padding: 0; min-height: 0; }
