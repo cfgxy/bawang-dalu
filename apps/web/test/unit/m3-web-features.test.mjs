@@ -34,6 +34,13 @@ test('national starts support all six factions, both modes and both AI difficult
   assert.equal(startSession('classic', seed).state.scenarioId, 'national-campaign');
 });
 
+test('battle wait has a localized command label and narration without internal identifiers', () => {
+  const line = narrate({ type: 'event-wait-commit', step: 1, unitId: 'unit-secret-42' }, startSession('classic', seed).state);
+  assert.equal(commandLabel('battleWait'), '待机');
+  assert.match(line, /待命/);
+  assert.doesNotMatch(line, /unit-secret-42|unit-/);
+});
+
 test('monthly auto-save rotates 0 → 1 → 2 → 0, restores parity and adds no gameplay events', (t) => {
   const storage = memory();
   const options = { scenarioId: 'national-campaign', aiDifficulty: 'standard' };

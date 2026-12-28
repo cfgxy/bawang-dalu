@@ -103,14 +103,15 @@ export type Command =
   | { type: 'batchDomestic'; factionId: string; commands: DomesticCommand[] }
   | { type: 'undoLastCommand' }
   | { type: 'battleMove'; unitId: string; x: number; y: number }
-  | { type: 'battleAttack'; attackerUnitId: string; defenderUnitId: string }
-  | { type: 'battleUseTactic'; unitId: string; targetUnitId?: string; targetPoint?: { x: number; y: number }; tacticId: string }
-  | { type: 'battleUseItem'; unitId: string; itemKind?: 'medicine' }
-  | { type: 'battleBorrowWind'; unitId: string; direction: WindDir }
-  | { type: 'battleQuenchWater'; unitId: string; x: number; y: number }
-  | { type: 'battleDouseFire'; unitId: string; x: number; y: number }
+  | { type: 'battleWait'; unitId: string }
+  | { type: 'battleAttack'; attackerUnitId: string; defenderUnitId: string; moveTo?: { x: number; y: number } }
+  | { type: 'battleUseTactic'; unitId: string; targetUnitId?: string; targetPoint?: { x: number; y: number }; tacticId: string; moveTo?: { x: number; y: number } }
+  | { type: 'battleUseItem'; unitId: string; itemKind?: 'medicine'; moveTo?: { x: number; y: number } }
+  | { type: 'battleBorrowWind'; unitId: string; direction: WindDir; moveTo?: { x: number; y: number } }
+  | { type: 'battleQuenchWater'; unitId: string; x: number; y: number; moveTo?: { x: number; y: number } }
+  | { type: 'battleDouseFire'; unitId: string; x: number; y: number; moveTo?: { x: number; y: number } }
   | { type: 'battleChangeFormation'; formation: FormationId }
-  | { type: 'battleChallengeDuel'; challengerUnitId: string; challengedUnitId: string }
+  | { type: 'battleChallengeDuel'; challengerUnitId: string; challengedUnitId: string; moveTo?: { x: number; y: number } }
   | { type: 'battleRespondDuel'; response: 'accept' | 'decline' }
   | { type: 'duelAction'; factionId: string; action: 'steady' | 'strike' | 'guard' | 'retreat'; skipToEnd?: boolean }
   | { type: 'battleRetreat'; unitId?: string }
