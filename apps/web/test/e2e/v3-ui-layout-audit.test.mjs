@@ -189,6 +189,8 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
           await game.click('btn-hud-expand');
           await game.click('btn-city-card-collapse');
           assert.equal(await game.get('btn-city-card-expand').isVisible(), true, JSON.stringify(await game.page.locator('.inspector').evaluate((element) => ({ collapsed: element.dataset.cityCollapsed, expand: element.querySelector('.city-card-expand')?.outerHTML, display: getComputedStyle(element.querySelector('.city-card-expand')).display, open: element.dataset.open }))));
+          const collapsedCard = await game.page.locator('.inspector').boundingBox();
+          assert.ok(collapsedCard && collapsedCard.width <= 120, `collapsed city card frame is too wide: ${JSON.stringify(collapsedCard)}`);
           await game.click('btn-city-card-expand');
           const selected = await game.page.locator('.city-button[aria-pressed=true]').getAttribute('data-city');
           const draggedCity = game.page.locator('.city-button').first();
@@ -198,6 +200,8 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
           assert.ok(before && afterDrag && Math.abs(afterDrag.x - before.x) > 80, `atlas did not pan: ${JSON.stringify({ before, afterDrag })}`);
           assert.equal(await game.page.locator('.city-button[aria-pressed=true]').getAttribute('data-city'), selected);
           await game.click('atlas-fit');
+          const fitAtlasHeight = await game.get('atlas').evaluate((element) => element.getBoundingClientRect().height);
+          assert.ok(fitAtlasHeight >= 780 * .85, `portrait atlas does not fill viewport height: ${fitAtlasHeight}`);
           await game.page.screenshot({ path: join(proofDir, '01-mobile-360x780-atlas.png'), animations: 'disabled' });
           for (let n = 0; n < 6; n++) await game.click('atlas-zoom-in');
           await game.click('btn-city-card-collapse');
@@ -271,9 +275,24 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
       if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '12-duel-390x844.png'), animations: 'disabled' });
     });
     await harness.run(t, { width: 360, height: 780 }, async (game) => {
-      await game.start('modernized', 2);
-      await game.expedition('city-001', 'city-005', 'officer-001');
+      await game.start('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
+      await game.city('city-009');
+      await game.click('dock-military');
+      await game.select('input-target-city', 'city-012');
+      await game.select('input-officer', 'officer-022');
+      await game.fill('input-amount', '100');
+      await game.click('btn-open-formation');
+      await game.click('formation-pick-snake');
+      const available = game.state.officers.filter((officer) => officer.cityId === 'city-009' && officer.troops > 0).slice(0, 2);
+      const slots = game.page.locator('[data-testid^="formation-slot-"] input');
+      for (let index = 0; index < await slots.count(); index++) {
+        const title = await game.get(`formation-slot-${index}`).innerText();
+        if (available.some((officer) => title.startsWith(officer.name))) await slots.nth(index).check();
+      }
+      await game.click('formation-commander-officer-022');
+      await game.command('formation-confirm', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100, formation: 'snake' });
       await audit(game.page);
+      await game.page.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach((element) => { if (element.scrollTop) element.scrollTop = 0; }); });
       if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '04-mobile-360x780-siege.png'), animations: 'disabled' });
     });
     await harness.run(t, { width: 1280, height: 720 }, async (game) => {

@@ -118,12 +118,13 @@
   .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions { display: flex; flex-wrap: nowrap; min-width: 0; overflow-x: auto; }
   .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions button { flex: 0 0 auto; min-height: 44px; }
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector { top: 8px; left: 8px; width: min(216px, calc(100vw - 16px)); max-height: none; height: auto; padding: 5px; overflow: visible; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-city-collapsed=true] { right: auto; width: fit-content; min-width: 0; max-width: none; padding: 0; border: 0; background: transparent; background-image: none; box-shadow: none; overflow: visible; }
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector:not([data-open=true]) .city-roster,
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector:not([data-open=true]) .section-caption { display: none; }
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-city-collapsed=true] .city-overview { display: none; }
   .city-card-collapse { display: block; min-width: 26px; min-height: 26px; padding: 0; }
   .city-card-expand { display: none; }
-  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-city-collapsed=true] > .city-card-expand:not(.city-overview):not(.city-roster):not(.city-facts-detail):not(.officer-detail) { display: block; min-height: 32px; }
+  .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-city-collapsed=true] > .city-card-expand:not(.city-overview):not(.city-roster):not(.city-facts-detail):not(.officer-detail) { display: block; width: auto; min-width: 0; min-height: 32px; }
   .shell[data-ruleset^=v3-] .inspector:not([data-city-collapsed=true]) .city-card-expand { display: none; }
   .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-overview { display: grid; gap: 2px; padding: 1px; }
   .shell[data-ruleset^=v3-] .inspector:not([data-open=true]) .city-overview .panel-heading { margin: 0; gap: 4px; }
