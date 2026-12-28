@@ -7,7 +7,6 @@ import { cityFrontStatus, cityPosition, cityRank, rankLabel } from './strategicM
 import { factionName } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
-import { isV3Ruleset } from './ruleset.js';
 
 function CitySummary({ state, city, id, cardRef, position }: {
   state: State; city: City; id: string; cardRef?: RefObject<HTMLElement | null>; position?: readonly [number, number];
@@ -110,7 +109,6 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
   }, []);
   const inspected = locked ? '' : hovered || focused || touch;
   const city = state.cities.find((city) => city.id === inspected);
-  const national = state.scenarioId === 'national-campaign';
   useLayoutEffect(() => {
     const map = surface.current, floating = card.current;
     if (!map || !floating || !city) return;
@@ -123,7 +121,12 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
     const observer = new ResizeObserver(positionCard); observer.observe(map); observer.observe(floating);
     return () => observer.disconnect();
   }, [city, touch, selectedCity]);
-  const v3Atlas = national && isV3Ruleset(state.ruleset);
+  const v3Atlas = true;
+  useEffect(() => {
+    const clearPointers = () => { pointers.current.clear(); gesture.current = null; };
+    window.addEventListener('blur', clearPointers);
+    return () => window.removeEventListener('blur', clearPointers);
+  }, []);
   useLayoutEffect(() => {
     const element = surface.current;
     if (!element || !v3Atlas) return;
@@ -177,7 +180,7 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
           const [x, y] = cityPosition(state, item, index);
           const owner = factionName(state, item.factionId);
           return <button type="button" key={item.id} data-testid={`city-btn-${item.id}`} data-city={item.id} data-faction={item.factionId ?? 'neutral'} data-rank={cityRank(item)}
-            className={`city-button${national ? ' national' : ''}`} data-layer-faction={layers.factions} data-layer-force={layers.forces} style={{ left: `${x * 100}%`, top: `${y * 100}%`, '--faction-ink': item.factionId === state.customFactionMeta?.factionId ? `#${[0xD32F2F, 0x1976D2, 0x388E3C, 0xF57C00, 0x7B1FA2, 0x00838F, 0x5D4037, 0x455A64][state.customFactionMeta.flagColor]!.toString(16).padStart(6, '0')}` : factionColors[owner] } as CSSProperties}
+            className="city-button national" data-layer-faction={layers.factions} data-layer-force={layers.forces} style={{ left: `${x * 100}%`, top: `${y * 100}%`, '--faction-ink': item.factionId === state.customFactionMeta?.factionId ? `#${[0xD32F2F, 0x1976D2, 0x388E3C, 0xF57C00, 0x7B1FA2, 0x00838F, 0x5D4037, 0x455A64][state.customFactionMeta.flagColor]!.toString(16).padStart(6, '0')}` : factionColors[owner] } as CSSProperties}
             aria-pressed={selectedCity === item.id} aria-label={`${item.name} · ${rankLabel[cityRank(item)]} · ${owner}`} aria-describedby={city?.id === item.id ? id : undefined}
             disabled={locked} onPointerEnter={(event) => { if (event.pointerType !== 'touch') { setTouch(''); setHovered(item.id); } }} onPointerLeave={() => setHovered('')}
             onPointerDown={(event) => { if (event.pointerType === 'touch') setTouch(item.id); }}

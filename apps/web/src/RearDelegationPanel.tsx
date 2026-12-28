@@ -11,7 +11,7 @@ export function RearDelegationPanel({ session, onCommand }: { session: Session; 
   const [policy, setPolicy] = useState<RearDelegationPolicy>('balanced');
   const { state } = session;
   const player = state.factions.find(({ player }) => player);
-  if (!player || state.ruleset !== 'v3-p2') return null;
+  if (!player) return null;
   const assessments = evaluateRearCities(state, player.id);
   const eligible = assessments.filter((item) => item.status === 'eligible');
   const paused = assessments.filter((item) => item.status === 'paused');

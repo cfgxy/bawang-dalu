@@ -10,13 +10,16 @@ import { ResultCard } from '../../build/test/ResultCard.js';
 
 const render = (Component, props) => renderToStaticMarkup(createElement(Component, props));
 
-test('new game uses the single national campaign and retains start rule options', () => {
-  const base = { seed: '1', seedValid: true, mode: 'modernized', scenario: 'national-campaign', step: 1, playerFactionId: 'faction-001', onFaction() {}, onStep() {}, onBackTitle() {}, onGameRules() {}, onSeed() {}, onMode() {}, onScenario() {}, onOpen() {}, onStart() {} };
-  const national = render(NewGame, base);
-  assert.match(national, /data-testid="scenario-national-campaign"/);
-  assert.doesNotMatch(national, /ruleset-v3|five-city/);
-  const confirm = render(NewGame, { ...base, step: 3, gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' } });
+test('new game is a two-step ruler and confirmation flow with no version or scenario switcher', () => {
+  const base = { seed: '1', seedValid: true, mode: 'modernized', step: 1, playerFactionId: 'faction-001', onFaction() {}, onStep() {}, onBackTitle() {}, onGameRules() {}, onSeed() {}, onMode() {}, onOpen() {}, onStart() {} };
+  const ruler = render(NewGame, base);
+  assert.match(ruler, /壹 择主/);
+  assert.match(ruler, /data-testid="newgame-atlas"/);
+  assert.doesNotMatch(ruler, /scenario-national-campaign|ruleset-v3|five-city|中原初战|五城/);
+  const confirm = render(NewGame, { ...base, step: 2, gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' } });
   assert.match(confirm, /data-testid="newgame-rules"/);
+  assert.match(confirm, /data-testid="btn-start-game"/);
+  assert.match(confirm, /贰 确认/);
   const source = readFileSync(new URL('../../src/GameGuide.tsx', import.meta.url), 'utf8');
   assert.match(source, /scenarioId: 'national-campaign', playerFactionId, gameRules/);
 });
@@ -30,7 +33,7 @@ test('v3 atlas renders the four independent layer controls and keeps city coordi
   assert.match(markup, /data-testid="city-btn-city-001"[^>]*style="left:[^;]+;top:[^;]+/);
   const mapSource = readFileSync(new URL('../../src/strategicMap.ts', import.meta.url), 'utf8');
   assert.match(mapSource, /drawV3Atlas/);
-  assert.match(mapSource, /isV3Ruleset/);
+  assert.doesNotMatch(mapSource, /isV3Ruleset|scenarioId ===/);
   assert.match(mapSource, /seasonColor/);
   const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   assert.match(appSource, /data-active-dock=\{activeDock \?\? 'none'\}/);

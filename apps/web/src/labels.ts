@@ -27,8 +27,7 @@ export const mapTemplateLabel = {
   'northern-plains': '河朔平原',
 } as const;
 export const restoreLabel = { 'month-start': '月初', 'pre-dispatch': '出征前', 'post-battle': '战后' } as const;
-export const scenarioTitle = { 'five-city': '中原初战', 'national-campaign': '汉末群雄' } as const;
-export const scenarioLabel = { 'five-city': '中原初战 · 五城教学剧本', 'national-campaign': '汉末群雄 · 200年官渡风云' } as const;
+export const scenarioTitle = { 'national-campaign': '汉末群雄' } as const;
 export const aiDifficultyLabel = { classic: '经典 AI', standard: '标准 AI', advanced: '进阶 AI' } as const;
 export const delegationLabel = { balanced: '均衡发展', farm: '优先农田', commerce: '优先商贸', defense: '优先城防', pacify: '优先安民' } as const;
 export const delegationDisclaimer = '委任仅限内政与城防，不自动出征、卖装备或处置俘虏。';
@@ -61,7 +60,7 @@ export function commandLabel(type: string) {
 export function percentage(value: number) {
   return new Intl.NumberFormat('zh-CN', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
-export function regionName(region?: string) { return region ?? '中原五城'; }
+export function regionName(region?: string) { return region ?? '天下'; }
 export function equipmentSummary(state: State, ids: readonly string[]) {
   return state.equipment.filter(({ id }) => ids.includes(id)).map((item) => `${equipmentLabel[item.category]}·${item.name}`).join('、') || '无装备';
 }

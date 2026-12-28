@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { CONTENT_VERSION, commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
+import { commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
 import type { Command, GameOptions, GameRules, RuleMode, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
 import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayer, runCommand, saveSession, startSession } from './controller.js';
 import { buildMonthlyBriefing } from './briefing.js';
 import type { LoadResult, SaveResult, Session, StorageAdapter } from './controller.js';
-import { BattlePanel, BattleStage, combatFeedback, DuelMatchup, useBattleView, type CombatFeedback } from './BattleView.js';
+import { BattleStage, combatFeedback, DuelMatchup, useBattleView, type CombatFeedback } from './BattleView.js';
 import { StrategicMap } from './StrategicMap.js';
 import { factionName, loadIssueLabel, modeLabel, narrate, phaseLabel, restoreLabel, saveIssueLabel, scenarioTitle } from './labels.js';
 import { StrategicPanel } from './StrategicPanel.js';
@@ -18,7 +18,6 @@ import { SpeedControls, type AiScope, type Speed } from './controls.js';
 import { Dashboard } from './Dashboard.js';
 import { Help, NewGame, TitleScreen, Tutorial } from './GameGuide.js';
 import { ResultCard, type ResultSnapshot } from './ResultCard.js';
-import { isV3Ruleset } from './ruleset.js';
 import { OfficerCodex } from './OfficerCodex.js';
 import { CustomFactionWizard } from './CustomFactionWizard.js';
 import { RearDelegationPanel } from './RearDelegationPanel.js';
@@ -49,7 +48,7 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
 }) {
   const { state, ending, eventLog } = props.session;
   const briefingRef = useRef<HTMLDetailsElement>(null);
-  const briefing = state.scenarioId === 'national-campaign' ? buildMonthlyBriefing(state, eventLog) : null;
+  const briefing = buildMonthlyBriefing(state, eventLog);
   const jumpToBriefing = () => {
     const details = briefingRef.current;
     if (!details) return;
@@ -77,32 +76,32 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     {settlement && <div className="settlement-banner" data-testid="battle-settlement-banner" role="status">
       <span>{narrate(settlement, state)}</span><button data-testid="btn-dismiss-settlement" disabled={Boolean(ending)} onClick={onDismissSettlement}>收起</button>
     </div>}
-    {result && isV3Ruleset(state.ruleset) && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} />}
+    {result && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} />}
     <StrategicMap state={state} selectedCity={city.id} onCity={(id) => { setCityCardCollapsed(false); onCity(id); }} onEmptyTap={() => { setActiveDock(null); setCityCardCollapsed(true); }} locked={Boolean(ending)} summaryHost={summaryHost} />
     <div className="stage-key" aria-label="势力图例">
       {state.factions.filter(({ ended }) => !ended).map(({ id, name }) => <span key={id}><FactionEmblem factionId={id} name={name} size={19} {...(state.customFactionMeta ? { customMeta: state.customFactionMeta } : {})} />{name}</span>)}
       <span><FactionEmblem factionId={null} name="中立" size={19} />中立</span>
     </div>
     <div className="map-grammar" aria-label="舆图标记"><span>■ 都城　● 郡治　◇ 关隘　□ 无主</span><span><i className="supply" />可补给　<i className="hostile" />敌境　<i className="truce" />停战　<i className="neutral" />无主　<i className="pass" />山隘</span></div>
-    {isV3Ruleset(state.ruleset) && state.scenarioId === 'national-campaign' && <nav className="strategic-dock" aria-label="战略指令">
+    <nav className="strategic-dock" aria-label="战略指令">
       {(['domestic', 'personnel', 'military', 'diplomacy', 'intel'] as const).map((key) => <button ref={(node) => { dockButtons.current[key] = node; }} type="button" key={key} data-testid={`dock-${key}`} aria-expanded={activeDock === key} aria-pressed={activeDock === key} onClick={() => setActiveDock((open) => open === key ? null : key)}>{({ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' })[key]}</button>)}
       <div className="dock-end" data-testid="end-turn"><button type="button" data-testid="action-end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button></div>
-    </nav>}
+    </nav>
   </>} panel={<>
     <button className="city-card-expand" type="button" data-testid="btn-city-card-expand" disabled={Boolean(ending)} onClick={() => setCityCardCollapsed(false)}>{city.name} ▾</button>
-    {isV3Ruleset(state.ruleset) && state.scenarioId === 'national-campaign' && <button className="drawer-close" type="button" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起命令</button>}
+    <button className="drawer-close" type="button" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起命令</button>
     {activeDock === 'diplomacy' && <section className="dock-content" data-dock-content="diplomacy"><h2>外交与俘虏</h2><p>查看势力关系、停战协定与俘虏处置。</p><button data-testid="dock-open-diplomacy" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览外交</button></section>}
-    {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}{state.ruleset === 'v3-p2' && state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}{state.ruleset === 'v3-p2' && <RearDelegationPanel session={props.session} onCommand={props.onCommand} />}<button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
+    {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}{state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}<RearDelegationPanel session={props.session} onCommand={props.onCommand} /><button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
     {activeDock === 'domestic' && <section className="dock-content" data-dock-content="domestic"><h2>城池内政与米市</h2><p>发展农田、商贸、安抚、城防、买卖粮草、批量内政与委任。</p></section>}
     {activeDock === 'personnel' && <section className="dock-content" data-dock-content="personnel"><h2>寻访名士</h2><p>登庸、赏赐、调将与装备调配。</p></section>}
     {activeDock === 'military' && <section className="dock-content" data-dock-content="military"><h2>征募守军</h2><p>编兵、改兵种、运输补给与多将编队出征。</p></section>}
-    {activeDock !== 'diplomacy' && activeDock !== 'intel' && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} onCollapseCityCard={() => setCityCardCollapsed(true)} hideEndTurn={isV3Ruleset(state.ruleset)} />}
+    {activeDock !== 'diplomacy' && activeDock !== 'intel' && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} onCollapseCityCard={() => setCityCardCollapsed(true)} hideEndTurn />}
   </>} panelOpen={activeDock !== null} activeDock={activeDock} cityCardCollapsed={cityCardCollapsed} />;
 }
 
 function BattleScreen({ speed, feedback, ...props }: CommandsProps & { speed: ReactNode; feedback: CombatFeedback | null }) {
   const view = useBattleView(props.session);
-  return <Layout stage={<BattleStage {...props} view={view} speed={speed} feedback={feedback} />} panel={<BattlePanel {...props} view={view} />} />;
+  return <div className="layout battle-fe-layout"><section className="stage" aria-label="战术地图"><BattleStage {...props} view={view} speed={speed} feedback={feedback} /></section></div>;
 }
 
 function Dialog({ testId, label, children, onDismiss, ending, placement = '' }: {
@@ -168,12 +167,10 @@ function ActiveDuel({ state, playerId, onCommand }: { state: NonNullable<Session
       <button data-testid="duel-action-strike" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'strike' })}>奋力猛击</button>
       <button data-testid="duel-action-guard" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'guard' })}>谨慎守御</button>
       <button data-testid="duel-action-retreat" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'retreat' })}>鸣金退回</button>
-      {isV3Ruleset(state.ruleset) ? <><button data-testid="skip-fx" onClick={(event) => event.currentTarget.closest('.duel-inline')?.setAttribute('data-fx', 'skipped')}>略过演出</button><button data-testid="duel-resolve-rest" onClick={() => setResolveRest(true)}>速决余战</button></> : <button data-testid="duel-action-skip" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady', skipToEnd: true })}>速战到底</button>}</div>
-    {resolveRest && isV3Ruleset(state.ruleset) && <div className="duel-confirm" role="group" aria-label="确认速决"><p>按当前规则推演剩余轮次？</p><button data-testid="duel-resolve-confirm" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady', skipToEnd: true })}>确认速决</button><button onClick={() => setResolveRest(false)}>返回</button></div>}
+      <button data-testid="skip-fx" onClick={(event) => event.currentTarget.closest('.duel-inline')?.setAttribute('data-fx', 'skipped')}>略过演出</button><button data-testid="duel-resolve-rest" onClick={() => setResolveRest(true)}>速决余战</button></div>
+    {resolveRest && <div className="duel-confirm" role="group" aria-label="确认速决"><p>按当前规则推演剩余轮次？</p><button data-testid="duel-resolve-confirm" onClick={() => onCommand({ type: 'duelAction', factionId: playerId, action: 'steady', skipToEnd: true })}>确认速决</button><button onClick={() => setResolveRest(false)}>返回</button></div>}
   </>;
-  return isV3Ruleset(state.ruleset)
-    ? <section className="duel-inline" data-testid="modal-active-duel" data-event-id={state.step} data-phase="active">{inner}</section>
-    : <Dialog testId="modal-active-duel" label="逐轮单挑" placement="duel-dialog">{inner}</Dialog>;
+  return <section className="duel-inline" data-testid="modal-active-duel" data-event-id={state.step} data-phase="active">{inner}</section>;
 }
 
 function downloadJson(payload: string, scenarioId: ScenarioId) {
@@ -188,13 +185,12 @@ function downloadJson(payload: string, scenarioId: ScenarioId) {
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [entryScreen, setEntryScreen] = useState<'title' | 'new-game'>('title');
-  const [newGameStep, setNewGameStep] = useState<1 | 2 | 3>(1);
+  const [newGameStep, setNewGameStep] = useState<1 | 2>(1);
   const [draftFaction, setDraftFaction] = useState('faction-001');
   const [draftMode, setDraftMode] = useState<RuleMode>('modernized');
   const [manualAi, setManualAi] = useState(() => {
     try { return browserStorage.getItem(MANUAL_AI_KEY) === 'true'; } catch { return false; }
   });
-  const [draftScenario, setDraftScenario] = useState<ScenarioId>('national-campaign');
   const [draftGameRules, setDraftGameRules] = useState<GameRules>({ noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' });
   const [seed, setSeed] = useState('1');
   const [generation, setGeneration] = useState(0);
@@ -234,7 +230,7 @@ export function App() {
   function initialize(next: Session | null) {
     if (!next) { setEntryScreen('title'); setNewGameStep(1); }
     setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCustomFactionOpen(false); setCityId(''); dismissSettlement(-1); setFeedback(null); setStrategicResult(null);
-    if (next) { setDraftMode(next.state.ruleMode); setDraftScenario(next.state.scenarioId); }
+    if (next) setDraftMode(next.state.ruleMode);
   }
   function start(options: GameOptions) { initialize(startSession(draftMode, Number(seed), options, browserStorage)); }
   function closeDrawer() { setDrawer(null); }
@@ -268,11 +264,11 @@ export function App() {
     if (!session) return;
     const next = runCommand(session, command, browserStorage);
     const resultCommands = new Set(['developFarm', 'developCommerce', 'pacifyCity', 'buildDefense', 'tradeFood', 'buyFood', 'sellFood', 'searchCity', 'recruitOfficer', 'rewardOfficer', 'levyTroops', 'assignTroops', 'moveOfficer', 'dispatchExpedition', 'transportSupply', 'transferEquipment', 'changeTroopType']);
-    if (isV3Ruleset(session.state.ruleset) && !session.state.battle && resultCommands.has(command.type) && next.state.step > session.state.step) {
+    if (!session.state.battle && resultCommands.has(command.type) && next.state.step > session.state.step) {
       setStrategicResult({ command, before: session.state, after: next.state, step: next.state.step });
     }
     setFeedback(combatFeedback(session, next, command, speed));
-    const auto = next.state.scenarioId === 'national-campaign' && !manualAi
+    const auto = !manualAi
       && (!next.state.battle?.activeDuel || next.state.battle.activeDuel.status !== 'active')
       && (command.type === 'endFactionTurn' || command.type === 'battleEndTurn' || command.type === 'battleRespondDuel');
     commit(auto ? runAiUntilPlayer(next, browserStorage) : next);
@@ -297,8 +293,8 @@ export function App() {
   return <div className="application" style={{ '--motion-ms': `${speedMs[speed]}ms` } as CSSProperties} onClickCapture={(event) => {
     if (event.target instanceof Element && event.target.closest('button:not(:disabled):not([data-testid="btn-audio-mute"])')) sound.play('uiClick');
   }}>
-    {!session || !state ? <>{entryScreen === 'title' ? <TitleScreen onNewGame={() => { setEntryScreen('new-game'); setNewGameStep(1); }} onOpen={openDrawer} onCustomFaction={() => setCustomFactionOpen(true)} /> : <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} step={newGameStep} playerFactionId={draftFaction} onFaction={setDraftFaction} onStep={setNewGameStep} onBackTitle={() => setEntryScreen('title')} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} />}</> : <main className="shell" data-ruleset={state.ruleset ?? CONTENT_VERSION}>
-      <header className={`hud${hudCollapsed ? ' is-collapsed' : ''}`} data-testid="hud-bar" data-ruleset={state.ruleset ?? CONTENT_VERSION}>
+    {!session || !state ? <>{entryScreen === 'title' ? <TitleScreen onNewGame={() => { setEntryScreen('new-game'); setNewGameStep(1); }} onOpen={openDrawer} onCustomFaction={() => setCustomFactionOpen(true)} /> : <NewGame seed={seed} seedValid={seedValid} mode={draftMode} step={newGameStep} playerFactionId={draftFaction} onFaction={setDraftFaction} onStep={setNewGameStep} onBackTitle={() => setEntryScreen('title')} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} />}</> : <main className="shell">
+      <header className={`hud${hudCollapsed ? ' is-collapsed' : ''}`} data-testid="hud-bar">
         <button className="hud-expand" type="button" data-testid="btn-hud-expand" aria-expanded={!hudCollapsed} disabled={locked} onClick={() => setHudCollapsed(false)}>顶栏 ▾</button>
         <div className="brand"><span className="eyebrow">三国策略</span><strong>汉末风云</strong></div>
         <span className="hud-mobile-summary">{state.year}年{state.month + 1}月 · {active?.name ?? '中立'} · {state.battle ? '战术' : `令${remaining}`}</span>
@@ -306,10 +302,10 @@ export function App() {
           <div><dt>规则</dt><dd data-testid="hud-mode" data-mode={state.ruleMode}>{modeLabel[state.ruleMode]}</dd></div>
           <div><dt>日期</dt><dd data-testid="hud-date">{state.year} 年 {state.month + 1} 月</dd></div>
           <div><dt>行动方</dt><dd data-testid="hud-active-faction" data-faction={active?.id}>{active?.name ?? '中立'}</dd></div>
-          <div><dt>战略命令</dt><dd data-testid="hud-commands" className="command-tally"><span className="command-tokens" data-testid="command-tokens" aria-hidden="true">{Array.from({ length: state.scenarioId === 'national-campaign' ? commandQuotaForCityCount(state.cities.filter(({ factionId }) => factionId === player?.id).length) : 4 }, (_, n) => <i key={n} data-testid={`command-token-${n}`} data-ready={n < remaining} />)}</span><span data-testid="command-count">{remaining}</span></dd></div>
+          <div><dt>战略命令</dt><dd data-testid="hud-commands" className="command-tally"><span className="command-tokens" data-testid="command-tokens" aria-hidden="true">{Array.from({ length: commandQuotaForCityCount(state.cities.filter(({ factionId }) => factionId === player?.id).length) }, (_, n) => <i key={n} data-testid={`command-token-${n}`} data-ready={n < remaining} />)}</span><span data-testid="command-count">{remaining}</span></dd></div>
           <div><dt>阶段</dt><dd data-testid="hud-phase" data-phase={state.phase}>{phaseLabel[state.phase]}</dd></div>
         </dl>
-        {state.scenarioId === 'national-campaign' && <div className="season-income-bar" data-testid="season-income-bar">
+        <div className="season-income-bar" data-testid="season-income-bar">
           {(() => {
             const owned = state.cities.filter(({ factionId }) => factionId === player?.id);
             const gold = owned.reduce((sum, city) => sum + seasonalGoldIncome(city.population, city.commerce, city.order ?? 50, city.cityMultiplier ?? 1), 0);
@@ -321,7 +317,7 @@ export function App() {
               <span>季收粮 <b data-testid="season-food-forecast">{food}</b><small data-testid="season-food-months">{foodMonths === 0 ? '本月收粮' : `距 10 月 ${foodMonths} 月`}</small></span>
             </>;
           })()}
-        </div>}
+        </div>
         <button className="hud-menu-toggle" type="button" data-testid="btn-hud-menu" aria-expanded={hudMenuOpen} disabled={locked} onClick={() => setHudMenuOpen((open) => !open)}>菜单</button>
         <button className="hud-collapse-toggle" type="button" data-testid="btn-hud-collapse" aria-expanded={hudCollapsed} disabled={locked} onClick={() => { setHudCollapsed(true); setHudMenuOpen(false); }}>收起</button>
         <div className={`hud-actions${hudMenuOpen ? ' is-open' : ''}`} data-testid="hud-menu-popover" onClick={() => setHudMenuOpen(false)}>
@@ -374,17 +370,13 @@ export function App() {
       </section>
     </Dialog>}
     {activeDuel && state && player && <ActiveDuel state={state} playerId={player.id} onCommand={onCommand} />}
-    {pending && state?.battle && isPlayerBattle(state) && (isV3Ruleset(state.ruleset) ? <section className="duel-inline pending-duel" data-testid="modal-pending-duel" data-phase="pending">
+    {pending && state?.battle && isPlayerBattle(state) && <section className="duel-inline pending-duel" data-testid="modal-pending-duel" data-phase="pending">
       <span className="eyebrow">两军阵前 · 单挑擂台</span><h2>单挑等待回应</h2>
       <DuelMatchup state={state} pending={pending} />
       <p>两将已至阵前。武力之外，体力与防御亦影响胜负；接受后当场较量。拒战将使己方全军士气 −8。</p>
       <div className="actions two duel-actions"><button className="primary" data-testid="duel-accept" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'accept' })}>接受单挑</button>
         <button data-testid="duel-decline" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'decline' })}>拒绝单挑</button></div>
-    </section> : <Dialog testId="modal-pending-duel" label="单挑等待回应" placement="duel-dialog">
-      <span className="eyebrow">两军阵前 · 单挑擂台</span><h2>单挑等待回应</h2><DuelMatchup state={state} pending={pending} />
-      <p>两将已至阵前。武力之外，体力与防御亦影响胜负；接受后当场较量，避战则应战方损兵十人；回应前战局暂停。</p>
-      <div className="actions two duel-actions"><button className="primary" data-testid="duel-accept" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'accept' })}>接受单挑</button><button data-testid="duel-decline" onClick={() => onCommand({ type: 'battleRespondDuel', response: 'decline' })}>拒绝单挑</button></div>
-    </Dialog>)}
+    </section>}
     {ending && state && player && <Dialog testId="modal-ending" label="战局结束" ending={ending}>
       <div className="emblem-label"><FactionEmblem factionId={player.id} name={player.name} size={48} />
         <div><span className="eyebrow">战役终章 · {player.name}</span><h2>{ending === 'unification' ? '统一 · 战役胜利' : '败亡 · 战役结束'}</h2></div></div>
