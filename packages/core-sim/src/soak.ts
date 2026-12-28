@@ -108,7 +108,7 @@ export function runV3SoakSuite({ seedCount = 15, maxMonths = 36 }: { seedCount?:
       if (commandTypes.includes(command.type as typeof commandTypes[number])) actionCounts[command.type] = (actionCounts[command.type] ?? 0) + 1;
       const battle = result.state.battle;
       if (battle && battle.activeFactionId === battle.defenderFactionId && (battle.gates ?? []).some((gate) => battle.units.some((unit) => unit.factionId === battle.defenderFactionId && unit.troops > 0 && unit.x === gate.x && unit.y === gate.y))) actionCounts.defenderGateOccupancy = (actionCounts.defenderGateOccupancy ?? 0) + 1;
-    }, { scenarioId: 'national-campaign', ruleset: 'v3-p2', aiDifficulty: 'advanced' });
+    }, { scenarioId: 'national-campaign', aiDifficulty: 'advanced' });
     if (!lastState) throw new Error('V3 soak did not execute');
     for (const faction of lastState.factions) {
       const result = factions[faction.id] ??= { games: 0, surviving: 0, wins: 0 };
@@ -120,7 +120,7 @@ export function runV3SoakSuite({ seedCount = 15, maxMonths = 36 }: { seedCount?:
   });
   const invariantErrors = games.reduce((sum, game) => sum + game.invariantErrors, 0);
   const illegalResourceGains = games.reduce((sum, game) => sum + game.illegalResourceGains, 0);
-  return { allPassed: invariantErrors === 0 && illegalResourceGains === 0, ruleset: 'v3-p2', seeds: games.map((game) => game.seed), games, factions, actionCounts, invariantErrors, illegalResourceGains };
+  return { allPassed: invariantErrors === 0 && illegalResourceGains === 0, seeds: games.map((game) => game.seed), games, factions, actionCounts, invariantErrors, illegalResourceGains };
 }
 
 const m3Configurations = [

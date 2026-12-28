@@ -9,9 +9,7 @@ type Ctx = CanvasRenderingContext2D;
 type Point = readonly [number, number];
 export type StrategicLayers = { factions: boolean; supply: boolean; forces: boolean; roads: boolean };
 export type StrategicSeason = 'spring' | 'summer' | 'autumn' | 'winter';
-const ring = [[.50, .14], [.82, .40], [.70, .78], [.30, .78], [.18, .40]] as const;
 export function cityPosition(state: State, city: City, index: number): Point {
-  if (state.scenarioId === 'five-city') return ring[index] ?? ring[0];
   return [Math.max(.07, Math.min(.93, city.x ?? .5)), Math.max(.10, Math.min(.90, city.y ?? .5))];
 }
 export function cityRank(city: City) { return city.rank ?? (!city.factionId ? 'neutral' : city.fortified ? 'capital' : 'commandery'); }
@@ -255,7 +253,7 @@ function drawV3Atlas(ctx: Ctx, state: State, w: number, h: number, selectedCity:
 }
 
 export function drawMap(ctx: Ctx, state: State, w: number, h: number, selectedCity: string, layers?: StrategicLayers, season?: StrategicSeason) {
-  if (state.scenarioId === 'national-campaign' && isV3Ruleset(state.ruleset)) {
+  if (isV3Ruleset(state.ruleset)) {
     drawV3Atlas(ctx, state, w, h, selectedCity, layers ?? { factions: true, supply: true, forces: true, roads: true }, season ?? 'spring');
     return;
   }

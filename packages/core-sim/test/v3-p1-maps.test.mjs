@@ -48,7 +48,7 @@ function canReachBreach(map, start, troopType) {
   return false;
 }
 
-test('v3-p1 defines 24 distinct normalized 9x7 maps with metadata and legal attack routes', () => {
+test('24 city maps have normalized geometry, metadata, and legal attack routes', () => {
   const normalized = new Set();
   for (const id of ids) {
     const map = createV3CityBattleMap(id, 100);
@@ -123,13 +123,13 @@ test('four production coordinate drafts keep their specified landmarks', () => {
   assert.equal(tileAt(xiapi,5,5).hasWarehouse,true);
 });
 
-test('v3-p1 defenders cross live friendly gates without stopping and dead units do not block', () => {
-  const state = createGame('classic', 1, { scenarioId: 'national-campaign', ruleset: 'v3-p1' });
+test('defenders cross live friendly gates without stopping and dead units do not block', () => {
+  const state = createGame('classic', 1, { scenarioId: 'national-campaign' });
   const map = createV3CityBattleMap('city-001', 40);
   state.phase = 'battle';
   const officer = state.officers[0]; officer.troopType = 'mobile';
   state.battle = {
-    id: 'test', type: 'siege', scenarioId: 'national-campaign', ruleset: 'v3-p1', mapRevision: 'v3-p1-24maps',
+    id: 'test', type: 'siege', scenarioId: 'national-campaign',
     attackerFactionId: 'faction-002', defenderFactionId: 'faction-001', activeFactionId: 'faction-001',
     sourceCityId: 'city-002', targetCityId: 'city-001', round: 1, turnLimit: 30,
     gateDefense: map.gates.reduce((sum, gate) => sum + gate.gateHp, 0), gates: map.gates, tiles: map.tiles,
@@ -161,20 +161,16 @@ test('v3-p1 defenders cross live friendly gates without stopping and dead units 
   assert.equal(tileAt(breached.state.battle,6,2).fuel, 0);
 });
 
-test('createGame defaults both scenarios to v2 rules', () => {
-  assert.equal(createGame('classic', 1).ruleset, 'v2');
-  assert.equal(createGame('classic', 1, { scenarioId:'national-campaign' }).ruleset, 'v2');
+test('createGame always starts the single 24-city scenario', () => {
+  assert.equal(createGame('classic', 1).cities.length, 24);
+  assert.equal(createGame('classic', 1, { scenarioId:'national-campaign' }).cities.length, 24);
 });
 
-test('only explicit national v3-p1 expeditions load the fixed city map revision', () => {
+test('all national expeditions load the fixed city map', () => {
   const command = { type:'dispatchExpedition', factionId:'faction-001', sourceCityId:'city-001', targetCityId:'city-004', commanderId:'officer-001' };
-  const v3 = dispatchCommand(createGame('classic', 1, { scenarioId:'national-campaign', ruleset:'v3-p1' }), command);
-  assert.equal(v3.outcome, 'applied');
-  assert.equal(v3.state.battle.targetCityId, 'city-004');
-  assert.equal(v3.state.battle.mapTemplate, 'city-004');
-  assert.equal(v3.state.battle.mapRevision, 'v3-p1-24maps');
-  const v2 = dispatchCommand(createGame('classic', 1, { scenarioId:'national-campaign' }), command);
-  assert.equal(v2.outcome, 'applied');
-  assert.notEqual(v2.state.battle.mapTemplate, 'city-004');
-  assert.equal(v2.state.battle.mapRevision, undefined);
+  const result = dispatchCommand(createGame('classic', 1), command);
+  assert.equal(result.outcome, 'applied');
+  assert.equal(result.state.battle.targetCityId, 'city-004');
+  assert.equal(result.state.battle.mapTemplate, 'city-004');
+  assert.equal(result.state.battle.mapRevision, undefined);
 });

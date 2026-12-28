@@ -1,7 +1,6 @@
 import { activeOfficer } from './factions.js';
 import type { State } from './types.js';
 import { formationProfiles } from './v3Formations.js';
-import { isV3Ruleset } from './v3Rules.js';
 
 const nonNegativeInteger = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const mapCoordinate = (value: number | undefined) => typeof value === 'number' && value >= 0 && value <= 1;
@@ -26,14 +25,14 @@ export function validateStateInvariants(state: State) {
   const edges = indexById(state.edges);
   const equipment = indexById(state.equipment);
   const equipmentIds = new Set<string>();
-  if (state.version !== 1 || !['classic', 'modernized'].includes(state.ruleMode) || !['five-city', 'national-campaign'].includes(state.scenarioId)
+  if (state.version !== 1 || !['classic', 'modernized'].includes(state.ruleMode) || state.scenarioId !== 'national-campaign'
     || !['classic', 'standard', 'advanced'].includes(state.aiDifficulty) || !['strategic', 'battle', 'ended'].includes(state.phase)
     || typeof state.ended !== 'boolean' || !nonNegativeInteger(state.step) || !nonNegativeInteger(state.month) || state.month > 11 || !nonNegativeInteger(state.year) || state.year < 1) errors.push('invalid state metadata');
   if (cities.size !== state.cities.length || factions.size !== state.factions.length || officers.size !== state.officers.length) errors.push('duplicate entity');
   const activeFaction = factions.get(state.activeFactionId);
   if (!activeFaction || (!state.ended && activeFaction.ended) || state.factions.filter(({ player }) => player === true).length !== 1) errors.push('invalid active or player faction');
-  if (state.scenarioId === 'national-campaign' && (cities.size !== 24 || factions.size < 6 || officers.size < 96
-    || Array.from({ length: 96 }, (_, index) => `officer-${String(index + 1).padStart(3, '0')}`).some((id) => !officers.has(id)))) errors.push('incomplete national scenario');
+  if (cities.size !== 24 || factions.size < 6 || officers.size < 96
+    || Array.from({ length: 96 }, (_, index) => `officer-${String(index + 1).padStart(3, '0')}`).some((id) => !officers.has(id))) errors.push('incomplete national scenario');
   if (state.customFactionMeta && (state.customFactionMeta.factionId !== 'custom-faction-007' || !factions.has(state.customFactionMeta.factionId)
     || !Number.isInteger(state.customFactionMeta.flagColor) || state.customFactionMeta.flagColor < 0 || state.customFactionMeta.flagColor > 7
     || !Number.isInteger(state.customFactionMeta.flagPattern) || state.customFactionMeta.flagPattern < 0 || state.customFactionMeta.flagPattern > 7
@@ -71,7 +70,7 @@ export function validateStateInvariants(state: State) {
       cityOwners.add(city.factionId);
       if (!factions.has(city.factionId)) errors.push(`city faction ${city.id}`);
     }
-    if (state.scenarioId === 'national-campaign' && (!mapCoordinate(city.x) || !mapCoordinate(city.y) || !city.region)) errors.push(`invalid city map position ${city.id}`);
+    if (!mapCoordinate(city.x) || !mapCoordinate(city.y) || !city.region) errors.push(`invalid city map position ${city.id}`);
     if (city.rank !== undefined && !cityRanks.includes(city.rank)) errors.push(`invalid city rank ${city.id}`);
     if (city.delegation != null && (!city.factionId || !['balanced', 'farm', 'commerce', 'defense', 'pacify'].includes(city.delegation))) errors.push(`invalid delegation ${city.id}`);
     for (const [index, officerId] of city.stationedOfficers.entries()) {
@@ -80,7 +79,7 @@ export function validateStateInvariants(state: State) {
       if (!officer || officer.status !== 'stationed' || officer.cityId !== city.id || officer.expeditionUnitId !== null || officer.factionId !== city.factionId) errors.push(`stationed reciprocity ${officerId}`);
     }
     for (const value of [city.population, city.food, city.gold, city.garrison, city.defense, city.farm, city.commerce, city.order ?? 50]) if (!nonNegativeInteger(value)) errors.push(`invalid city resource ${city.id}`);
-    if (state.scenarioId === 'national-campaign' && ((city.order ?? -1) > 100 || (city.population > 9999999 || city.garrison > 10000 || city.gold > 999999 || city.food > 999999))) errors.push(`national city bounds ${city.id}`);
+    if ((city.order ?? -1) > 100 || city.population > 9999999 || city.garrison > 10000 || city.gold > 999999 || city.food > 999999) errors.push(`national city bounds ${city.id}`);
     for (const edgeId of city.edges) {
       const edge = edges.get(edgeId);
       if (!edge || edge.from !== city.id && edge.to !== city.id) errors.push(`dangling edge ${edgeId}`);
@@ -113,8 +112,8 @@ export function validateStateInvariants(state: State) {
     if (equipmentIds.has(item.id)) errors.push(`duplicate equipment ${item.id}`);
     equipmentIds.add(item.id);
     if (!['weapon', 'armor', 'mount', 'book', 'aid'].includes(item.category) || !nonNegativeInteger(item.defenseModifier)) errors.push(`invalid equipment ${item.id}`);
-    if (state.scenarioId === 'national-campaign' && item.holderOfficerId !== null) { const holder = officers.get(item.holderOfficerId); if (item.ownerType !== 'officer' || item.ownerFactionId !== holder?.factionId) errors.push(`equipment ownership ${item.id}`); }
-    if (state.scenarioId === 'national-campaign' && item.ownerType === 'lost' && (item.holderOfficerId !== null || item.ownerFactionId !== null || item.ownerCityId !== null)) errors.push(`lost equipment ownership ${item.id}`);
+    if (item.holderOfficerId !== null) { const holder = officers.get(item.holderOfficerId); if (item.ownerType !== 'officer' || item.ownerFactionId !== holder?.factionId) errors.push(`equipment ownership ${item.id}`); }
+    if (item.ownerType === 'lost' && (item.holderOfficerId !== null || item.ownerFactionId !== null || item.ownerCityId !== null)) errors.push(`lost equipment ownership ${item.id}`);
     if (item.holderOfficerId !== null) {
       const slot = `${item.holderOfficerId}:${item.category}`;
       if (holders.has(slot)) errors.push(`duplicate equipment slot ${slot}`);
@@ -154,14 +153,14 @@ export function validateStateInvariants(state: State) {
       if (unit.fate !== undefined && !['captured', 'dead', 'routed'].includes(unit.fate)) errors.push(`invalid unit fate ${unit.id}`);
       if (unit.fate !== undefined && unit.eliminated !== true) errors.push(`living unit has fate ${unit.id}`);
       if (unit.maxTroops !== undefined && !nonNegativeInteger(unit.maxTroops)) errors.push(`invalid unit max troops ${unit.id}`);
-      // v3 equipment counters are bounded resources; require their maxima so malformed saves cannot evade the cap.
+      // Equipment and medicine counters are bounded resources; require their maxima.
       if (unit.weaponDurability !== undefined && (!nonNegativeInteger(unit.weaponDurability) || unit.maxDurability !== undefined && unit.weaponDurability > unit.maxDurability
-        || (state.battle.ruleset === 'v3-p1' || state.battle.ruleset === 'v3-p2') && unit.maxDurability === undefined)) errors.push(`invalid weapon durability ${unit.id}`);
+        || unit.maxDurability === undefined)) errors.push(`invalid weapon durability ${unit.id}`);
       if (unit.maxDurability !== undefined && !nonNegativeInteger(unit.maxDurability)) errors.push(`invalid max durability ${unit.id}`);
       if (unit.healingItems !== undefined && (!nonNegativeInteger(unit.healingItems) || unit.maxHealingItems !== undefined && unit.healingItems > unit.maxHealingItems
-        || (state.battle.ruleset === 'v3-p1' || state.battle.ruleset === 'v3-p2') && unit.maxHealingItems === undefined)) errors.push(`invalid healing items ${unit.id}`);
+        || unit.maxHealingItems === undefined)) errors.push(`invalid healing items ${unit.id}`);
       if (unit.maxHealingItems !== undefined && !nonNegativeInteger(unit.maxHealingItems)) errors.push(`invalid max healing items ${unit.id}`);
-      if (state.scenarioId === 'national-campaign' && isV3Ruleset(state.battle.ruleset)) {
+      {
         const required = [unit.maxTroops, unit.weaponDurability, unit.maxDurability, unit.healingItems, unit.maxHealingItems];
         if (required.some((value) => value === undefined || !nonNegativeInteger(value))) errors.push(`missing v3 battle unit resources ${unit.id}`);
         if (unit.maxTroops !== undefined && unit.troops > unit.maxTroops) errors.push(`v3 battle unit over max troops ${unit.id}`);
@@ -193,8 +192,8 @@ export function validateStateInvariants(state: State) {
   if ((state.phase === 'battle') !== (state.battle !== null)) errors.push('battle phase mismatch');
   if (cities.size === 0) errors.push('no cities');
   for (const faction of state.factions) {
-    if (!nonNegativeInteger(faction.commandsRemaining) || faction.commandsRemaining > (state.scenarioId === 'national-campaign' ? 8 : 4) || typeof faction.endedTurn !== 'boolean') errors.push(`invalid commands ${faction.id}`);
-    if (!faction.ended && state.scenarioId === 'national-campaign') {
+    if (!nonNegativeInteger(faction.commandsRemaining) || faction.commandsRemaining > 8 || typeof faction.endedTurn !== 'boolean') errors.push(`invalid commands ${faction.id}`);
+    if (!faction.ended) {
       const leads = (id: string) => {
         const officer = officers.get(id);
         return officer && officer.factionId === faction.id && activeOfficer(officer);

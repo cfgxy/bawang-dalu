@@ -95,7 +95,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
   if (ruleMode !== 'classic' && ruleMode !== 'modernized') throw new TypeError('Invalid rule mode');
   const edges = makeEdges();
   const tactics = makeTactics();
-  const customEnabled = options.ruleset === 'v3-p2' && Boolean(options.customFaction);
+  const customEnabled = Boolean(options.customFaction);
   if (customEnabled) {
     const names = [...factionNames, ...historicalRosterV2.map((entry) => entry.name)];
     const result = validateCustomFactionConfig(options.customFaction!, names);
@@ -184,7 +184,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
     factions.push({ id: 'custom-faction-007', name: options.customFaction!.name.trim(), rulerOfficerId: 'custom-officer-001', successorOfficerId: roster.find((officer) => officer.id === 'custom-officer-002')?.id ?? null,
       player: true, endedTurn: false, commandsRemaining: commandQuotaForCityCount(cities.filter((city) => city.factionId === 'custom-faction-007').length) });
   }
-  const resourceFactor = options.ruleset === 'v3-p2' ? ({ tight: .9, standard: 1, abundant: 1.1 } as const)[options.gameRules?.resourceTier ?? 'standard'] : 1;
+  const resourceFactor = ({ tight: .9, standard: 1, abundant: 1.1 } as const)[options.gameRules?.resourceTier ?? 'standard'];
   if (resourceFactor !== 1) for (const city of cities) { city.gold = Math.floor(city.gold * resourceFactor); city.food = Math.floor(city.food * resourceFactor); }
   const equipment = makeEquipment(cities, officers);
   for (const item of equipment) if (item.holderOfficerId) officers.find((officer) => officer.id === item.holderOfficerId)?.equipmentIds.push(item.id);
@@ -195,7 +195,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
     diplomacy: factions.flatMap((left, index) => factions.slice(index + 1).map((right) => ({
       factionIds: [left.id, right.id], status: 'war', truceRemainingMonths: 0,
     }))),
-    battle: null, prng: seedPrng(seed), events: [], economyModel: 'seasonal-v2', contentRevision: 'v2.0-b', lastRestorePoint: { kind: 'month-start', month: 0, step: 0 },
-    undoState: null, undoAudit: [], awards: [], ...(options.ruleset === 'v3-p2' ? { gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' as const, ...(options.gameRules ?? {}) } } : {}), ...(customMeta ? { customFactionMeta: customMeta } : {}),
+    battle: null, prng: seedPrng(seed), events: [], lastRestorePoint: { kind: 'month-start', month: 0, step: 0 },
+    undoState: null, undoAudit: [], awards: [], gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard', ...(options.gameRules ?? {}) }, ...(customMeta ? { customFactionMeta: customMeta } : {}),
   };
 }

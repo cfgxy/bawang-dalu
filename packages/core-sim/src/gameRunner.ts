@@ -1,7 +1,6 @@
 import { dispatchCommand } from './index.js';
 import { validateStateInvariants } from './invariants.js';
 import { createGame } from './scenario.js';
-import { calculateCityOutput, creditCityInventory } from './m1Formulas.js';
 import { monthlyCityConsumption } from './factions.js';
 import { monthlyFoodUse, seasonalFoodIncome, seasonalGoldIncome, tradeFood as calculateTradeFood } from './nationalEconomy.js';
 import type { Command, GameOptions, RuleMode, State, Transition } from './types.js';
@@ -25,10 +24,9 @@ export interface AiGameReport {
 
 const calendarMonth = (state: State) => (state.year - 1) * 12 + state.month;
 const persistentCollections = ['cities', 'factions', 'officers', 'equipment', 'tactics', 'edges'] as const;
-const resourceCaps = { food: 9999, gold: 9999, garrison: 10000 } as const;
-const nationalResourceCaps = { food: 999999, gold: 999999, garrison: 10000 } as const;
+const resourceCaps = { food: 999999, gold: 999999, garrison: 10000 } as const;
 const resources = ['food', 'gold', 'garrison'] as const;
-const capsFor = (state: State) => state.scenarioId === 'national-campaign' ? nationalResourceCaps : resourceCaps;
+const capsFor = (_state: State) => resourceCaps;
 const range = () => ({ min: Infinity, max: -Infinity });
 function include(bounds: Range, value: number) {
   if (value < bounds.min) bounds.min = value;
@@ -46,19 +44,18 @@ export function checkResourceGains(before: State, result: Transition, command: C
     && city.factionId === battle.defenderFactionId && before.edges.some((edge) =>
       edge.from === city.id && edge.to === battle.targetCityId || edge.to === city.id && edge.from === battle.targetCityId)) : undefined;
   const batch = command.type === 'batchDomestic' ? command.commands : undefined;
-  const transportEdge = command.type === 'transportSupply' ? before.edges.find(({ from, to }) =>
-    from === command.fromCityId && to === command.toCityId || to === command.fromCityId && from === command.toCityId) : undefined;
   const expeditionTroops = settlement && battle ? battle.units.reduce((sum, unit) => sum + (unit.factionId === battle.attackerFactionId
     ? Math.max(0, unit.troops - (withdrawal && !settlement.attackerWon ? 15 : 0)) : 0), 0) : 0;
   for (let index = 0; index < before.cities.length; index += 1) {
     const city = before.cities[index]!;
     const next = after.cities[index]!;
     const caps = capsFor(before);
-    if (before.scenarioId === 'national-campaign') {
+    {
       let food = city.food;
       let gold = city.gold;
       let garrison = city.garrison;
       if (command.type === 'levyTroops' && command.cityId === city.id) garrison += command.amount;
+      if (batch) for (const child of batch) if (child.type === 'levyTroops' && child.cityId === city.id) garrison += child.amount;
       if (command.type === 'tradeFood' && command.cityId === city.id) {
         try {
           const detail = calculateTradeFood(city, before.month, command.amount, command.direction, monthlyCityConsumption(before, city));
@@ -110,43 +107,6 @@ export function checkResourceGains(before: State, result: Transition, command: C
       if (next.food > Math.max(city.food, food) || next.gold > Math.max(city.gold, gold) || next.garrison > Math.max(city.garrison, garrison)) {
         throw new Error(`AI illegal resource gain at step ${after.step}: ${command.type}, ${city.id}`);
       }
-      continue;
-    }
-    let { food, gold, garrison } = city;
-    if (command.type === 'levyTroops' && command.cityId === city.id) garrison += command.amount;
-    if (batch) for (const child of batch) if (child.type === 'levyTroops' && child.cityId === city.id) garrison += child.amount;
-    if (command.type === 'transportSupply' && transportEdge && command.toCityId === city.id) {
-      food = creditCityInventory(food, Math.max(0, command.amount - transportEdge.transitLoss));
-    }
-    if (command.type === 'undoLastCommand') {
-      const prior = before.undoState?.cities[index];
-      if (prior) ({ food, gold, garrison } = prior);
-    }
-    if (settlement && battle) {
-      if (settlement.attackerWon && city.id === battle.targetCityId) garrison = expeditionTroops;
-      if (!settlement.attackerWon && city.id === battle.sourceCityId) garrison += expeditionTroops;
-      if (!settlement.attackerWon && city.id === battle.targetCityId) {
-        const garrisonUnit = battle.units.find((unit) => unit.factionId === battle.defenderFactionId && unit.officerId === null);
-        if (garrisonUnit) garrison = garrisonUnit.troops;
-      }
-      if (retreatCity?.id === city.id) {
-        const abandoned = before.cities.find(({ id }) => id === battle.targetCityId)!;
-        const garrisonUnit = battle.units.find((unit) => unit.factionId === battle.defenderFactionId && unit.officerId === null);
-        garrison = Math.min(resourceCaps.garrison, garrison + Math.max(0, (garrisonUnit?.troops ?? abandoned.garrison) - 15));
-      }
-    }
-    if (openedMonth) {
-      // On rollover, stationed officers are unchanged by settlement itself; end-turn
-      // delegation can have spent gold, so use the pre-step treasury as an upper bound.
-      const consumption = next.stationedOfficers.reduce((sum, officerId) => {
-        const officer = after.officers.find(({ id }) => id === officerId)!;
-        return sum + Math.max(1, Math.floor(officer.troops / 50));
-      }, next.garrison);
-      food = calculateCityOutput(next.population, next.farm, next.commerce, Math.max(0, food - consumption), 'food', 0, before.ruleMode);
-      gold = calculateCityOutput(next.population, next.commerce, next.farm, gold, 'gold', 0, before.ruleMode);
-    }
-    if (next.food > Math.max(city.food, food) || next.gold > Math.max(city.gold, gold) || next.garrison > Math.max(city.garrison, garrison)) {
-      throw new Error(`AI illegal resource gain at step ${after.step}: ${command.type}, ${city.id}`);
     }
   }
 }

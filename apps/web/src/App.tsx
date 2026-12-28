@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { CONTENT_VERSION, commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
-import type { Command, GameOptions, GameRules, RuleMode, Ruleset, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
-import { seedPrng, stateDigest, upgradeV2SaveToV3 } from '@bawang-dalu/core-sim';
+import type { Command, GameOptions, GameRules, RuleMode, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
+import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayer, runCommand, saveSession, startSession } from './controller.js';
 import { buildMonthlyBriefing } from './briefing.js';
 import type { LoadResult, SaveResult, Session, StorageAdapter } from './controller.js';
@@ -195,7 +195,6 @@ export function App() {
     try { return browserStorage.getItem(MANUAL_AI_KEY) === 'true'; } catch { return false; }
   });
   const [draftScenario, setDraftScenario] = useState<ScenarioId>('national-campaign');
-  const [draftRuleset, setDraftRuleset] = useState<Ruleset>('v3-p2');
   const [draftGameRules, setDraftGameRules] = useState<GameRules>({ noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' });
   const [seed, setSeed] = useState('1');
   const [generation, setGeneration] = useState(0);
@@ -235,7 +234,7 @@ export function App() {
   function initialize(next: Session | null) {
     if (!next) { setEntryScreen('title'); setNewGameStep(1); }
     setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCustomFactionOpen(false); setCityId(''); dismissSettlement(-1); setFeedback(null); setStrategicResult(null);
-    if (next) { setDraftMode(next.state.ruleMode); setDraftScenario(next.state.scenarioId); setDraftRuleset(next.state.ruleset ?? 'v2'); }
+    if (next) { setDraftMode(next.state.ruleMode); setDraftScenario(next.state.scenarioId); }
   }
   function start(options: GameOptions) { initialize(startSession(draftMode, Number(seed), options, browserStorage)); }
   function closeDrawer() { setDrawer(null); }
@@ -252,16 +251,6 @@ export function App() {
     setSaveResult(null); setNotice('');
     if (result.ok) { setLoadResult(null); initialize(result.session); }
     else { setSession(result.session); setLoadResult(result); sound.play('illegalBuzz'); }
-  }
-  function saveUpgradedV3() {
-    try {
-      const payload = upgradeV2SaveToV3(json);
-      downloadJson(payload, 'national-campaign');
-      setNotice(`${CONTENT_VERSION} 升级档已另存下载；原存档未覆盖。`);
-      setLoadResult(null);
-    } catch {
-      setNotice('此存档不符合升级条件：仅支持月初、无战斗且无待决单挑的 v2 全国战役。');
-    }
   }
   function commit(next: Session) {
     // Use the last meaningful cue in a burst, rather than overlapping all skipped actions.
@@ -297,7 +286,7 @@ export function App() {
   let settlementIndex = (session?.eventLog.length ?? 0) - 1;
   while (settlementIndex >= 0) {
     const entry = session?.eventLog[settlementIndex];
-    if (entry?.type === 'event-battle-settlement' && (state?.scenarioId === 'five-city' || !entry.attackerFactionId
+    if (entry?.type === 'event-battle-settlement' && (!entry.attackerFactionId
       || entry.attackerFactionId === player?.id || entry.defenderFactionId === player?.id)) break;
     settlementIndex--;
   }
@@ -308,8 +297,8 @@ export function App() {
   return <div className="application" style={{ '--motion-ms': `${speedMs[speed]}ms` } as CSSProperties} onClickCapture={(event) => {
     if (event.target instanceof Element && event.target.closest('button:not(:disabled):not([data-testid="btn-audio-mute"])')) sound.play('uiClick');
   }}>
-    {!session || !state ? <>{entryScreen === 'title' ? <TitleScreen onNewGame={() => { setEntryScreen('new-game'); setNewGameStep(1); }} onOpen={openDrawer} onCustomFaction={() => setCustomFactionOpen(true)} /> : <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} ruleset={draftRuleset} step={newGameStep} playerFactionId={draftFaction} onFaction={setDraftFaction} onStep={setNewGameStep} onBackTitle={() => setEntryScreen('title')} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onRuleset={setDraftRuleset} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} />}</> : <main className="shell" data-ruleset={state.ruleset ?? 'v2'}>
-      <header className={`hud${hudCollapsed ? ' is-collapsed' : ''}`} data-testid="hud-bar" data-ruleset={state.ruleset ?? 'v2'}>
+    {!session || !state ? <>{entryScreen === 'title' ? <TitleScreen onNewGame={() => { setEntryScreen('new-game'); setNewGameStep(1); }} onOpen={openDrawer} onCustomFaction={() => setCustomFactionOpen(true)} /> : <NewGame seed={seed} seedValid={seedValid} mode={draftMode} scenario={draftScenario} step={newGameStep} playerFactionId={draftFaction} onFaction={setDraftFaction} onStep={setNewGameStep} onBackTitle={() => setEntryScreen('title')} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onScenario={setDraftScenario} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} />}</> : <main className="shell" data-ruleset={state.ruleset ?? CONTENT_VERSION}>
+      <header className={`hud${hudCollapsed ? ' is-collapsed' : ''}`} data-testid="hud-bar" data-ruleset={state.ruleset ?? CONTENT_VERSION}>
         <button className="hud-expand" type="button" data-testid="btn-hud-expand" aria-expanded={!hudCollapsed} disabled={locked} onClick={() => setHudCollapsed(false)}>顶栏 ▾</button>
         <div className="brand"><span className="eyebrow">三国策略</span><strong>汉末风云</strong></div>
         <span className="hud-mobile-summary">{state.year}年{state.month + 1}月 · {active?.name ?? '中立'} · {state.battle ? '战术' : `令${remaining}`}</span>
@@ -347,7 +336,7 @@ export function App() {
           <button data-testid="btn-new-game" disabled={locked} onClick={() => initialize(null)}>新游戏</button>
         </div>
       </header>
-      {state.battle && (state.scenarioId === 'five-city' || isPlayerBattle(state)) ? <BattleScreen key={`${generation}-${state.battle.id}`} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} />
+      {state.battle && isPlayerBattle(state) ? <BattleScreen key={`${generation}-${state.battle.id}`} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} />
         : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={setCityId} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
       <EventLog session={session} />
     </main>}
@@ -357,7 +346,7 @@ export function App() {
     {drawer === 'tutorial' && !locked && <Dialog testId="modal-tutorial" label="入门教学" onDismiss={closeDrawer}><Tutorial onClose={closeDrawer} /></Dialog>}
     {drawer === 'help' && !locked && <Dialog testId="modal-help" label="规则速查" onDismiss={closeDrawer}><Help onClose={closeDrawer} /></Dialog>}
     {drawer === 'codex' && !locked && <Dialog testId="modal-codex" label="群英图鉴" onDismiss={closeDrawer} placement="codex-dialog"><div className="panel-heading"><h2>群英图鉴</h2><button type="button" onClick={closeDrawer}>关闭</button></div><OfficerCodex mode={state ? 'ingame' : 'archive'} {...(state && player ? { state, viewerFactionId: player.id } : {})} /></Dialog>}
-    {customFactionOpen && !session && <CustomFactionWizard gameRules={draftGameRules} onClose={() => setCustomFactionOpen(false)} onStart={(customFaction) => start({ scenarioId: 'national-campaign', ruleset: 'v3-p2', gameRules: draftGameRules, customFaction })} />}
+    {customFactionOpen && !session && <CustomFactionWizard gameRules={draftGameRules} onClose={() => setCustomFactionOpen(false)} onStart={(customFaction) => start({ scenarioId: 'national-campaign', gameRules: draftGameRules, customFaction })} />}
     {drawer === 'load' && !locked && <Dialog testId="modal-save-load" label="存档与读档" onDismiss={closeDrawer} placement="save-drawer">
       <div className="panel-heading"><div><span className="eyebrow">战地档案</span><h2>存档与读档</h2></div><button data-testid="btn-close-save-load" onClick={closeDrawer}>关闭</button></div>
       <p>手动存档独立于月初轮存。导入或导出 JSON 不会覆盖浏览器存档。</p>
@@ -368,7 +357,6 @@ export function App() {
       </div>
       <label className="field">粘贴存档 JSON<textarea data-testid="input-import-json" rows={4} spellCheck={false} value={json} onChange={(event) => setJson(event.currentTarget.value)} /></label>
       <button className="primary" data-testid="btn-import-json" onClick={() => load('json')}>导入 JSON</button>
-      {(() => { try { return JSON.parse(json).saveVersion === 2; } catch { return false; } })() && <button data-testid="btn-upgrade-v3-save" onClick={saveUpgradedV3}>另存升级至 {CONTENT_VERSION}</button>}
       {notice && <p role="status" data-testid="save-notice">{notice}</p>}
       {saveResult && <p role="alert" className="error" data-testid="save-error-banner" data-event-type="event-save-rejected" data-restore-point={saveResult.lastRestorePoint?.kind}>
         {saveIssueLabel[saveResult.issue]}{saveResult.lastRestorePoint && <> 最近恢复点：{restoreLabel[saveResult.lastRestorePoint.kind]}，{saveResult.lastRestorePoint.month + 1} 月 · 步 {saveResult.lastRestorePoint.step}。已有存档未覆盖。</>}
@@ -386,7 +374,7 @@ export function App() {
       </section>
     </Dialog>}
     {activeDuel && state && player && <ActiveDuel state={state} playerId={player.id} onCommand={onCommand} />}
-    {pending && state?.battle && (state.scenarioId === 'five-city' || isPlayerBattle(state)) && (isV3Ruleset(state.ruleset) ? <section className="duel-inline pending-duel" data-testid="modal-pending-duel" data-phase="pending">
+    {pending && state?.battle && isPlayerBattle(state) && (isV3Ruleset(state.ruleset) ? <section className="duel-inline pending-duel" data-testid="modal-pending-duel" data-phase="pending">
       <span className="eyebrow">两军阵前 · 单挑擂台</span><h2>单挑等待回应</h2>
       <DuelMatchup state={state} pending={pending} />
       <p>两将已至阵前。武力之外，体力与防御亦影响胜负；接受后当场较量。拒战将使己方全军士气 −8。</p>

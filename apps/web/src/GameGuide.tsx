@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CONTENT_VERSION, createGame } from '@bawang-dalu/core-sim';
-import type { AiDifficulty, GameOptions, GameRules, RuleMode, Ruleset, ScenarioId } from '@bawang-dalu/core-sim';
+import type { AiDifficulty, GameOptions, GameRules, RuleMode, ScenarioId } from '@bawang-dalu/core-sim';
 import { FactionEmblem } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 import { GameCanvas } from './GameCanvas.js';
@@ -8,13 +8,12 @@ import { cityPosition } from './strategicMap.js';
 import { aiDifficultyLabel, modeLabel, scenarioLabel, scenarioTitle, tacticEffect, troopLabel } from './labels.js';
 
 const lineup = createGame('classic', 1, { scenarioId: 'national-campaign' });
-const scenarioOrder: ScenarioId[] = ['national-campaign', 'five-city'];
 const modes = ['classic', 'modernized'] as const;
 const difficulties = ['standard', 'advanced'] as const;
 type Info = 'load' | 'tutorial' | 'help' | 'codex';
 
 export function TitleScreen({ onNewGame, onOpen, onCustomFaction }: { onNewGame: () => void; onOpen: (kind: Info) => void; onCustomFaction: () => void }) {
-  const relief = { ...lineup, ruleset: 'v3-p2' as const };
+  const relief = lineup;
   return <main className="title-screen" data-testid="screen-title">
     <div className="title-relief" aria-hidden="true"><GameCanvas state={relief} testId="" season="spring" /></div>
     <section className="title-copy"><span className="eyebrow">建安五年 · 官渡风云</span><h1>汉末风云</h1>
@@ -31,12 +30,11 @@ export function TitleScreen({ onNewGame, onOpen, onCustomFaction }: { onNewGame:
   </main>;
 }
 
-export function NewGame({ seed, seedValid, mode, scenario, ruleset, step, playerFactionId, onFaction, onStep, onBackTitle, gameRules = { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' }, onGameRules = () => {}, onSeed, onMode, onScenario, onRuleset, onOpen, onStart, onCustomFaction = () => {} }: {
+export function NewGame({ seed, seedValid, mode, scenario, step, playerFactionId, onFaction, onStep, onBackTitle, gameRules = { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' }, onGameRules = () => {}, onSeed, onMode, onScenario, onOpen, onStart, onCustomFaction = () => {} }: {
   seed: string; seedValid: boolean; mode: RuleMode; scenario: ScenarioId;
   step: 1 | 2 | 3; playerFactionId: string; onFaction: (id: string) => void; onStep: (step: 1 | 2 | 3) => void; onBackTitle: () => void;
-  ruleset: Ruleset; gameRules: GameRules; onGameRules: (rules: GameRules) => void;
+  gameRules: GameRules; onGameRules: (rules: GameRules) => void;
   onSeed: (seed: string) => void; onMode: (mode: RuleMode) => void; onScenario: (scenario: ScenarioId) => void;
-  onRuleset: (ruleset: Ruleset) => void;
   onOpen: (kind: Info) => void; onStart: (options: GameOptions) => void; onCustomFaction: () => void;
 }) {
   const [difficulty, setDifficulty] = useState<AiDifficulty>('standard');
@@ -45,18 +43,17 @@ export function NewGame({ seed, seedValid, mode, scenario, ruleset, step, player
   const ruler = lineup.officers.find(({ id }) => id === selected.rulerOfficerId) ?? lineup.officers[0]!;
   const owned = lineup.cities.filter(({ factionId }) => factionId === selected.id);
   const hosted = lineup.officers.filter(({ factionId }) => factionId === selected.id);
-  const relief = { ...lineup, ruleset: 'v3-p2' as const };
+  const relief = lineup;
   const selectCity = (id: string) => { const city = lineup.cities.find((item) => item.id === id); if (city?.factionId) onFaction(city.factionId); setInspectedCity(city?.name ?? ''); };
   return <main className={`intro newgame step-${step}`} data-testid="screen-new-game">
     <section className="intro-card" aria-labelledby="new-title">
       <header className="newgame-header"><button type="button" data-testid="btn-back-title" onClick={onBackTitle}>返回标题</button><div className="newgame-steps" aria-label="开局步骤">
-        {(['壹 剧本', '贰 君主', '叁 确认'] as const).map((label, index) => <button type="button" key={label} aria-current={step === index + 1 ? 'step' : undefined} disabled={index === 1 && scenario === 'five-city'} onClick={() => onStep((index + 1) as 1 | 2 | 3)}>{label}</button>)}
+        {(['壹 剧本', '贰 君主', '叁 确认'] as const).map((label, index) => <button type="button" key={label} aria-current={step === index + 1 ? 'step' : undefined} onClick={() => onStep((index + 1) as 1 | 2 | 3)}>{label}</button>)}
       </div></header>
       <div className="intro-heading"><div><span className="eyebrow">汉末风云 · 三国策略</span><h1 id="new-title">{scenarioTitle[scenario]}</h1></div><span className="campaign-seal" aria-label="离线战役">汉末<br />战图</span></div>
-      {step === 1 && <section data-testid="newgame-step-scenario"><h2 className="chapter-title">建安五年 · 官渡风云</h2><p className="historical-note">以建安五年为背景；开局势力与驻地为剧本编排，旗印、肖像与舆图为原创示意。选择战役剧本与规则版本。</p>
-        <fieldset><legend>战役剧本</legend><div className="actions two">{scenarioOrder.map((id) => <button type="button" key={id} data-testid={`scenario-${id}`} aria-pressed={scenario === id} onClick={() => { onScenario(id); onRuleset(id === 'national-campaign' ? 'v3-p2' : 'v2'); }}>{scenarioLabel[id]}</button>)}</div></fieldset>
-        {scenario === 'national-campaign' && <fieldset data-testid="ruleset-choice"><legend>规则版本</legend><div className="actions two"><button type="button" data-testid="ruleset-v3-p2" aria-pressed={ruleset === 'v3-p2'} onClick={() => onRuleset('v3-p2')}>{CONTENT_VERSION} 完整版</button><button type="button" data-testid="ruleset-v3-p1" aria-pressed={ruleset === 'v3-p1'} onClick={() => onRuleset('v3-p1')}>{CONTENT_VERSION} 战棋版</button><button type="button" data-testid="ruleset-v2" aria-pressed={ruleset === 'v2'} onClick={() => onRuleset('v2')}>v2.0 经典版</button></div><small>完整版含特技、阵型、图鉴与自建势力；战棋版含一城一图、风火与火纹七要素；经典版保留 v2 规则。</small></fieldset>}
-        <div className="intro-actions"><button data-testid="newgame-next-scenario" className="primary" onClick={() => onStep(scenario === 'national-campaign' ? 2 : 3)}>{scenario === 'national-campaign' ? '下一步：择主' : '下一步：确认'}</button></div>
+      {step === 1 && <section data-testid="newgame-step-scenario"><h2 className="chapter-title">建安五年 · 官渡风云</h2><p className="historical-note">以建安五年为背景；开局势力与驻地为剧本编排，旗印、肖像与舆图为原创示意。</p>
+        <fieldset><legend>战役剧本</legend><div className="actions two"><button type="button" data-testid="scenario-national-campaign" aria-pressed>{scenarioLabel['national-campaign']}</button></div></fieldset>
+        <div className="intro-actions"><button data-testid="newgame-next-scenario" className="primary" onClick={() => onStep(2)}>下一步：择主</button></div>
       </section>}
       {step === 2 && scenario === 'national-campaign' && <section data-testid="newgame-step-ruler" className="ruler-step">
         <div className="ruler-map" data-testid="newgame-atlas"><GameCanvas state={relief} selectedCity={owned[0]?.id ?? ''} season="spring" layers={{ factions: true, supply: false, forces: false, roads: true }} testId="" />
@@ -69,14 +66,14 @@ export function NewGame({ seed, seedValid, mode, scenario, ruleset, step, player
       </section>}
       <form onSubmit={(event) => {
         event.preventDefault();
-          if (seedValid) onStart({ scenarioId: scenario, ...(scenario === 'national-campaign' ? { playerFactionId, ruleset, ...(ruleset === 'v3-p2' ? { gameRules } : {}) } : { ruleset: 'v2' }), ...(mode === 'modernized' ? { aiDifficulty: difficulty } : {}) });
+          if (seedValid) onStart({ scenarioId: 'national-campaign', playerFactionId, gameRules, ...(mode === 'modernized' ? { aiDifficulty: difficulty } : {}) });
       }}>
         {step === 3 && <section data-testid="newgame-step-confirm">
-        {scenario === 'national-campaign' && ruleset === 'v3-p2' && <fieldset data-testid="newgame-rules" className="newgame-rules"><legend>开局规则</legend>
+        <fieldset data-testid="newgame-rules" className="newgame-rules"><legend>开局规则</legend>
           <label><input data-testid="rule-no-aging-death" type="checkbox" checked={gameRules.noAgingDeath} onChange={(event) => onGameRules({ ...gameRules, noAgingDeath: event.currentTarget.checked })} />不老死 <small>关闭后 70 岁以上确证生年将领年末检定</small></label>
           <label><input data-testid="rule-no-battle-death" type="checkbox" checked={gameRules.noBattleDeath} onChange={(event) => onGameRules({ ...gameRules, noBattleDeath: event.currentTarget.checked })} />不战死 <small>关闭后零兵未俘参战将领 5% 检定</small></label>
           <div role="radiogroup" aria-label="资源档" className="resource-tier">{([['tight', '紧缩 90%'], ['standard', '标准 100%'], ['abundant', '丰裕 110%']] as const).map(([id, label]) => <label key={id}><input data-testid={`rule-resource-${id}`} type="radio" name="resource-tier" checked={gameRules.resourceTier === id} onChange={() => onGameRules({ ...gameRules, resourceTier: id })} />{label}</label>)}</div>
-        </fieldset>}
+        </fieldset>
         <fieldset><legend>选择节奏</legend><div className="actions two">
           {modes.map((item) => <button className="mode-choice" type="button" key={item} data-testid={`mode-${item}`} aria-pressed={mode === item} onClick={() => onMode(item)}>
             <strong>{modeLabel[item]}{item === 'modernized' ? '（推荐）' : ''}</strong><span>{item === 'classic' ? '精简指挥，不显示战术概率；全国他国交兵自动后台结算，可开启手动步进' : '批量内政、撤销及战术预览；全国默认自动交接行动权'}</span>

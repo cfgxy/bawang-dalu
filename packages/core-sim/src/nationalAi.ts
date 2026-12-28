@@ -27,9 +27,9 @@ export function evaluateCityDefensePower(state: State, city: City, routeKind?: R
   return garrisonDefense + officerDefense + city.defense * 0.5 + (city.rank ? rank[city.rank] : 0) + (routeKind === 'mountain' ? 12 : 0);
 }
 
-export function chooseV3NationalBattleCommand(state: State): Command | undefined {
+export function chooseNationalBattleCommand(state: State): Command | undefined {
   const battle=state.battle;
-  if(!battle||(battle.ruleset!=='v3-p1'&&battle.ruleset!=='v3-p2')||battle.scenarioId!=='national-campaign')return undefined;
+  if(!battle)return undefined;
   const preview=previewWindAndFire(state);
   const riskIds=new Set([...preview.unitRisks.attackerUnitIds,...preview.unitRisks.defenderUnitIds]);
   const actors=battle.units.filter((unit)=>unit.troops>0&&!unit.acted&&unit.factionId===battle.activeFactionId).sort((a,b)=>a.id.localeCompare(b.id));
@@ -161,14 +161,14 @@ function addCityEconomyCandidates(state: State, factionId: string, source: City,
 
 function addCityTroopCandidates(state: State, factionId: string, source: City, commanders: Officer[], workers: Officer[], adjacent: Array<{ city: City; edge: State['edges'][number] }>, consumption: number, candidates: NationalCandidate[]) {
   // Refill keeps an already stationed commander in place; assignment remains a separate garrison transfer.
-  if ((state.ruleset === 'v3-p1' || state.ruleset === 'v3-p2') && source.garrison > 0) {
-    for (const officer of commanders.filter((item) => item.troops < officerCarryCap(item, state.ruleset))) candidates.push({
+  if (source.garrison > 0) {
+    for (const officer of commanders.filter((item) => item.troops < officerCarryCap(item))) candidates.push({
       command: { type: 'refillCityTroops', factionId, cityId: source.id, officerId: officer.id },
-      score: 105 + Math.min(40, (officerCarryCap(officer, state.ruleset) - officer.troops) / 10),
+      score: 105 + Math.min(40, (officerCarryCap(officer) - officer.troops) / 10),
     });
   }
   for (const officer of workers) {
-    const cap = officerCarryCap(officer, state.ruleset);
+    const cap = officerCarryCap(officer);
     const delta = Math.min(150, cap - officer.troops, source.garrison);
     if (delta >= 10 && source.food >= 1) candidates.push({ command: { type: 'assignTroops', factionId, cityId: source.id, officerId: officer.id, delta }, score: 63 + Math.min(20, (cap - officer.troops) / 20) });
   }

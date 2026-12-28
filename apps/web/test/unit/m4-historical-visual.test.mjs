@@ -10,7 +10,6 @@ import { narrate } from '../../build/test/labels.js';
 import { cityFrontStatus, routeRelation } from '../../build/test/strategicMap.js';
 
 const national = createGame('classic', 1, { scenarioId: 'national-campaign' });
-const teaching = createGame('classic', 1);
 const render = (Component, props) => renderToStaticMarkup(createElement(Component, props));
 const layers = (markup) => [...markup.matchAll(/data-layer="([a-z]+)"/g)].map(([, layer]) => layer);
 
@@ -33,12 +32,12 @@ test('all seven banner types render a distinct embroidered flag, Han seal, and m
   }
   assert.equal(flagShapes.size, 7);
   assert.equal(regionalMotifs.size, 7);
-  const reused = { factionId: 'faction-002', name: teaching.factions[1].name };
-  assert.match(render(FactionEmblem, reused), /data-banner="pei"/);
+  const reused = { factionId: 'faction-002', name: national.factions[1].name };
+  assert.match(render(FactionEmblem, reused), /data-banner="yuan"/);
 });
 
 test('portrait signatures stay deterministic and unique, and all twenty named portraits have distinct visual motifs', () => {
-  for (const [state, count] of [[national, 96], [teaching, 12]]) {
+  for (const [state, count] of [[national, 96]]) {
     const signatures = state.officers.map(officerPortraitSignature);
     assert.equal(new Set(signatures).size, count);
     const rendered = state.officers.map((officer) => render(OfficerPortrait, { officer, size: 48 }).match(/data-portrait-sig="([^"]+)/)[1]);
@@ -146,7 +145,10 @@ test('all v2.0 event reports use dedicated Chinese narratives without leaking id
 
 test('map relations follow strategic adjacency and diplomacy without overriding command previews', () => {
   const state = createGame('classic', 1);
-  const [home, friendly, neutral, , enemy] = state.cities;
+  const home = state.cities.find(({ id }) => id === 'city-001');
+  const friendly = state.cities.find(({ id }) => id === 'city-002');
+  const neutral = state.cities.find(({ id }) => id === 'city-004');
+  const enemy = state.cities.find(({ id }) => id === 'city-022');
   const expedition = (from, to) => previewCommand(state, { type: 'dispatchExpedition', factionId: from.factionId, sourceCityId: from.id,
     targetCityId: to.id, commanderId: from.stationedOfficers[0], troops: 30 });
   const transport = (to) => previewCommand(state, { type: 'transportSupply', factionId: home.factionId, fromCityId: home.id, toCityId: to.id, amount: 30 });
@@ -167,7 +169,8 @@ test('map relations follow strategic adjacency and diplomacy without overriding 
   assert.deepEqual(cityFrontStatus(state, friendly), { kind: 'neutral', label: '通往无主城' });
   assert.deepEqual(cityFrontStatus(state, neutral), { kind: 'neutral', label: '无主待占' });
 
-  state.diplomacy[0] = { ...state.diplomacy[0], status: 'truce', truceRemainingMonths: 2 };
+  const treaty = state.diplomacy.find(({ factionIds }) => factionIds.includes(home.factionId) && factionIds.includes(enemy.factionId));
+  treaty.status = 'truce'; treaty.truceRemainingMonths = 2;
   relation(home, enemy, 'truce');
   assert.equal(expedition(home, enemy).reason, 'active truce');
   assert.deepEqual(cityFrontStatus(state, home), { kind: 'truce', label: '停战边界' });

@@ -1,4 +1,4 @@
-import type { City, Officer, Ruleset } from './types.js';
+import type { City, Officer } from './types.js';
 
 export const clamp = (min: number, max: number, value: number) => Math.min(max, Math.max(min, value));
 export function orderMultiplier(order: number): number {
@@ -10,10 +10,8 @@ export function seasonalGoldIncome(population: number, commerce: number, order: 
 export function seasonalFoodIncome(population: number, farm: number, order: number, cityMultiplier = 1): number {
   return Math.floor((population / 1000) * (8 + 18 * farm / 100) * orderMultiplier(order) * cityMultiplier);
 }
-export function officerCarryCap(officer: { baseAttributes: Pick<Officer['baseAttributes'], 'command'>; level: number }, ruleset: Ruleset = 'v2'): number {
-  const levelBonus = ruleset === 'v3-p1' || ruleset === 'v3-p2'
-    ? officer.level <= 5 ? officer.level * 80 : 400 + (officer.level - 5) * 40
-    : officer.level * 80;
+export function officerCarryCap(officer: { baseAttributes: Pick<Officer['baseAttributes'], 'command'>; level: number }): number {
+  const levelBonus = officer.level <= 5 ? officer.level * 80 : 400 + (officer.level - 5) * 40;
   return Math.floor(200 + 6 * officer.baseAttributes.command + levelBonus);
 }
 export function commandQuotaForCityCount(count: number): number {
