@@ -118,11 +118,14 @@ test(`v3.2 FE combat UI (${browser})`, async (t) => {
     const hudBox = await game.page.locator('.hud').boundingBox();
     const hudButtons = await game.page.locator('.hud .hud-actions button').all();
     assert.ok(hudBox, 'mobile HUD must have a measurable box');
+    await game.click('btn-hud-menu');
     for (const button of hudButtons) {
+      assert.equal(await button.isVisible(), true, 'secondary HUD actions must be visible in the mobile menu');
       const buttonBox = await button.boundingBox();
-      assert.ok(buttonBox && buttonBox.y + buttonBox.height <= hudBox.y + hudBox.height + 1,
-        `HUD button clipped vertically: ${JSON.stringify({ buttonBox, hudBox })}`);
+      assert.ok(buttonBox && buttonBox.x >= 0 && buttonBox.x + buttonBox.width <= 390 && buttonBox.y >= 0 && buttonBox.y + buttonBox.height <= 844,
+        `HUD menu button must stay in the viewport: ${JSON.stringify({ buttonBox, hudBox })}`);
     }
+    await game.page.keyboard.press('Escape');
     for (const id of ['battle-toggle-danger', 'defender-supply-left']) {
       const box = await game.get(id).boundingBox();
       assert.ok(box && box.x + box.width <= 391,

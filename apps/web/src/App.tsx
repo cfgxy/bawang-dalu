@@ -312,7 +312,7 @@ export function App() {
       <header className={`hud${hudCollapsed ? ' is-collapsed' : ''}`} data-testid="hud-bar" data-ruleset={state.ruleset ?? 'v2'}>
         <button className="hud-expand" type="button" data-testid="btn-hud-expand" aria-expanded={!hudCollapsed} disabled={locked} onClick={() => setHudCollapsed(false)}>顶栏 ▾</button>
         <div className="brand"><span className="eyebrow">三国策略</span><strong>汉末风云</strong></div>
-        <span className="hud-mobile-summary">{state.year}年{state.month + 1}月 · {active?.name ?? '中立'} · 令{remaining}</span>
+        <span className="hud-mobile-summary">{state.year}年{state.month + 1}月 · {active?.name ?? '中立'} · {state.battle ? '战术' : `令${remaining}`}</span>
         <dl>
           <div><dt>规则</dt><dd data-testid="hud-mode" data-mode={state.ruleMode}>{modeLabel[state.ruleMode]}</dd></div>
           <div><dt>日期</dt><dd data-testid="hud-date">{state.year} 年 {state.month + 1} 月</dd></div>

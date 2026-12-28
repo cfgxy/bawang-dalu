@@ -133,6 +133,25 @@ async function audit(page) {
   }
 }
 
+async function startV3Siege(game) {
+  await game.start('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
+  await game.city('city-009');
+  await game.click('dock-military');
+  await game.select('input-target-city', 'city-012');
+  await game.select('input-officer', 'officer-022');
+  await game.fill('input-amount', '100');
+  await game.click('btn-open-formation');
+  await game.click('formation-pick-snake');
+  const available = game.state.officers.filter((officer) => officer.cityId === 'city-009' && officer.troops > 0).slice(0, 2);
+  const slots = game.page.locator('[data-testid^="formation-slot-"] input');
+  for (let index = 0; index < await slots.count(); index++) {
+    const title = await game.get(`formation-slot-${index}`).innerText();
+    if (available.some((officer) => title.startsWith(officer.name))) await slots.nth(index).check();
+  }
+  await game.click('formation-commander-officer-022');
+  await game.command('formation-confirm', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100, formation: 'snake' });
+}
+
 test(`v3 UI layout audit (${browserName})`, async (t) => {
   await withProofDir(async (proofDir) => {
     for (const [index, viewport] of viewports.entries()) {
@@ -173,6 +192,23 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
           assert.ok(cityCard && cityCard.height <= 110, `mobile city card too tall: ${JSON.stringify(cityCard)}`);
           const controlBoxes = await game.page.locator('.atlas-controls button:visible').evaluateAll((buttons) => buttons.map((button) => ({ text: button.textContent, rect: (() => { const box = button.getBoundingClientRect(); return { left: box.left, right: box.right, width: box.width }; })() })));
           assert.ok(controlBoxes.every(({ rect }) => rect.right <= 360), `atlas controls clipped: ${JSON.stringify(controlBoxes)}`);
+          const layerToggle = game.get('btn-atlas-layers-toggle');
+          await game.click('btn-atlas-layers-toggle');
+          assert.equal(await layerToggle.getAttribute('aria-expanded'), 'true');
+          await game.page.keyboard.press('Escape');
+          assert.equal(await layerToggle.getAttribute('aria-expanded'), 'false');
+          await game.click('btn-atlas-layers-toggle');
+          const blankPoint = await game.get('atlas').evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            const blocked = [...document.querySelectorAll('.city-button, .atlas-controls, .strategic-dock, .inspector, .hud')].map((item) => item.getBoundingClientRect());
+            for (let y = box.top + 100; y < box.bottom - 100; y += 24) for (let x = box.left + 24; x < box.right - 24; x += 24) {
+              if (!blocked.some((rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom)) return { x, y };
+            }
+            return null;
+          });
+          assert.ok(blankPoint, 'atlas must expose a blank point for outside-tap dismissal');
+          await game.page.mouse.click(blankPoint.x, blankPoint.y);
+          assert.equal(await layerToggle.getAttribute('aria-expanded'), 'false');
           const dockLines = await game.page.locator('.strategic-dock button').evaluateAll((buttons) => buttons.map((button) => ({ lines: new Range().getClientRects().length, height: button.getBoundingClientRect().height, text: button.textContent, rects: (() => { const range = document.createRange(); range.selectNodeContents(button); return range.getClientRects().length; })() })));
           assert.ok(dockLines.every((item) => item.rects === 1 && item.height <= 46), `dock wrapped: ${JSON.stringify(dockLines)}`);
           await game.click('btn-hud-menu');
@@ -187,6 +223,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
           await game.click('btn-hud-collapse');
           assert.equal(await game.get('btn-hud-expand').isVisible(), true);
           await game.click('btn-hud-expand');
+          if (await game.get('btn-city-card-expand').isVisible()) await game.click('btn-city-card-expand');
           await game.click('btn-city-card-collapse');
           assert.equal(await game.get('btn-city-card-expand').isVisible(), true, JSON.stringify(await game.page.locator('.inspector').evaluate((element) => ({ collapsed: element.dataset.cityCollapsed, expand: element.querySelector('.city-card-expand')?.outerHTML, display: getComputedStyle(element.querySelector('.city-card-expand')).display, open: element.dataset.open }))));
           const collapsedCard = await game.page.locator('.inspector').boundingBox();
@@ -199,6 +236,17 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
           const afterDrag = await draggedCity.boundingBox();
           assert.ok(before && afterDrag && Math.abs(afterDrag.x - before.x) > 80, `atlas did not pan: ${JSON.stringify({ before, afterDrag })}`);
           assert.equal(await game.page.locator('.city-button[aria-pressed=true]').getAttribute('data-city'), selected);
+          const dragStart = await game.page.locator('.city-button').nth(1).boundingBox();
+          assert.ok(dragStart, 'city drag start must be visible');
+          await game.page.mouse.move(dragStart.x + dragStart.width / 2, dragStart.y + dragStart.height / 2);
+          await game.page.mouse.down();
+          await game.page.mouse.move(dragStart.x + dragStart.width / 2 + 130, dragStart.y + dragStart.height / 2 + 16, { steps: 5 });
+          await game.page.mouse.up();
+          const targetId = await game.page.locator('.city-button').evaluateAll((buttons) => buttons.find((button, index) => index !== 1 && (() => { const box = button.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })())?.getAttribute('data-city'));
+          assert.ok(targetId, 'a city must remain in view after the drag');
+          const nextCity = game.get(`city-btn-${targetId}`);
+          await nextCity.click();
+          assert.equal(await nextCity.getAttribute('aria-pressed'), 'true', 'first deliberate city click after drag must be accepted');
           await game.click('atlas-fit');
           const fitAtlasHeight = await game.get('atlas').evaluate((element) => element.getBoundingClientRect().height);
           assert.ok(fitAtlasHeight >= 780 * .85, `portrait atlas does not fill viewport height: ${fitAtlasHeight}`);
@@ -275,25 +323,23 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
       if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '12-duel-390x844.png'), animations: 'disabled' });
     });
     await harness.run(t, { width: 360, height: 780 }, async (game) => {
-      await game.start('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
-      await game.city('city-009');
-      await game.click('dock-military');
-      await game.select('input-target-city', 'city-012');
-      await game.select('input-officer', 'officer-022');
-      await game.fill('input-amount', '100');
-      await game.click('btn-open-formation');
-      await game.click('formation-pick-snake');
-      const available = game.state.officers.filter((officer) => officer.cityId === 'city-009' && officer.troops > 0).slice(0, 2);
-      const slots = game.page.locator('[data-testid^="formation-slot-"] input');
-      for (let index = 0; index < await slots.count(); index++) {
-        const title = await game.get(`formation-slot-${index}`).innerText();
-        if (available.some((officer) => title.startsWith(officer.name))) await slots.nth(index).check();
-      }
-      await game.click('formation-commander-officer-022');
-      await game.command('formation-confirm', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100, formation: 'snake' });
+      await startV3Siege(game);
       await audit(game.page);
-      await game.page.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach((element) => { if (element.scrollTop) element.scrollTop = 0; }); });
-      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '04-mobile-360x780-siege.png'), animations: 'disabled' });
+      const hud = await game.get('hud-bar').evaluate((element) => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, height: element.getBoundingClientRect().height }));
+      assert.ok(hud.scrollWidth <= hud.clientWidth && hud.height <= 54, `360px battle HUD overflow: ${JSON.stringify(hud)}`);
+      assert.ok(await game.page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), `360px battle page scrolls: ${await game.page.evaluate(() => document.documentElement.scrollHeight)}`);
+      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '04-mobile-360x780-siege-r2.png'), animations: 'disabled' });
+    });
+    await harness.run(t, { width: 390, height: 844 }, async (game) => {
+      await startV3Siege(game);
+      const hud = await game.get('hud-bar').evaluate((element) => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, height: element.getBoundingClientRect().height }));
+      assert.ok(hud.scrollWidth <= hud.clientWidth && hud.height <= 54, `390px battle HUD overflow: ${JSON.stringify(hud)}`);
+      assert.ok(await game.page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), `390px battle page scrolls: ${await game.page.evaluate(() => document.documentElement.scrollHeight)}`);
+    });
+    await harness.run(t, { width: 844, height: 390 }, async (game) => {
+      await startV3Siege(game);
+      const hud = await game.get('hud-bar').evaluate((element) => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, height: element.getBoundingClientRect().height }));
+      assert.ok(hud.scrollWidth <= 844 && hud.height <= 44, `landscape battle HUD overflow: ${JSON.stringify(hud)}`);
     });
     await harness.run(t, { width: 1280, height: 720 }, async (game) => {
       await game.start('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });

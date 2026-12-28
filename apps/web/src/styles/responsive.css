@@ -113,10 +113,20 @@
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud.is-collapsed { position: relative; justify-self: end; width: auto; height: 34px; min-height: 34px; max-height: 34px; padding: 2px 5px; }
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud.is-collapsed > :not(.hud-expand) { display: none; }
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) > .hud.is-collapsed .hud-expand { display: block; min-height: 28px; }
-  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-menu-toggle, .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-collapse-toggle, .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-expand { display: none; }
-  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud { display: flex; flex-wrap: nowrap; height: auto; min-height: 44px; max-height: 48px; overflow: hidden; }
-  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions { display: flex; flex-wrap: nowrap; min-width: 0; overflow-x: auto; }
-  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions button { flex: 0 0 auto; min-height: 44px; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud { position: relative; z-index: 10; display: flex; flex-wrap: nowrap; height: 48px; min-height: 48px; max-height: 48px; gap: 4px; padding: 2px 5px; overflow: visible; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .brand,
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud dl,
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .season-income-bar { display: none; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-mobile-summary { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink-light); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions { display: none; position: absolute; top: calc(100% + 4px); right: 4px; z-index: 12; width: min(248px, calc(100vw - 12px)); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 6px; border: 1px solid var(--bronze-deep); background: var(--palette-40); box-shadow: 0 4px 12px color-mix(in srgb, var(--palette-09) 63%, transparent); }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions.is-open { display: grid; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-actions button { min-width: 0; min-height: 38px; padding: 2px 4px; white-space: nowrap; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-menu-toggle,
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-collapse-toggle { display: block; flex: 0 0 auto; min-width: 38px; min-height: 44px; padding: 2px 5px; font-size: 11px; white-space: nowrap; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud .hud-expand { display: none; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud.is-collapsed { justify-self: end; width: auto; height: 34px; min-height: 34px; max-height: 34px; padding: 2px 5px; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud.is-collapsed > :not(.hud-expand) { display: none; }
+  .shell[data-ruleset^=v3-]:has(.tactical-art) > .hud.is-collapsed .hud-expand { display: block; min-height: 28px; }
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector { top: 8px; left: 8px; width: min(216px, calc(100vw - 16px)); max-height: none; height: auto; padding: 5px; overflow: visible; }
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector[data-city-collapsed=true] { right: auto; width: fit-content; min-width: 0; max-width: none; padding: 0; border: 0; background: transparent; background-image: none; box-shadow: none; overflow: visible; }
   .shell[data-ruleset^=v3-]:not(:has(.tactical-art)) .inspector:not([data-open=true]) .city-roster,
