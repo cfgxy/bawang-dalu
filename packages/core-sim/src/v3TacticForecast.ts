@@ -10,6 +10,10 @@ const unit = (state: State, id?: string) => state.battle?.units.find((item) => i
 const officer = (state: State, item?: BattleUnit) => state.officers.find((value) => value.id === item?.officerId);
 const tile = (battle: Battle, point: Point) => battle.tiles.find((value) => value.x === point.x && value.y === point.y);
 
+export function computeFireDirectDamage(targetTroops: number, fuel: number): number {
+  return Math.floor(Math.max(0, targetTroops) * (6 + 2 * fuel) / 100);
+}
+
 export function computeTacticDamage(tacticId: string, targetTroops: number, terrain: Terrain, roll0To99: number): number {
   const roll = clamp(Math.floor(roll0To99), 0, 99) / 100;
   const ranges: Record<string, [number, number]> = {
@@ -25,6 +29,10 @@ export function computeTacticDamage(tacticId: string, targetTroops: number, terr
 }
 
 export function computeTacticDamageBounds(tacticId: string, targetTroops: number, terrain: Terrain, _fuel: number): { min: number; max: number } {
+  if (tacticId === 'tactic-fire') {
+    const direct = computeFireDirectDamage(targetTroops, _fuel);
+    return { min: direct, max: direct };
+  }
   return { min: computeTacticDamage(tacticId, targetTroops, terrain, 0), max: computeTacticDamage(tacticId, targetTroops, terrain, 99) };
 }
 
@@ -114,7 +122,7 @@ export function previewTacticForecast(state: State, command: Extract<Command, { 
   else if (tacticTierForIntellect(actorOfficer.baseAttributes.intellect) < (({ 'tactic-fire': 1, 'tactic-disrupt': 1, 'tactic-rally': 1, 'tactic-repair': 1, 'tactic-flood': 2, 'tactic-ambush': 2, 'tactic-rockfall': 2, 'tactic-feint': 2, 'tactic-heal': 2 } as Record<string, number>)[tacticId] ?? 1)) reason = 'insufficient tactic tier';
   const damageTarget = target ?? fireOccupant;
   const targetTile = targetPoint ? tile(battle, targetPoint) : undefined;
-  const damage = damageTarget && targetTile ? computeTacticDamageBounds(tacticId, damageTarget.troops, targetTile.terrain, targetTile.fuel ?? 0) : null;
+  const damage = damageTarget && targetTile ? computeTacticDamageBounds(tacticId, damageTarget.troops, targetTile.terrain, targetTile.fuel ?? 1) : null;
   const fireSpreadRisk = tacticId === 'tactic-fire' ? { affectedTiles: battle.tiles.filter((value) => targetPoint && distance(value, targetPoint) <= 2 && (value.fuel ?? 0) > 0).length, threatensWarehouse: battle.tiles.some((value) => value.hasWarehouse && targetPoint && distance(value, targetPoint) <= 2), threatensFriendly: battle.units.some((value) => value.factionId === actor.factionId && targetPoint && distance(value, targetPoint) <= 2) } : undefined;
   return { valid: !reason, ...(reason ? { reason } : {}), chance: odds.chance, factors: odds.factors, damageBounds: damage, effectSummary: tacticId === 'tactic-fire' ? '点燃目标区域并可能引发蔓延' : tacticId.replace('tactic-', ''), staminaCost: tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0, staminaAfter: actor.stamina - (tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0), consumesAction: true, ...(fireSpreadRisk ? { fireSpreadRisk } : {}), triggeredTraits: odds.triggeredTraits ?? [] };
 }

@@ -3,7 +3,7 @@ import { tacticTierForIntellect } from './m1Formulas.js';
 import { hasTriggeredTrait, markTraitTriggered, traitIdForOfficer } from './v3Traits.js';
 import { activeFormation, formationProfiles } from './v3Formations.js';
 import { resolveZeroTroopUnits } from './battle.js';
-import { computeTacticOdds } from './v3TacticForecast.js';
+import { computeFireDirectDamage, computeTacticOdds } from './v3TacticForecast.js';
 import { defenderSupplyCostPerRound, expeditionSupplyCostPerRound } from './v3Rules.js';
 
 type Point = { x: number; y: number };
@@ -76,7 +76,7 @@ function ensureRoundLedgers(battle: Battle) {
 function applyFireDamage(state: State, unit: BattleUnit, requested: number, moraleLoss: number, sourceId: string, rootId: string | null, tileId: string, reason: string) {
   const battle = state.battle!; ensureRoundLedgers(battle);
   let damageRequest = requested;
-  if (tileAt(battle, unit)?.terrain === 'forest') damageRequest = Math.floor(damageRequest * 1.3);
+  if (reason !== 'direct' && tileAt(battle, unit)?.terrain === 'forest') damageRequest = Math.floor(damageRequest * 1.3);
   if (reason === 'sustain') {
     const formation = activeFormation(battle, unit.factionId, battle.commanderIds?.[unit.factionId ?? '']);
     if (formation) damageRequest = Math.max(0, Math.floor(damageRequest * (1 + formationProfiles[formation].fire / 100)));
@@ -180,7 +180,7 @@ export function useFireTactic(state: State, unitId: string, point: Point) {
     events.push(setBurning(state, point, root, unit.id, 'ignite'));
     if (occupant) {
       const beforeTroops = occupant.troops;
-      events.push(applyFireDamage(state, occupant, Math.floor(occupant.troops * (6 + 2 * (tile.fuel ?? 1)) / 100), 4, unit.id, root.id, key(point), 'direct'));
+      events.push(applyFireDamage(state, occupant, computeFireDirectDamage(occupant.troops, tile.fuel ?? 1), 4, unit.id, root.id, key(point), 'direct'));
       damage = beforeTroops - occupant.troops;
     }
   } else events.push(fireEvent(state, 'event-legal-attempt-failed', { command: 'tactic-fire', unitId: unit.id, reason: 'fire-resisted' }));

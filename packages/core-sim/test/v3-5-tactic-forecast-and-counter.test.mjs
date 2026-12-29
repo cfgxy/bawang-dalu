@@ -95,6 +95,23 @@ test('rockfall and ambush reject illegal terrain in both preview and execution',
   }
 });
 
+test('fire direct damage preview and successful execution share the fuel-based value', () => {
+  const state = battleFixture();
+  state.battle.fireCursor = 1;
+  const targetTile = state.battle.tiles.find((tile) => tile.x === 3 && tile.y === 3);
+  targetTile.terrain = 'forest'; targetTile.fuel = 2; targetTile.burnState = 'dry'; targetTile.spent = false;
+  const forecast = previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', tacticId: 'tactic-fire', targetPoint: { x: 3, y: 3 } });
+  assert.equal(forecast.valid, true);
+  assert.deepEqual(forecast.damageBounds, { min: 30, max: 30 });
+  const result = dispatchCommand(state, { type: 'battleUseTactic', unitId: 'caster', tacticId: 'tactic-fire', targetPoint: { x: 3, y: 3 } });
+  assert.equal(result.outcome, 'applied');
+  const resolve = result.eventLog.findLast((item) => item.type === 'event-tactic-resolve');
+  assert.equal(resolve.success, true);
+  assert.equal(resolve.damage, 30);
+  assert.equal(resolve.damage, forecast.damageBounds.min);
+  assert.equal(resolve.damage, forecast.damageBounds.max);
+});
+
 test('borrow wind is deterministic and forecasts remain read-only with optional movement', () => {
   const state = battleFixture();
   const forecast = previewTacticForecast(state, { type: 'battleBorrowWind', unitId: 'caster', direction: 'e' });
