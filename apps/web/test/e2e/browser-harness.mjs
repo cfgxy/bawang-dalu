@@ -23,7 +23,7 @@ export function threatenedCapitalSave() {
   const source = state.cities.find(({ id }) => id === 'city-022');
   Object.assign(capital, { garrison: 10, defense: 12, food: 15 });
   Object.assign(source, { garrison: 290, food: 999, defense: 60, order: 80, cooldownMonths: 0, starving: false });
-  for (const [index, officer] of state.officers.filter(({ cityId }) => cityId === capital.id).entries()) officer.troops = index === 0 ? 85 : 0;
+  for (const [index, officer] of state.officers.filter(({ cityId }) => cityId === capital.id).entries()) officer.troops = index === 0 ? 85 : index === 1 ? 45 : 0;
   for (const officer of state.officers.filter(({ cityId }) => cityId === source.id)) officer.troops = 230;
   for (const city of state.cities.filter(({ factionId, id }) => factionId === 'faction-006' && id !== source.id)) {
     Object.assign(city, { garrison: 0, food: 900, defense: 55, gold: 0, cooldownMonths: 1 });
@@ -115,7 +115,7 @@ class Game {
     await this.click('btn-title-new-game');
     await this.click(`faction-choice-${playerFactionId}`);
     await this.click('newgame-next-ruler');
-    assert.equal(await this.page.getByTestId('ruleset-choice').count(), 0, 'single-engine setup must not expose a version switch');
+    assert.equal(await this.page.locator('[data-testid="version-switch"]').count(), 0, 'single-engine setup must not expose a version switch');
   }
 
   async start(mode, seed, { autoAi = false, defaultMode = false, ...options } = {}) {

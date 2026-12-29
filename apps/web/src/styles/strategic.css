@@ -73,6 +73,8 @@
 .shell:not(:has(.tactical-art)) .inspector[data-open=true] { top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); }
 .shell:not(:has(.tactical-art)) .inspector > .turn-footer { display: none; }
 .shell:not(:has(.tactical-art)) > .log-section { display: none; }
+.shell:has(.tactical-art) { grid-template-rows: auto minmax(0, 1fr); }
+.shell:has(.tactical-art) > .log-section { display: none; }
 .shell:not(:has(.tactical-art)) .strategic-dock { position: absolute; z-index: 9; left: 50%; bottom: 10px; transform: translateX(-50%); flex-wrap: nowrap; padding: 4px; }
 .shell:not(:has(.tactical-art)) .strategic-dock > button { min-width: 78px; min-height: 48px; }
 .shell:not(:has(.tactical-art)) .strategic-dock .dock-end { display: flex; margin-inline-start: 5px; }
@@ -84,10 +86,10 @@
 .battle-fe-layout > .stage { height: 100%; }
 .tactical-art { width: min(100%, calc((100% * 9) / 7)); max-height: 100%; aspect-ratio: 9 / 7; align-self: center; }
 .tile-overlay { display: grid; }
-.tile-overlay button { display: flex; justify-content: center; align-items: flex-start; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.tile-overlay button { position: relative; display: flex; justify-content: center; align-items: flex-start; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .tile-overlay button:hover:not(:disabled) { background: color-mix(in srgb, var(--gold) 13%, transparent); }
 .tile-overlay button:disabled { background: transparent; cursor: default; }
-.tile-caption { position: absolute; top: 2px; right: 2px; z-index: 1; pointer-events: none; padding: 1px 3px; border: 1px solid var(--bronze); color: var(--ink-light); background: var(--jade-850); font-size: 11px; line-height: 1.2; }
+.tile-caption { position: absolute; top: 2px; right: 2px; z-index: 1; pointer-events: none; padding: 0 2px; border: 1px solid var(--bronze); color: var(--ink-light); background: var(--jade-850); font-size: 11px; line-height: 1.2; white-space: nowrap; }
 .battle-target-banner { position: absolute; z-index: 5; top: 52px; left: 50%; transform: translateX(-50%); padding: 5px 9px; border: 1px solid var(--gold); border-radius: 4px; background: var(--jade-850); color: var(--ink-light); }
 .battle-global-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-height: 40px; }
 .battle-unit-strip { display: flex; align-items: center; flex: 1 1 100%; gap: 4px; overflow: auto; }

@@ -11,14 +11,14 @@ let harness;
 before(async () => { harness = await startHarness(); });
 after(async () => { await harness?.close(); });
 
-test(`v3-p1 atlas layers, dock focus, result boundaries and desktop proof (${browser})`, async (t) => {
+test(`atlas layers, dock focus, result boundaries and desktop proof (${browser})`, async (t) => {
   const keep = Boolean(process.env.V3_STRATEGIC_PROOF_DIR);
   const proofDir = process.env.V3_STRATEGIC_PROOF_DIR ? resolve(process.env.V3_STRATEGIC_PROOF_DIR) : await mkdtemp(join(tmpdir(), 'v3-strategic-'));
   await mkdir(proofDir, { recursive: true });
   try {
     const proofs = [];
     await harness.run(t, SMALL, async (game) => {
-      await game.start('modernized', 33, { scenarioId: 'national-campaign', playerFactionId: 'faction-001', ruleset: 'v3-p1', autoAi: true });
+      await game.start('modernized', 33, { scenarioId: 'national-campaign', playerFactionId: 'faction-001', autoAi: true });
       for (const id of ['atlas', 'layer-factions', 'layer-supply', 'layer-forces', 'layer-roads', 'atlas-zoom-in', 'atlas-zoom-out', 'atlas-fit', 'atlas-locate', 'season-income-bar', 'city-card']) assert.equal(await game.get(id).isVisible(), true, `${id} should be visible`);
       assert.equal(await game.get('action-end-turn').count(), 1);
       await game.page.screenshot({ path: join(proofDir, '01-v3-atlas-default-1280.png') });

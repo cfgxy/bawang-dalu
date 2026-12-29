@@ -8,7 +8,7 @@ import type { Command, CommandPreview, FormationId, PendingDuel, Point, State } 
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, type Speed, playerPreview } from './controls.js';
 import { GameCanvas, pointKey, unitName } from './GameCanvas.js';
-import { battleLabel, formationLabel, formationPosture, percentage, statusLabel, tacticEffect, terrainLabel, troopLabel, troopTraits } from './labels.js';
+import { battleLabel, formationLabel, formationPosture, percentage, reasonLabel, statusLabel, tacticEffect, terrainLabel, troopLabel, troopTraits } from './labels.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { BattleFloatMenu, type BattleAction, type BattleMenuPhase, type BattleSubmenu } from './BattleFloatMenu.js';
@@ -202,7 +202,11 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback }:
       if (view.moveTo) { view.setMoveTo(null); view.setPhase('selected'); } else view.setPhase('idle');
       return;
     }
-    if (unit?.factionId === battle.activeFactionId) { view.chooseUnit(unit.id); return; }
+    if (unit?.factionId === battle.activeFactionId) {
+      if (view.uiPhase === 'selected' && actor?.id === unit.id) { view.setMoveTo(null); view.setPhase('action_menu'); }
+      else view.chooseUnit(unit.id);
+      return;
+    }
     if (unit && unit.factionId !== battle.activeFactionId) { view.chooseUnit(unit.id); return; }
     const gate = battle.gates?.find((item) => item.x === point.x && item.y === point.y && item.gateHp > 0);
     if (view.uiPhase === 'selected' && gate && actor && view.attackTiles.has(key) && !unit) {
@@ -254,7 +258,7 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback }:
     <div className="stage-heading"><div><span className="eyebrow">战术地图</span><h2>{state.cities.find(({ id }) => id === battle.targetCityId)?.name} · {battleLabel[battle.type]}</h2><div className="battle-context"><span data-testid="battle-map-template">一城一图 · {state.cities.find(({ id }) => id === battle.targetCityId)?.name}</span></div></div>
       <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span><div className="wind-strip"><span data-testid="wind-now" data-dir={wind.effectiveWind ?? 'e'}>风 {wind.effectiveWind === 'n' ? '向北吹 ↑' : wind.effectiveWind === 's' ? '向南吹 ↓' : wind.effectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span><span data-testid="wind-next">下轮 {wind.nextEffectiveWind === 'n' ? '北风' : wind.nextEffectiveWind === 's' ? '南风' : wind.nextEffectiveWind === 'w' ? '西风' : '东风'}</span><span data-testid="supply-left">攻方军粮 {battle.attackerSupply ?? 0}</span>{battle.type === 'siege' && <span data-testid="defender-supply-left">守方城粮 {battle.defenderSupply ?? 0}</span>}<span data-testid="supply-next-cost">预计耗粮 {wind.projectedNextSupplyCost}</span></div>{speed}</div>
     </div>
-    {battle.type === 'siege' && <div className="gate" data-testid="battle-gate-hp" data-hp={battle.gateDefense}><span>城门耐久 {battle.gateDefense}</span><progress aria-label="城门耐久" value={battle.gateDefense} max={state.cities.find(({ id }) => id === battle.targetCityId)?.defense || 1} /></div>}
+    {battle.type === 'siege' && (battle.gates?.length ?? 0) > 0 && <div className="gate" data-testid="battle-gate-hp" data-hp={battle.gateDefense}><span>城门耐久 {battle.gateDefense}</span><progress aria-label="城门耐久" value={battle.gateDefense} max={state.cities.find(({ id }) => id === battle.targetCityId)?.defense || 1} /></div>}
     {view.uiPhase === 'target_select' && <div className="battle-target-banner" data-testid="battle-target-banner">选择{view.action === 'attack' ? '攻击' : view.action === 'tactic' ? '施计' : view.action === 'duel' ? '单挑' : '灭火'}目标 · <button type="button" onClick={() => view.setPhase('action_menu')}>返回</button></div>}
     <div className="map-art tactical-art" data-testid={`battle-map-${battle.targetCityId}`}>
       <GameCanvas state={state} reachable={view.uiPhase === 'selected' ? new Set(view.ranges.moveTiles.map(pointKey)) : new Set()} actor={view.actorId} target={tacticalTarget} intent={view.uiPhase === 'target_select' ? view.action : 'attack'} moveTiles={view.uiPhase === 'selected' ? view.moveTiles : new Set()} attackTiles={view.uiPhase === 'selected' ? view.attackTiles : new Set()} tacticTiles={view.tacticTileKeys} dangerTiles={new Set(view.ranges.dangerTiles.map(pointKey))} showDangerZone={danger || Boolean(view.inspectedId)} moveTo={view.moveTo ?? undefined} previewPath={view.previewPath} targetTiles={view.targetSet} />
@@ -289,7 +293,7 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback }:
       {view.uiPhase === 'target_confirm' && actor && <section className="battle-float-forecast" data-testid="battle-float-forecast" role="dialog" aria-label="战前预测">
         <h3>{view.action === 'attack' ? view.targetId.startsWith('gate:') ? '攻门预测' : '攻击预测' : view.action === 'duel' ? '单挑预测' : view.action === 'tactic' ? '计谋预测' : '灭火确认'}</h3>
         {view.action === 'attack' && tacticalForecast?.valid && <><strong>{tacticalForecast.matchupLabel}{tacticalForecast.isGatekeeper ? ' · 城门守将' : ''}</strong><span>伤害 {tacticalForecast.minDamage}–{tacticalForecast.maxDamage}</span>{tacticalForecast.isGate ? <><span>城门耐久 {tacticalForecast.gateHp}/{tacticalForecast.gateMaxHp}</span>{tacticalForecast.canCounter && <span>邻近守军箭雨 {tacticalForecast.counterMin}–{tacticalForecast.counterMax}</span>}</> : <><span>{tacticalForecast.canCounter ? `反击 ${tacticalForecast.counterMin}–${tacticalForecast.counterMax}` : '无法反击'}</span><span>地形 {tacticalForecast.terrainNotes?.join(' · ')}</span><span>连携 {tacticalForecast.chainAllies?.length ?? 0} 队 · 军械 {tacticalForecast.attackerDurability}/{tacticalForecast.attackerMaxDurability}</span>{tacticalForecast.gateSplash ? <span>破门溅射 {tacticalForecast.gateSplash}</span> : null}{tacticalForecast.attackerStarving || tacticalForecast.defenderStarving ? <span>断粮惩罚生效</span> : null}</>}</>}
-        {view.action === 'tactic' && tacticPreview && <><span>{view.selectedTactic?.name} · 消耗 {view.selectedTactic?.staminaCost} 体力 · 射程 {view.selectedTactic?.range}</span><span>成功率 {tacticPreview.successProbability !== undefined ? percentage(tacticPreview.successProbability) : '由兵法判定'}{tacticPreview.damageBounds ? ` · 伤害 ${tacticPreview.damageBounds.min}–${tacticPreview.damageBounds.max}` : ''}</span>{tacticPreview.reason && <span>{tacticPreview.reason}</span>}{view.selectedTactic?.id === 'tactic-fire' && <span>火势：目标燃级将在结算时依地形与风向判定</span>}</>}
+        {view.action === 'tactic' && tacticPreview && <><span>{view.selectedTactic?.name} · 消耗 {view.selectedTactic?.staminaCost} 体力 · 射程 {view.selectedTactic?.range}</span><span>成功率 {tacticPreview.successProbability !== undefined ? percentage(tacticPreview.successProbability) : '由兵法判定'}{tacticPreview.damageBounds ? ` · 伤害 ${tacticPreview.damageBounds.min}–${tacticPreview.damageBounds.max}` : ''}</span>{tacticPreview.reason && <span>{reasonLabel(tacticPreview.reason)}</span>}{view.selectedTactic?.id === 'tactic-fire' && <span>火势：目标燃级将在结算时依地形与风向判定</span>}</>}
         {view.action === 'duel' && <span>武力 {derivedOfficerAttributes(state, actor.officerId ?? '').martial} 对阵 {unitTarget?.officerId ? derivedOfficerAttributes(state, unitTarget.officerId).martial : 0}</span>}
         <div><button className="primary" data-testid="float-confirm-action" onClick={confirm}>确认{view.action === 'attack' && view.targetId.startsWith('gate:') ? '攻门' : view.action === 'attack' ? '攻击' : view.action === 'duel' ? '单挑' : view.action === 'tactic' ? '施计' : '灭火'}</button><button data-testid="float-back-action" onClick={() => view.setPhase('target_select')}>返回</button></div>
       </section>}

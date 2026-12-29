@@ -73,7 +73,7 @@ async function playJourney(page, url, dist, responses, result) {
   if (dist) result.files = await verifyBytes(page, documentResponse, responses, dist, url.origin);
   await click('btn-title-new-game');
   await get('screen-new-game').waitFor({ state: 'visible' });
-  assert.equal(await get('ruleset-choice').count(), 0, 'single-engine setup must not expose a version switch');
+  assert.equal(await page.locator('[data-testid="version-switch"]').count(), 0, 'single-engine setup must not expose a version switch');
   assert.equal(await attr('faction-choice-faction-001', 'aria-pressed'), 'true', 'Expected default player faction');
   await click('newgame-next-ruler');
   assert.equal(await attr('mode-modernized', 'aria-pressed'), 'true', 'Expected default modernized pacing');

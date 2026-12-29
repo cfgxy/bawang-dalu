@@ -49,6 +49,10 @@ test(`single-engine FE floating combat UI (${browser})`, async (t) => {
     await game.click(`tile-btn-${mobilePoint.x}-${mobilePoint.y}`);
     assert.equal(await game.get('battle-float-menu').isVisible(), true);
     await game.page.setViewportSize({ width: 360, height: 780 });
+    await game.page.waitForFunction(() => {
+      const menu = document.querySelector('[data-testid="battle-float-menu"]')?.getBoundingClientRect();
+      return innerWidth === 360 && menu && menu.left >= 0 && menu.right <= innerWidth && menu.top >= 0 && menu.bottom <= innerHeight;
+    });
     const size = await game.page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
     assert.ok(size.scroll <= size.width, `battle layout overflows: ${JSON.stringify(size)}`);
     const mobileMenu = await game.get('battle-float-menu').boundingBox();

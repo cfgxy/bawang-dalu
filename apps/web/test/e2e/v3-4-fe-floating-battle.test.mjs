@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
-import { computeReachableTiles, previewAttackForecast, stateDigest, dispatchCommand } from '@bawang-dalu/core-sim';
+import { computeReachableTiles, deserializeSave, previewAttackForecast, stateDigest } from '@bawang-dalu/core-sim';
 import { startHarness, SMALL, threatenedCapitalSave } from './browser-harness.mjs';
 
 const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
@@ -16,10 +16,21 @@ function screenshot(game, name) {
   return proofDir ? game.page.screenshot({ path: join(proofDir, name), animations: 'disabled' }) : Promise.resolve();
 }
 
+async function assertProofs(names) {
+  const records = await Promise.all(names.map(async (name) => {
+    const path = join(proofDir, name); const bytes = await readFile(path);
+    return { path, bytes: (await stat(path)).size, width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), sha256: createHash('sha256').update(bytes).digest('hex') };
+  }));
+  assert.ok(records.every(({ bytes }) => bytes > 10000), JSON.stringify(records));
+  assert.equal(new Set(records.map(({ sha256 }) => sha256)).size, records.length, JSON.stringify(records));
+  for (const [index, record] of records.entries()) assert.deepEqual({ width: record.width, height: record.height }, index < 4 ? { width: 1280, height: 720 } : { width: 360, height: 780 }, record.path);
+  return records;
+}
+
 test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 120_000 }, async (t) => {
   await harness.run(t, SMALL, async (game) => {
     await game.openConfirm({ playerFactionId: 'faction-003' });
-    assert.equal(await game.get('ruleset-choice').count(), 0);
+    assert.equal(await game.page.locator('[data-testid="version-switch"]').count(), 0);
     await screenshot(game, '01-newgame-single-1280.png');
     await game.start('modernized', 1, { playerFactionId: 'faction-003', autoAi: false });
 
@@ -35,6 +46,11 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     if (game.activeFaction !== game.playerFactionId) await game.aiSkipAll();
     for (const id of ['battle-input-target', 'battle-input-tactic', 'battle-mode-move']) assert.equal(await game.get(id).count(), 0, `${id} must be absent`);
     assert.equal(await game.page.locator('.battle-fe-layout .inspector').count(), 0);
+    for (const id of ['battle-gate-hp-6-1', 'battle-gate-hp-6-5']) {
+      const caption = await game.get(id).boundingBox();
+      const tile = await game.get(id.replace('battle-gate-hp-', 'tile-btn-')).boundingBox();
+      assert.ok(caption && tile && caption.x >= tile.x - 1 && caption.y >= tile.y - 1 && caption.x + caption.width <= tile.x + tile.width + 1 && caption.y + caption.height <= tile.y + tile.height + 1, `${id} must stay within its gate tile`);
+    }
 
     let battle = game.state.battle;
     const actor = battle.units.find((unit) => unit.factionId === battle.activeFactionId && !unit.acted && unit.troops > 0 && !unit.eliminated);
@@ -45,6 +61,13 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     await game.click(`tile-btn-${points[0].x}-${points[0].y}`);
     const menu = await game.get('battle-float-menu').boundingBox();
     assert.ok(menu && menu.x >= 0 && menu.x + menu.width <= 1280 && menu.y + menu.height <= 720);
+    const overlap = await game.page.evaluate(({ x, y }) => {
+      const menuRect = document.querySelector('[data-testid="battle-float-menu"]').getBoundingClientRect();
+      const tileRect = document.querySelector(`[data-testid="tile-btn-${x}-${y}"]`).getBoundingClientRect();
+      return menuRect.left < tileRect.right - 1 && menuRect.right > tileRect.left + 1 && menuRect.top < tileRect.bottom - 1 && menuRect.bottom > tileRect.top + 1;
+    }, points[0]);
+    assert.equal(overlap, false, 'desktop menu must stay outside the hovered destination tile');
+    assert.doesNotMatch(await game.text('battle-float-menu'), /invalid |missing |insufficient |not enough /i);
     await screenshot(game, '02-fe-battle-move-menu-1280.png');
     await game.click('float-action-cancel');
     assert.equal(game.state.step, step, 'cancel must not dispatch a move');
@@ -84,6 +107,7 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     assert.equal(await tacticButton.isEnabled(), true, 'fixture must expose a legal tactic target');
     await game.click('float-action-tactic');
     assert.ok(await game.page.locator('[data-testid^="float-tactic-"]').count() > 0, 'tactic submenu must list learned tactics');
+    assert.doesNotMatch(await game.text('battle-float-menu'), /invalid |missing |insufficient |not enough /i);
     await screenshot(game, '03-fe-battle-tactic-submenu-1280.png');
     const windButton = game.get('float-tactic-wind');
     assert.equal(await windButton.isEnabled(), true, 'borrow wind must be a legal submenu');
@@ -112,6 +136,7 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     const gateForecastText = await game.text('battle-float-forecast');
     assert.match(gateForecastText, /城门守将/);
     assert.match(gateForecastText, /破门溅射/);
+    assert.doesNotMatch(gateForecastText, /invalid |missing |insufficient |not enough /i);
     const gateForecastBox = await game.get('battle-float-forecast').boundingBox();
     assert.ok(gateForecastBox && gateForecastBox.x >= 0 && gateForecastBox.x + gateForecastBox.width <= 1280 && gateForecastBox.y >= 0 && gateForecastBox.y + gateForecastBox.height <= 720);
     await screenshot(game, '04-fe-battle-gatekeeper-forecast-1280.png');
@@ -133,11 +158,94 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
   });
   if (proofDir) {
     const names = ['01-newgame-single-1280.png', '02-fe-battle-move-menu-1280.png', '03-fe-battle-tactic-submenu-1280.png', '04-fe-battle-gatekeeper-forecast-1280.png', '05-fe-battle-menu-360x780.png', '06-fe-battle-forecast-360x780.png'];
-    const records = await Promise.all(names.map(async (name) => {
-      const path = join(proofDir, name); const bytes = await readFile(path);
-      return { path, bytes: (await stat(path)).size, sha256: createHash('sha256').update(bytes).digest('hex') };
-    }));
-    assert.ok(records.every(({ bytes }) => bytes > 10000), JSON.stringify(records));
-    t.diagnostic(JSON.stringify(records));
+    t.diagnostic(JSON.stringify(await assertProofs(names)));
   }
+});
+
+test(`capital defense, ally traversal, and gate selection (${browser})`, { timeout: 120_000 }, async (t) => {
+  await harness.run(t, SMALL, async (game) => {
+    await game.start('modernized', 1, { playerFactionId: 'faction-001', autoAi: false });
+    const saved = deserializeSave(threatenedCapitalSave()).state;
+    await game.click('btn-save-load');
+    await game.fill('input-import-json', threatenedCapitalSave());
+    await game.click('btn-import-json');
+    game.syncState(saved);
+    await game.checkpoint();
+    await game.end();
+    if (game.activeFaction !== game.playerFactionId && !game.state.battle) await game.aiSkipAll();
+    assert.equal(game.state.battle?.targetCityId, 'city-001', 'threatened capital save must enter the city-001 siege');
+    if (game.activeFaction !== game.playerFactionId) await game.aiSkipAll();
+    let battle = game.state.battle;
+    assert.ok(battle && battle.gates?.some((gate) => gate.x === 6 && gate.y === 2 && gate.gateHp > 0));
+
+    const actor = battle.units.find((unit) => unit.factionId === game.playerFactionId && unit.troops > 0 && !unit.eliminated && !unit.acted);
+    assert.ok(actor);
+    await game.click(`unit-btn-${actor.id}`);
+    const reachable = computeReachableTiles(game.state, actor.id);
+    const friendly = battle.units.find((unit) => unit.id !== actor.id && unit.factionId === actor.factionId && unit.troops > 0 && !unit.eliminated && reachable.some((point) => Math.abs(point.x - unit.x) + Math.abs(point.y - unit.y) > 1));
+    assert.ok(friendly, 'fixture must contain a living ally with traversable tiles behind it');
+    const behind = reachable.find((point) => Math.abs(point.x - friendly.x) + Math.abs(point.y - friendly.y) > 1 && !battle.units.some((unit) => unit.troops > 0 && !unit.eliminated && unit.x === point.x && unit.y === point.y));
+    assert.ok(behind);
+    assert.equal(await game.attr(`tile-btn-${friendly.x}-${friendly.y}`, 'data-reachable'), 'false');
+    assert.equal(await game.attr(`tile-btn-${behind.x}-${behind.y}`, 'data-reachable'), 'true');
+
+    const gate = battle.gates.find((item) => item.x === 6 && item.y === 2 && item.gateHp > 0);
+    const gateReach = reachable.find((point) => point.x === gate.x && point.y === gate.y);
+    if (gateReach) {
+      await game.click(`tile-btn-${gate.x}-${gate.y}`);
+      await game.command('float-action-wait', { type: 'battleMove', unitId: actor.id, x: gate.x, y: gate.y });
+    } else {
+      await game.click(`tile-btn-${behind.x}-${behind.y}`);
+      await game.command('float-action-wait', { type: 'battleMove', unitId: actor.id, x: behind.x, y: behind.y });
+    }
+    await game.battleEnd();
+    while (game.activeFaction !== game.playerFactionId && game.state.battle) await game.aiSkipAll();
+    battle = game.state.battle;
+    const gateUnit = battle.units.find((unit) => unit.factionId === game.playerFactionId && unit.x === gate.x && unit.y === gate.y && unit.troops > 0 && !unit.eliminated);
+    assert.ok(gateUnit, 'defender must hold an intact gate tile');
+    await game.click(`tile-btn-${gate.x}-${gate.y}`);
+    assert.equal(await game.attr(`unit-btn-${gateUnit.id}`, 'aria-pressed'), 'true');
+    await game.click(`tile-btn-${gate.x}-${gate.y}`);
+    await game.command('float-action-wait', { type: 'battleWait', unitId: gateUnit.id });
+    assert.equal(await game.digest(), stateDigest(game.state));
+
+  });
+});
+
+test(`first-turn empty gate attack forecast (${browser})`, { timeout: 120_000 }, async (t) => {
+  await harness.run(t, SMALL, async (game) => {
+    await game.start('modernized', 1, { playerFactionId: 'faction-001', autoAi: false });
+    await game.city('city-001');
+    await game.click('dock-military');
+    await game.select('input-target-city', 'city-016');
+    await game.select('input-officer', 'officer-001');
+    await game.fill('input-amount', '200');
+    await game.command('action-dispatch-expedition', {
+      type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-001', targetCityId: 'city-016', commanderId: 'officer-001', troops: 200,
+    });
+    assert.equal(game.state.battle?.targetCityId, 'city-016');
+    assert.equal(game.activeFaction, game.playerFactionId);
+
+    await game.click('unit-btn-unit-attacker');
+    await game.click('tile-btn-5-3');
+    await game.click('float-action-attack');
+    await game.click('tile-btn-6-3');
+    const forecast = game.get('battle-float-forecast');
+    await forecast.waitFor({ state: 'visible' });
+    const forecastText = await forecast.innerText();
+    assert.match(forecastText, /攻门预测/);
+    assert.match(forecastText, /城门耐久 91\/91/);
+    assert.match(forecastText, /邻近守军箭雨/);
+    assert.doesNotMatch(forecastText, /invalid |missing |insufficient |not enough /i);
+
+    const gate = game.state.battle.gates.find(({ x, y }) => x === 6 && y === 3);
+    assert.equal(gate?.gateHp, 91);
+    const before = game.digest();
+    await game.command('float-confirm-action', {
+      type: 'battleAttack', attackerUnitId: 'unit-attacker', defenderUnitId: 'gate:6,3', moveTo: { x: 5, y: 3 },
+    });
+    assert.notEqual(game.state.battle.gates.find(({ x, y }) => x === 6 && y === 3)?.gateHp, gate.gateHp);
+    assert.equal(await game.digest(), stateDigest(game.state));
+    assert.notEqual(await game.digest(), before);
+  });
 });

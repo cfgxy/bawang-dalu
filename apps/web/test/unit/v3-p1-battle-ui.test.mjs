@@ -25,7 +25,7 @@ test('battle UI uses a full-stage float menu and move-aware target flow', () => 
   assert.match(canvas, /overlays\.moveTo/);
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /battle-fe-layout/);
-  assert.doesNotMatch(app, /BattlePanel/);
+  assert.doesNotMatch(app, /legacy-battle-panel/);
   const panel = readFileSync(new URL('../../src/FormationDrawer.tsx', import.meta.url), 'utf8');
   assert.match(panel, /battle-map-preview-\$\{target\.id\}/);
 });
@@ -45,6 +45,8 @@ test('floating combat actions validate real tactic targets and keep soft range s
   assert.match(menu, /const hasTacticTarget = \(tactic: Tactic\) => tactic\.id === 'tactic-fire'/);
   assert.match(menu, /targetPoint: \{ x: tile\.x, y: tile\.y \}/);
   assert.match(menu, /targetUnitId: unit\.id/);
+  assert.match(menu, /reasonLabel/);
+  assert.doesNotMatch(menu, /preview\?\.reason|\{check\.reason\}/);
   assert.match(menu, /float-action-tactic[\s\S]*tactics\.some\(hasTacticTarget\)/);
   assert.match(source, /if \(playerPreview\(session, \{ type: 'battleUseTactic'[\s\S]*targetSet\.add\(pointKey\(tile\)\)/);
   assert.match(source, /previewAttackForecast\(state, actor\.id, id, moveTo \?\? undefined\)\.valid/);

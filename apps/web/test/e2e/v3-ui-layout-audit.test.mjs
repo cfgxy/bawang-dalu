@@ -134,7 +134,7 @@ async function audit(page) {
 }
 
 async function startV3Siege(game) {
-  await game.start('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
+  await game.start('modernized', 14, { playerFactionId: 'faction-003', autoAi: true });
   await game.city('city-009');
   await game.click('dock-military');
   await game.select('input-target-city', 'city-012');
@@ -160,7 +160,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
         if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '01-title-1280x720.png'), animations: 'disabled' });
         if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '02-title-390x844.png'), animations: 'disabled' });
         await game.click('btn-title-new-game');
-        assert.equal(await game.get('ruleset-choice').count(), 0);
+        assert.equal(await game.page.locator('[data-testid="version-switch"]').count(), 0);
         await audit(game.page);
         if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '03-ruler-select-1280x720.png'), animations: 'disabled' });
         if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '04-ruler-select-390x844.png'), animations: 'disabled' });
@@ -173,7 +173,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
         const start = await game.get('btn-start-game').boundingBox();
         if (viewport.width === 1280 && viewport.height === 720) assert.ok(start && start.y + start.height <= 720, `start button clipped: ${JSON.stringify(start)}`);
         await game.page.reload();
-        await game.start('modernized', 21, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
+        await game.start('modernized', 21, { playerFactionId: 'faction-003', autoAi: true });
         await audit(game.page);
         const atlas = game.get('atlas');
         assert.equal(await atlas.isVisible(), true);
@@ -296,7 +296,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
     }
     await harness.run(t, { width: 390, height: 844 }, async (game) => {
       await game.click('btn-title-new-game');
-      assert.equal(await game.get('ruleset-choice').count(), 0);
+      assert.equal(await game.page.locator('[data-testid="version-switch"]').count(), 0);
       await game.click('newgame-next-ruler');
       await game.click('btn-back-title');
       await game.click('btn-open-codex');
@@ -359,7 +359,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
       assert.ok(hud.scrollWidth <= 844 && hud.height <= 44, `landscape battle HUD overflow: ${JSON.stringify(hud)}`);
     });
     await harness.run(t, { width: 1280, height: 720 }, async (game) => {
-      await game.start('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
+      await game.start('modernized', 14, { playerFactionId: 'faction-003', autoAi: true });
       await game.city('city-009');
       await game.click('dock-military');
       await game.select('input-target-city', 'city-012');

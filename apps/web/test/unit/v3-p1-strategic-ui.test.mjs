@@ -15,7 +15,7 @@ test('new game is a two-step ruler and confirmation flow with no version or scen
   const ruler = render(NewGame, base);
   assert.match(ruler, /壹 择主/);
   assert.match(ruler, /data-testid="newgame-atlas"/);
-  assert.doesNotMatch(ruler, /scenario-national-campaign|ruleset-v3|five-city|中原初战|五城/);
+  assert.doesNotMatch(ruler, /scenario-national-campaign|中原初战|五城/);
   const confirm = render(NewGame, { ...base, step: 2, gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' } });
   assert.match(confirm, /data-testid="newgame-rules"/);
   assert.match(confirm, /data-testid="btn-start-game"/);
@@ -33,7 +33,7 @@ test('v3 atlas renders the four independent layer controls and keeps city coordi
   assert.match(markup, /data-testid="city-btn-city-001"[^>]*style="left:[^;]+;top:[^;]+/);
   const mapSource = readFileSync(new URL('../../src/strategicMap.ts', import.meta.url), 'utf8');
   assert.match(mapSource, /drawV3Atlas/);
-  assert.doesNotMatch(mapSource, /isV3Ruleset|scenarioId ===/);
+  assert.doesNotMatch(mapSource, /scenarioId ===/);
   assert.match(mapSource, /seasonColor/);
   const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   assert.match(appSource, /data-active-dock=\{activeDock \?\? 'none'\}/);

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import type { Point, State, Tactic } from '@bawang-dalu/core-sim';
 import type { Session } from './controller.js';
 import { playerPreview } from './controls.js';
+import { reasonLabel } from './labels.js';
 
 export type BattleAction = 'attack' | 'tactic' | 'duel' | 'item' | 'extinguish' | 'water-quench' | 'douse' | 'wait' | 'cancel';
 export type BattleMenuPhase = 'idle' | 'selected' | 'action_menu' | 'target_select' | 'target_confirm';
@@ -21,15 +22,16 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
     const place = () => {
       const box = board.getBoundingClientRect();
       const width = menu.offsetWidth, height = menu.offsetHeight;
-      const x = ((anchor.x + 0.5) / (state.battle?.width ?? 7)) * box.width;
-      const y = ((anchor.y + 0.5) / (state.battle?.height ?? 5)) * box.height;
-      const left = x + width + 12 <= box.width ? x + 12 : x - width - 12;
-      const top = y + height + 12 <= box.height ? y + 12 : y - height - 12;
+      const cols = state.battle?.width ?? 7, rows = state.battle?.height ?? 5;
+      const tileLeft = (anchor.x / cols) * box.width;
+      const tileRight = ((anchor.x + 1) / cols) * box.width;
+      const tileTop = (anchor.y / rows) * box.height;
       const minLeft = Math.max(6, 6 - box.left);
       const minTop = Math.max(6, 6 - box.top);
       const maxLeft = Math.min(box.width - width - 6, window.innerWidth - box.left - width - 6);
       const maxTop = Math.min(box.height - height - 6, window.innerHeight - box.top - height - 6);
-      setPosition({ left: Math.max(minLeft, Math.min(maxLeft, left)), top: Math.max(minTop, Math.min(maxTop, top)) });
+      const left = tileRight + 6 + width <= maxLeft ? tileRight + 6 : tileLeft - width - 6 >= minLeft ? tileLeft - width - 6 : Math.max(minLeft, Math.min(maxLeft, tileRight + 6));
+      setPosition({ left: Math.max(minLeft, Math.min(maxLeft, left)), top: Math.max(minTop, Math.min(maxTop, tileTop)) });
     };
     place();
     const observer = new ResizeObserver(place); observer.observe(board); observer.observe(menu);
@@ -37,7 +39,7 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
     return () => { observer.disconnect(); window.removeEventListener('resize', place); };
   }, [anchor.x, anchor.y, state.battle?.width, state.battle?.height, submenu, tactics.length]);
   const style = { left: position.left, top: position.top } as CSSProperties;
-  const button = (id: string, label: ReactNode, onClick: () => void, disabled = false, reason?: string) => <button type="button" key={id} data-testid={id} disabled={disabled} title={disabled ? reason ?? '当前没有合法目标' : undefined} onClick={onClick}>{label}</button>;
+  const button = (id: string, label: ReactNode, onClick: () => void, disabled = false, reason?: string) => <button type="button" key={id} data-testid={id} disabled={disabled} title={disabled ? reasonLabel(reason) : undefined} onClick={onClick}>{label}</button>;
   const moveOption = moveTo ? { moveTo } : {};
   const attackTargets = (state.battle?.units ?? []).some((unit) => unit.factionId !== state.battle?.activeFactionId && unit.troops > 0 && !unit.eliminated && playerPreview(session, { type: 'battleAttack', attackerUnitId: actorId, defenderUnitId: unit.id, ...moveOption }).valid)
     || (state.battle?.gates ?? []).some((gate) => gate.gateHp > 0 && playerPreview(session, { type: 'battleAttack', attackerUnitId: actorId, defenderUnitId: `gate:${gate.x},${gate.y}`, ...moveOption }).valid);
@@ -49,19 +51,18 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
   const windPreview = playerPreview(session, { type: 'battleBorrowWind', unitId: actorId, direction: 'n', ...moveOption });
   const waterAvailable = (state.battle?.tiles ?? []).some((tile) => playerPreview(session, { type: 'battleQuenchWater', unitId: actorId, x: tile.x, y: tile.y, ...moveOption }).valid);
   const douseAvailable = (state.battle?.tiles ?? []).some((tile) => playerPreview(session, { type: 'battleDouseFire', unitId: actorId, x: tile.x, y: tile.y, ...moveOption }).valid);
-  const preview = selectedTactic ? playerPreview(session, { type: 'battleUseTactic', unitId: actorId, tacticId: selectedTactic.id, ...(selectedTactic.id === 'tactic-fire' ? { targetPoint: { x: anchor.x, y: anchor.y } } : { targetUnitId: actorId }), ...moveOption }) : null;
+  const actor = state.battle?.units.find((unit) => unit.id === actorId);
   return <section ref={ref} className="battle-float-menu" data-testid="battle-float-menu" style={style} aria-label="战术指令">
     {submenu === 'tactics' ? <>
       <header><strong>计谋</strong>{button('float-menu-back', '返回', onClose)}</header>
       <div className="battle-float-options">{tactics.map((tactic) => {
-        const check = playerPreview(session, { type: 'battleUseTactic', unitId: actorId, tacticId: tactic.id, ...(tactic.id === 'tactic-fire' ? { targetPoint: { x: anchor.x, y: anchor.y } } : { targetUnitId: actorId }), ...moveOption });
         const available = hasTacticTarget(tactic);
-        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>体力 {tactic.staminaCost} · 射程 {tactic.range}{!available ? ` · ${check.reason ?? '当前无合法目标'}` : ''}</small></>, () => onChooseTactic(tactic.id), !available);
+        const disabledLabel = actor && actor.stamina < tactic.staminaCost ? '体力不足' : '当前无合法目标';
+        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>体力 {tactic.staminaCost} · 射程 {tactic.range}{!available ? ` · ${disabledLabel}` : ''}</small></>, () => onChooseTactic(tactic.id), !available, disabledLabel);
       })}{button('float-tactic-wind', '借风 ▸', onWind, !windPreview.valid)}</div>
-      {preview?.reason && <small>{preview.reason}</small>}
     </> : submenu === 'wind-directions' ? <>
       <header><strong>借风</strong>{button('float-menu-back', '返回', onClose)}</header>
-      <div className="battle-float-options">{(['n', 'e', 's', 'w'] as const).map((direction, index) => { const check = playerPreview(session, { type: 'battleBorrowWind', unitId: actorId, direction, ...moveOption }); return <span title={check.valid ? undefined : check.reason ?? '当前不可用'} key={direction}>{button(`float-wind-${direction}`, ['北 ↑', '东 →', '南 ↓', '西 ←'][index], () => onWindDirection(direction), !check.valid)}</span>; })}</div>
+      <div className="battle-float-options">{(['n', 'e', 's', 'w'] as const).map((direction, index) => { const check = playerPreview(session, { type: 'battleBorrowWind', unitId: actorId, direction, ...moveOption }); return <span title={check.valid ? undefined : reasonLabel(check.reason)} key={direction}>{button(`float-wind-${direction}`, ['北 ↑', '东 →', '南 ↓', '西 ←'][index], () => onWindDirection(direction), !check.valid, check.reason)}</span>; })}</div>
     </> : submenu === 'extinguish' ? <>
       <header><strong>灭火</strong>{button('float-menu-back', '返回', onClose)}</header>
       <div className="battle-float-options">{button('float-extinguish-water', '水计灭火', () => onAction('water-quench'), !waterAvailable)}{button('float-extinguish-douse', '扑灭邻火', () => onAction('douse'), !douseAvailable)}</div>
@@ -69,7 +70,7 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
       {button('float-action-attack', '攻击', () => onAction('attack'), !attackTargets, '当前没有可攻击目标')}
       {button('float-action-tactic', '计谋 ▸', () => onAction('tactic'), !tactics.some(hasTacticTarget), '当前没有可施计目标')}
       {button('float-action-duel', '单挑', () => onAction('duel'), !duelTargets, '当前没有可单挑目标')}
-      {button('float-action-item', `敷药 ×${state.battle?.units.find((unit) => unit.id === actorId)?.healingItems ?? 0}`, () => onAction('item'), !itemPreview.valid, itemPreview.reason ?? '当前无法敷药')}
+      {button('float-action-item', `敷药 ×${state.battle?.units.find((unit) => unit.id === actorId)?.healingItems ?? 0}`, () => onAction('item'), !itemPreview.valid, itemPreview.reason)}
       {button('float-action-extinguish', '灭火', () => onAction('extinguish'), !waterAvailable && !douseAvailable, '附近没有可扑灭的火势')}
       {button('float-action-wait', '待机', () => onAction('wait'))}
       {button('float-action-cancel', '取消', () => onAction('cancel'))}

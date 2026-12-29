@@ -95,44 +95,52 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
   }
   for (const unit of battle.units.filter((item) => item.troops > 0 && !item.eliminated)) {
     const moved = unit.id === actor && overlays.moveTo;
-    const x = ((moved ? overlays.moveTo!.x : unit.x) + .5) * tw; const y = ((moved ? overlays.moveTo!.y : unit.y) + .5) * th;
+    const drawX = moved ? overlays.moveTo!.x : unit.x; const drawY = moved ? overlays.moveTo!.y : unit.y;
+    const tileLeft = drawX * tw; const tileTop = drawY * th;
+    const x = (drawX + .5) * tw; const y = (drawY + .5) * th;
     if (moved) { ctx.save(); ctx.globalAlpha = .28; ctx.strokeStyle = '#F4C36A'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(unit.x * tw + 5, unit.y * th + 5, tw - 10, th - 10); ctx.restore(); }
+    ctx.save(); ctx.beginPath(); ctx.rect(tileLeft + 1, tileTop + 1, tw - 2, th - 2); ctx.clip();
     if (unit.id === actor || unit.id === target) {
       ctx.strokeStyle = unit.id === actor ? '#F4E6C5' : '#D0785E'; ctx.lineWidth = 3;
-      ctx.strokeRect(unit.x * tw + 4, unit.y * th + 4, tw - 8, th - 8);
+      ctx.strokeRect(tileLeft + 4, tileTop + 4, tw - 8, th - 8);
     }
     const officer = state.officers.find(({ id }) => id === unit.officerId);
-    const size = Math.min(22, th * .27, tw * .32);
-    paintTroop(ctx, officer?.troopType ?? 'guard', factionColors[factionName(state, unit.factionId)] ?? '#DDD7CE', x, y - th * .17, size);
+    const compact = tw < 58 || th < 56;
+    const size = compact ? Math.min(14, th * .28, tw * .30) : Math.min(22, th * .27, tw * .32);
+    const portraitY = compact ? tileTop + th * .28 : y - th * .17;
+    paintTroop(ctx, officer?.troopType ?? 'guard', factionColors[factionName(state, unit.factionId)] ?? '#DDD7CE', x, portraitY, size);
     if (officer) {
       const entry = resolvePortraitEntry(officer);
       if (entry) {
         let image = battlePortraits.get(entry.id);
         if (!image) { image = new Image(); battlePortraits.set(entry.id, image); image.src = `./portraits/${entry.id}.webp`; image.onload = () => { const canvas = ctx.canvas; if (canvas.isConnected) canvas.dispatchEvent(new Event('battle-portrait-ready')); }; }
-        if (image.complete && image.naturalWidth) { const radius = Math.max(9, Math.min(15, size * .5)); ctx.save(); ctx.beginPath(); ctx.arc(x, y - th * .17, radius, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(image, x - radius, y - th * .17 - radius, radius * 2, radius * 2); ctx.restore(); ctx.strokeStyle = '#F1D89E'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y - th * .17, radius, 0, Math.PI * 2); ctx.stroke(); }
+        if (image.complete && image.naturalWidth) { const radius = compact ? Math.max(7, Math.min(10, size * .65)) : Math.max(9, Math.min(15, size * .5)); ctx.save(); ctx.beginPath(); ctx.arc(x, portraitY, radius, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(image, x - radius, portraitY - radius, radius * 2, radius * 2); ctx.restore(); ctx.strokeStyle = '#F1D89E'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, portraitY, radius, 0, Math.PI * 2); ctx.stroke(); }
       }
     }
     unit.statusEffects.forEach(({ kind }, index) => paintStatus(ctx, kind, x + (index - (unit.statusEffects.length - 1) / 2) * 13, y - th * .39));
-    const labelWidth = Math.max(36, Math.min(tw - 8, 92));
-    const labelTop = y + th * .09;
+    const labelWidth = Math.max(28, Math.min(tw - 4, 92));
+    const labelTop = compact ? tileTop + th - 16 : tileTop + th - 37;
     const fontSize = Math.max(11, Math.min(12, tw * .11, th * .17));
     ctx.textAlign = 'center';
     ctx.fillStyle = '#14201FDD';
-    ctx.fillRect(x - labelWidth / 2, labelTop, labelWidth, Math.min(27, th * .44));
+    ctx.fillRect(compact ? tileLeft + 2 : x - labelWidth / 2, labelTop, compact ? tw - 4 : labelWidth, compact ? 13 : 30);
     ctx.font = `700 ${fontSize}px ${FONT_STACK}`;
     ctx.lineWidth = 3; ctx.strokeStyle = '#101713'; ctx.strokeText(officer?.name ?? '守军', x, labelTop + fontSize + 1, labelWidth - 6);
     ctx.fillStyle = '#F4E6C5';
     ctx.fillText(officer?.name ?? '守军', x, labelTop + fontSize + 1, labelWidth - 6);
-    ctx.font = `600 ${Math.max(11, fontSize)}px ${FONT_STACK}`;
-    ctx.strokeText(`${unit.troops}兵 · ${unit.stamina}力`, x, labelTop + fontSize * 2 + 2, labelWidth - 5);
-    ctx.fillStyle = '#D7CFB4';
-    ctx.fillText(`${unit.troops}兵 · ${unit.stamina}力`, x, labelTop + fontSize * 2 + 2, labelWidth - 5);
-    const meterWidth = labelWidth - 8;
-    const meterY = Math.min(y + th * .48 - 4, labelTop + fontSize * 2 + 5);
+    if (!compact) {
+      ctx.font = `600 ${Math.max(11, fontSize)}px ${FONT_STACK}`;
+      ctx.strokeText(`${unit.troops}兵 · ${unit.stamina}力`, x, labelTop + fontSize * 2 + 2, labelWidth - 5);
+      ctx.fillStyle = '#D7CFB4';
+      ctx.fillText(`${unit.troops}兵 · ${unit.stamina}力`, x, labelTop + fontSize * 2 + 2, labelWidth - 5);
+    }
+    const meterWidth = compact ? tw - 4 : labelWidth - 8;
+    const meterY = compact ? tileTop + th - 3 : tileTop + th - 4;
     ctx.fillStyle = '#3A3129';
-    ctx.fillRect(x - meterWidth / 2, meterY, meterWidth, 3);
+    ctx.fillRect(compact ? tileLeft + 2 : x - meterWidth / 2, meterY, meterWidth, compact ? 2 : 3);
     ctx.fillStyle = (unit.morale ?? 80) >= 50 ? '#69C5B4' : '#D0785E';
-    ctx.fillRect(x - meterWidth / 2, meterY, meterWidth * Math.max(0, Math.min(100, unit.morale ?? 80)) / 100, 3);
+    ctx.fillRect(compact ? tileLeft + 2 : x - meterWidth / 2, meterY, meterWidth * Math.max(0, Math.min(100, unit.morale ?? 80)) / 100, compact ? 2 : 3);
+    ctx.restore();
   }
 }
 
