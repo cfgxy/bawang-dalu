@@ -11,6 +11,23 @@ import { validFormation } from './v3Formations.js';
 import { defenderSupplyCostPerRound, expeditionSupplyCostPerRound, V3_DEFAULT_SUPPLY_ROUNDS, V3_GARRISON_MOBILIZE_CAP, V3_GARRISON_MOBILIZE_RATIO } from './v3Rules.js';
 import type { City, Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile, RearDelegationPolicy } from './types.js';
 
+export function estimateCityDefenseForce(state: State, cityId: string) {
+  const city = state.cities.find((item) => item.id === cityId);
+  if (!city) return { stationedOfficers: 0, stationedTroops: 0, projectedMobilized: 0, reserveGarrison: 0, totalFieldTroops: 0, gateCount: 0, wallDefense: 0 };
+  const defenders = city.stationedOfficers.map((id) => state.officers.find((item) => item.id === id))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item && item.troops > 0))
+    .sort((a, b) => (b.baseAttributes.command + b.baseAttributes.martial) - (a.baseAttributes.command + a.baseAttributes.martial)).slice(0, 5);
+  let budget = defenders.length ? Math.min(Math.floor(city.garrison * V3_GARRISON_MOBILIZE_RATIO), V3_GARRISON_MOBILIZE_CAP) : 0;
+  let projectedMobilized = 0;
+  for (const item of defenders.slice().sort((a, b) => b.baseAttributes.command - a.baseAttributes.command || a.id.localeCompare(b.id))) {
+    const amount = Math.min(Math.max(0, officerCarryCap(item) - item.troops), city.garrison - projectedMobilized, budget);
+    projectedMobilized += amount; budget -= amount;
+  }
+  const stationedTroops = defenders.reduce((sum, item) => sum + item.troops, 0);
+  const map = createV3CityBattleMap(city.id, city.defense);
+  return { stationedOfficers: defenders.length, stationedTroops, projectedMobilized, reserveGarrison: Math.max(0, city.garrison - projectedMobilized), totalFieldTroops: defenders.length ? stationedTroops + projectedMobilized : city.garrison, gateCount: map.gates?.length ?? 0, wallDefense: city.defense };
+}
+
 export function cloneState<T>(value: T): T {
   if (!value || typeof value !== 'object' || !('scenarioId' in value) || !('undoState' in value) || !('events' in value) || !('cities' in value)) {
     return JSON.parse(JSON.stringify(value)) as T;

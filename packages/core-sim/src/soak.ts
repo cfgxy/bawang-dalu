@@ -98,7 +98,7 @@ export function runM2SoakSuite() {
 
 export function runV3SoakSuite({ seedCount = 15, maxMonths = 36 }: { seedCount?: number; maxMonths?: number } = {}) {
   if (!Number.isSafeInteger(seedCount) || seedCount < 15 || seedCount > 30) throw new RangeError('V3 soak requires at least 15 deterministic seeds');
-  const commandTypes = ['refillCityTroops', 'battleUseItem', 'battleChangeFormation', 'battleBorrowWind'] as const;
+  const commandTypes = ['refillCityTroops', 'battleUseItem', 'battleChangeFormation', 'battleBorrowWind', 'battleUseTactic'] as const;
   const actionCounts: Record<string, number> = Object.fromEntries([...commandTypes, 'defenderGateOccupancy'] .map((key) => [key, 0]));
   const factions: Record<string, { games: number; surviving: number; wins: number }> = {};
   const games = Array.from({ length: seedCount }, (_, index) => {

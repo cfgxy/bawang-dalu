@@ -3,6 +3,7 @@ import { tacticTierForIntellect } from './m1Formulas.js';
 import { hasTriggeredTrait, markTraitTriggered, traitIdForOfficer } from './v3Traits.js';
 import { activeFormation, formationProfiles } from './v3Formations.js';
 import { resolveZeroTroopUnits } from './battle.js';
+import { computeTacticOdds } from './v3TacticForecast.js';
 import { defenderSupplyCostPerRound, expeditionSupplyCostPerRound } from './v3Rules.js';
 
 type Point = { x: number; y: number };
@@ -164,11 +165,10 @@ export function useFireTactic(state: State, unitId: string, point: Point) {
   battle.fireAttempts ??= []; const side = sideOf(battle, unit); if (!battle.fireAttempts.includes(side)) battle.fireAttempts.push(side);
   const rootDraw = streamNext(battle.fireCursor ?? 1); battle.fireCursor = rootDraw.cursor;
   const occupant = unitAt(state, point); const defender = occupant && occupant.factionId !== unit.factionId ? officerFor(state, occupant) : undefined;
-  const specialist = Math.min(12, (officer.equipmentIds.some((id) => (state.equipment.find((item) => item.id === id)?.intellectModifier ?? 0) !== 0) ? 8 : 0) + (officer.archetype === 'strategist' ? 4 : 0));
-  const redFlame = traitIdForOfficer(officer.id) === 'red-flame' && (tile.terrain === 'forest' || tile.surface === 'grass' || (tile.fuel ?? 0) === 3) && !hasTriggeredTrait(battle.traitTriggers, officer.id, 'red-flame');
-  const foresight = occupant?.officerId && traitIdForOfficer(occupant.officerId) === 'foresight' && !hasTriggeredTrait(battle.traitTriggers, occupant.officerId, 'foresight');
-  const traitDelta = Math.max(-10, Math.min(10, (redFlame ? 8 : 0) - (foresight ? 8 : 0)));
-  const p = Math.max(10, Math.min(90, 50 + Math.floor((officer.baseAttributes.intellect - (defender?.baseAttributes.intellect ?? 60)) / 2) + 3 * (officer.level - (defender?.level ?? officer.level)) + ((tile.fuel ?? 0) === 1 ? 0 : (tile.fuel ?? 0) === 2 ? 10 : 15) + specialist - 4 * (Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y)) + traitDelta));
+  const odds = computeTacticOdds(state, unit, { target: occupant, targetPoint: point, tacticId: 'tactic-fire' });
+  const p = odds.chance;
+  const redFlame = odds.triggeredTraits?.includes('red-flame') ?? false;
+  const foresight = odds.triggeredTraits?.includes('foresight') ?? false;
   if (redFlame) battle.traitTriggers = markTraitTriggered(battle.traitTriggers, officer.id, 'red-flame');
   if (foresight && occupant?.officerId) battle.traitTriggers = markTraitTriggered(battle.traitTriggers, occupant.officerId, 'foresight');
   const roll = rootDraw.value % 100; const success = roll < p;

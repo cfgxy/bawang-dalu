@@ -92,6 +92,7 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'no battle': '当前不在战斗中。', 'unit acted': '这支部队本轮已行动。', 'unreachable tile': '这个格子不可达。',
   'invalid attack': '攻击需要尚未行动的本方部队和相邻敌方目标。',
   'invalid tactic': '请检查计谋目标、距离、体力和行动资格。', 'invalid tactic target': '计谋与所选目标不匹配。',
+  'target already rallied': '目标已振奋，体力和士气均充足。', 'target already fortified': '目标已固守，附近没有待修复的城门。',
   'missing tactic target': '请选择计谋目标。',
   'invalid item use': '当前部队无法使用敷药。', 'unit already at full strength': '部队兵力、体力和状态均无需恢复。',
   'invalid duel': '单挑需要相邻的敌方将领，且发起方尚未行动。',

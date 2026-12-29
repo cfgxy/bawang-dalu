@@ -9,6 +9,7 @@ import { resolveDuelRound, canTriggerDuel, type DuelAction } from './duel.js';
 import { advanceV3Environment, advanceV3Round, borrowWind, douseFire, useFireTactic, useWaterQuench, validateBorrowWind, validateDouse, validateFireAttempt, validateWaterQuench, wetV3FloodLanding } from './v3Fire.js';
 import { activeFormation, formationAttackBonus, formationProfiles } from './v3Formations.js';
 import { hasTriggeredTrait, markTraitTriggered, traitIdForOfficer } from './v3Traits.js';
+import { computeTacticOdds, previewTacticForecast } from './v3TacticForecast.js';
 import type { Battle, BattleTile, BattleUnit, City, Command, CommandPreview, Officer, SimEvent, State, Transition, TroopType, Terrain } from './types.js';
 
 export const troopProfiles: Record<TroopType, { movement: number; terrainCosts: Record<Terrain, number>; attackRange: number }> = {
@@ -17,10 +18,6 @@ export const troopProfiles: Record<TroopType, { movement: number; terrainCosts: 
   archer: { movement: 4, terrainCosts: { plain: 1, water: 3, mountain: 2, forest: 2, wall: 999, gate: 1, camp: 1 }, attackRange: 3 },
   naval: { movement: 5, terrainCosts: { plain: 2, water: 1, mountain: 3, forest: 3, wall: 999, gate: 2, camp: 2 }, attackRange: 2 },
 };
-export function nationalTacticChance(actorIntellect: number, targetIntellect: number, actorLevel: number, targetLevel: number, terrainBonus = 0, specialistBonus = 0, distance = 0) {
-  const raw = 50 + Math.floor((actorIntellect - targetIntellect) / 2) + 3 * (actorLevel - targetLevel) + terrainBonus + Math.min(12, specialistBonus) - distance * 4;
-  return Math.max(10, Math.min(90, raw));
-}
 export type Point = { x: number; y: number };
 function getBattle(state: State): Battle | null { return state.battle; }
 function getUnit(state: State, id: string): BattleUnit | undefined { return state.battle?.units.find((item) => item.id === id); }
@@ -605,30 +602,16 @@ function tacticPlan(state: State, command: Extract<Command, { type: 'battleUseTa
   const targetOfficer = state.officers.find(({ id }) => id === target.officerId);
   const distance = manhattan(actor, target);
   const terrain = getTile(battle, target.x, target.y)?.terrain;
-  const nearWater = battle.tiles.some((tile) => tile.terrain === 'water' && manhattan(tile, target) <= 1);
-  const bonus = data.id === 'tactic-flood' ? (nearWater ? 25 : -15)
-    : data.id === 'tactic-fire' ? (terrain === 'water' ? -20 : 5)
-      : data.id === 'tactic-ambush' ? (terrain === 'mountain' ? 25 : -5) : 0;
-  const terrainBonus = data.id === 'tactic-fire' && terrain === 'forest' ? 10
-    : data.id === 'tactic-flood' && nearWater ? 10
-      : data.id === 'tactic-ambush' && terrain === 'mountain' ? 12
-        : data.id === 'tactic-ambush' && terrain === 'forest' ? 8 : 0;
-  const specialistBonus = Math.min(12, (officer.equipmentIds.some((id) => (state.equipment.find((item) => item.id === id)?.intellectModifier ?? 0) !== 0) ? 8 : 0) + (officer.archetype === 'strategist' ? 4 : 0));
-  let chance = nationalTacticChance(officer.baseAttributes.intellect, targetOfficer?.baseAttributes.intellect ?? 0, officer.level, targetOfficer?.level ?? 0, terrainBonus, specialistBonus, distance);
-  let traitChanceDelta = 0;
-  if (actor.officerId) {
-    const trait = traitIdForOfficer(actor.officerId);
-    if (trait === 'stratagem' && data.id === 'tactic-ambush' && !hasTriggeredTrait(battle.traitTriggers, actor.officerId, trait)
-      || trait === 'red-flame' && data.id === 'tactic-fire' && (terrain === 'forest' || getTile(battle, target.x, target.y)?.surface === 'grass' || (getTile(battle, target.x, target.y)?.fuel ?? 0) === 3) && !hasTriggeredTrait(battle.traitTriggers, actor.officerId, trait)) traitChanceDelta += 8;
-  }
-  if (data.category === 'control' && target.officerId && traitIdForOfficer(target.officerId) === 'foresight'
-    && !hasTriggeredTrait(battle.traitTriggers, target.officerId, 'foresight')) traitChanceDelta -= 8;
-  chance = Math.max(10, Math.min(90, chance + Math.max(-10, Math.min(10, traitChanceDelta))));
+  const odds = computeTacticOdds(state, actor, { target, targetPoint: { x: target.x, y: target.y }, tacticId: data.id });
+  const chance = odds.chance;
   {
     const tier = tacticTierForIntellect(officer.baseAttributes.intellect);
     const required: Record<string, number> = { 'tactic-fire': 1, 'tactic-disrupt': 1, 'tactic-rally': 1, 'tactic-repair': 1, 'tactic-flood': 2, 'tactic-ambush': 2, 'tactic-rockfall': 2, 'tactic-feint': 2, 'tactic-heal': 2 };
     if (tier < (required[data.id] ?? 1)) return { reason: 'insufficient tactic tier' } as const;
     if (data.id === 'tactic-rockfall' && terrain !== 'mountain' || data.id === 'tactic-ambush' && terrain !== 'mountain' && terrain !== 'forest') return { reason: 'invalid tactic terrain' } as const;
+    if (data.id === 'tactic-heal' && target.troops >= (target.maxTroops ?? target.initialTroops ?? target.troops)) return { reason: 'unit already at full strength' } as const;
+    if (data.id === 'tactic-rally' && target.stamina >= 100 && (target.morale ?? 80) >= 100 && target.statusEffects.some((status) => status.kind === 'rallied')) return { reason: 'target already rallied' } as const;
+    if (data.id === 'tactic-repair' && target.statusEffects.some((status) => status.kind === 'fortified') && !(battle.type === 'siege' && actor.factionId === battle.defenderFactionId && (battle.gates ?? []).some((gate) => gate.gateHp < gate.maxGateHp && manhattan(actor, gate) <= 2))) return { reason: 'target already fortified' } as const;
   }
   const damage = (roll: number) => {
     const ratio = (min: number, max: number) => min + (Math.abs(roll) % 100) / 100 * (max - min);
@@ -887,7 +870,7 @@ function previewBattleCommandCore(state: State, command: Command): CommandPrevie
   }
   if (command.type === 'battleBorrowWind') {
     const reason = validateBorrowWind(state,command.unitId,command.direction);
-    return reason ? { valid:false,reason } : { valid:true };
+    return reason ? { valid:false,reason } : { valid:true, successProbability: 1 };
   }
   if (command.type === 'battleQuenchWater') {
     const reason = validateWaterQuench(state,command.unitId,{x:command.x,y:command.y});
@@ -902,13 +885,13 @@ function previewBattleCommandCore(state: State, command: Command): CommandPrevie
       const target = command.targetPoint ?? (command.targetUnitId ? getUnit(state,command.targetUnitId) : undefined);
       if (!target) return { valid:false,reason:'invalid fire target' };
       const reason = validateFireAttempt(state,command.unitId,target);
-      return reason ? { valid:false,reason } : { valid:true };
+      const forecast = previewTacticForecast(state, command);
+      return reason ? { valid:false,reason } : { valid:true, ...(forecast.damageBounds ? { damageBounds: forecast.damageBounds } : {}), successProbability: (forecast.chance ?? 0) / 100 };
     }
     const plan = tacticPlan(state, command);
     if ('reason' in plan) return { valid: false, reason: plan.reason };
-    return state.ruleMode === 'modernized'
-      ? { valid: true, damageBounds: { min: 0, max: plan.damage(5) }, successProbability: plan.chance / 100 }
-      : { valid: true };
+    const forecast = previewTacticForecast(state, command);
+    return { valid: true, damageBounds: forecast.damageBounds ?? { min: 0, max: plan.damage(5) }, successProbability: plan.chance / 100 };
   }
   if (command.type === 'battleUseItem') {
     const plan = itemPlan(state, command);
@@ -998,10 +981,13 @@ export function previewAttackForecast(state: State, attackerUnitId: string, targ
     const guard = findUnmannedGateGuard(state, battle, gate, attacker);
     const counterPlan = guard ? nationalStrikePlan(state, battle, guard, attacker, manhattan(guard, attacker), true) : null;
     const volley = guard && counterPlan ? Math.max(1, Math.min(attacker.troops, Math.floor(counterPlan.rawDamage * V3_UNMANNED_GATE_VOLLEY_MULTIPLIER))) : 0;
+    const minDamage = Math.max(1, Math.min(gate.gateHp, raw - 3)); const maxDamage = Math.max(1, Math.min(gate.gateHp, raw + 3));
+    const lethal = minDamage >= gate.gateHp ? 'guaranteed' : maxDamage >= gate.gateHp ? 'possible' : 'none';
+    const canCounter = Boolean(guard) && lethal !== 'guaranteed';
     return {
       valid: true, isGate: true, isGatekeeper: false, matchup: 'neutral' as const, matchupLabel: '攻城破门', gateHp: gate.gateHp, gateMaxHp: gate.maxGateHp,
-      minDamage: Math.max(1, Math.min(gate.gateHp, raw - 3)), maxDamage: Math.max(1, Math.min(gate.gateHp, raw + 3)),
-      canCounter: Boolean(guard), counterMin: volley, counterMax: volley, counterUnitId: guard?.id,
+      minDamage, maxDamage, canCounter, counterMin: lethal === 'possible' || lethal === 'guaranteed' ? 0 : canCounter ? volley : 0, counterMax: canCounter ? volley : 0, counterUnitId: guard?.id, lethal,
+      attackerTroops: attacker.troops, defenderTroops: gate.gateHp, attackerTroopType: attacker.officerId ? state.officers.find((item) => item.id === attacker.officerId)?.troopType ?? 'guard' : 'guard', defenderTroopType: 'guard', triggeredTraits: [],
       terrainNotes: ['城门无人驻守 · 破门后可长驱直入', ...(guard ? ['邻近守军将放箭反击'] : [])],
       attackerDurability: attacker.weaponDurability ?? attacker.maxDurability ?? 0, attackerMaxDurability: attacker.maxDurability ?? 0,
       attackerStarving: ((attacker.factionId === battle.attackerFactionId ? battle.attackerSupply : battle.defenderSupply) ?? 1) === 0,
@@ -1016,8 +1002,13 @@ export function previewAttackForecast(state: State, attackerUnitId: string, targ
   const attackerTerrain = getTile(battle, attacker.x, attacker.y)?.terrain ?? 'plain';
   const defenderTerrain = getTile(battle, target.x, target.y)?.terrain ?? 'plain';
   const matchup = getTroopMatchup(attackerOfficer?.troopType ?? 'guard', defenderOfficer?.troopType ?? 'guard', manhattan(attacker, target));
-  const canCounter = manhattan(attacker, target) <= attackRange(state, target) && (!defenderOfficer || canRangedFireThroughWall(battle, { ...target, troopType: defenderOfficer.troopType }, attacker));
-  const counterPlan = canCounter ? nationalStrikePlan(state, battle, target, attacker, manhattan(attacker, target), true) : null;
+  const rawCanCounter = manhattan(attacker, target) <= attackRange(state, target) && (!defenderOfficer || canRangedFireThroughWall(battle, { ...target, troopType: defenderOfficer.troopType }, attacker));
+  const lethal = plan.minDamage >= target.troops ? 'guaranteed' : plan.maxDamage >= target.troops ? 'possible' : 'none';
+  const canCounter = rawCanCounter && lethal !== 'guaranteed';
+  const remainingMax = Math.max(0, target.troops - plan.minDamage);
+  const remainingMin = Math.max(0, target.troops - plan.maxDamage);
+  const counterPlanMax = canCounter && remainingMax > 0 ? nationalStrikePlan(state, battle, { ...target, troops: remainingMax }, attacker, manhattan(attacker, target), true) : null;
+  const counterPlanMin = canCounter && remainingMin > 0 ? nationalStrikePlan(state, battle, { ...target, troops: remainingMin }, attacker, manhattan(attacker, target), true) : null;
   const gate = battle.gates?.find((item) => item.x === target.x && item.y === target.y && item.gateHp > 0);
   const chainAllies = computeChainAssists(state, attackerUnitId, targetId);
   return {
@@ -1026,9 +1017,13 @@ export function previewAttackForecast(state: State, attackerUnitId: string, targ
     isGatekeeper: Boolean(gate),
     minDamage: plan.minDamage,
     maxDamage: plan.maxDamage,
-    counterMin: counterPlan?.minDamage ?? 0,
-    counterMax: counterPlan?.maxDamage ?? 0,
+    counterMin: lethal === 'possible' || lethal === 'guaranteed' ? 0 : counterPlanMin ? Math.max(1, Math.min(attacker.troops, Math.floor(counterPlanMin.minDamage * .60))) : 0,
+    counterMax: counterPlanMax ? Math.max(1, Math.min(attacker.troops, Math.floor(counterPlanMax.maxDamage * .60))) : 0,
     canCounter,
+    lethal,
+    attackerTroops: attacker.troops, defenderTroops: target.troops,
+    attackerTroopType: attackerOfficer?.troopType ?? 'guard', defenderTroopType: defenderOfficer?.troopType ?? 'guard',
+    triggeredTraits: [attacker.officerId ? traitIdForOfficer(attacker.officerId) : undefined, target.officerId ? traitIdForOfficer(target.officerId) : undefined].filter((value): value is NonNullable<typeof value> => Boolean(value)),
     matchup: matchup.relation,
     matchupLabel: matchup.label,
     attackerTerrain,
