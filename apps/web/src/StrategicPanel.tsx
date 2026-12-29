@@ -120,7 +120,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-sell-food', label: '卖出粮草', command: { type: 'tradeFood', ...shared, amount: quantity, direction: 'sell' } },
     { id: 'action-assign-troops', label: '编兵补兵', command: { type: 'assignTroops', ...shared, officerId, delta: quantity } },
     { id: 'action-refill-all', label: '全城一键补兵', command: { type: 'refillCityTroops', factionId, cityId } },
-    { id: 'action-refill-officer', label: selectedOfficer ? `单将补满 · ${selectedOfficer.name}（${selectedOfficer.troops}/${officerCarryCap(selectedOfficer)}）` : '单将补满 · 请选择将领', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
+    { id: 'action-refill-officer', label: selectedOfficer ? `单将补满 · ${selectedOfficer.name} · ${selectedOfficer.troops}/${officerCarryCap(selectedOfficer)}` : '单将补满 · 请选择将领', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
     { id: 'action-move-officer', label: '调动将领', command: { type: 'moveOfficer', factionId, officerId, toCityId, withTroops } },
     { id: 'action-search-city', label: '寻访名士', command: { type: 'searchCity', ...shared, officerId } },
     { id: 'action-reward-officer', label: rewardOfficer ? `赏赐 · ${rewardOfficer.name}（忠诚 ${rewardOfficer.loyalty}）` : '无可赏赐将领', command: { type: 'rewardOfficer', factionId, officerId: rewardOfficerId, reward: 'gold', amount: quantity } },
@@ -200,7 +200,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
         <option value="">请选择将领</option>
         {officerGroups.map(([label, group]) => <optgroup key={label} label={label}>{group.map((item) => <option key={item.id} value={item.id}>{item.name}{item.courtesyName && ` 字 ${item.courtesyName}`} · {troopLabel[item.troopType]} · {officerStatusLabel[item.status]}{item.cityId && `／${state.cities.find((place) => place.id === item.cityId)?.name ?? '无驻地'}`}</option>)}</optgroup>)}
       </SelectField>
-      <label className="field">数量（出征可留空）<input type="number" data-testid="input-amount" min={1} step={1} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
+      <label className="field">数量<input type="number" data-testid="input-amount" min={1} step={1} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
       <SelectField id="input-equipment" label="调配装备" value={equipmentId} change={setEquipment}>{equipmentOptions.map((item) => {
         const ownership = item.holderOfficerId ? `随身·${officerName(item.holderOfficerId)}` : item.ownerType === 'cityVault'
           ? `城库·${state.cities.find((place) => place.id === item.ownerCityId)?.name ?? '未知城池'}` : item.ownerType === 'factionVault'

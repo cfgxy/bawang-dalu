@@ -75,6 +75,9 @@
 .shell:not(:has(.tactical-art)) .inspector[data-open=true] { z-index: 25; top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); }
 .inspector-sticky-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin: -8px -8px 2px; padding: 4px 8px; border-bottom: 1px solid var(--bronze); background: var(--jade-850); }
 .inspector-sticky-header .drawer-close { flex: 0 0 auto; min-width: 78px; min-height: 36px; }
+.formation-heading, .officer-detail > .panel-heading { position: sticky; top: 0; z-index: 6; background: var(--jade-850); }
+.formation-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px; }
+.formation-heading button, .officer-detail > .panel-heading > button { min-height: 36px; }
 .shell:not(:has(.tactical-art)) .inspector > .turn-footer { display: none; }
 .shell:not(:has(.tactical-art)) > .log-section { display: none; }
 .shell:has(.tactical-art) { grid-template-rows: auto minmax(0, 1fr); }
@@ -100,13 +103,15 @@
 .battle-float-menu { position: absolute; z-index: 7; width: min(230px, calc(100% - 12px)); max-height: calc(100dvh - 12px); overflow: auto; padding: 6px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
 .battle-float-menu header, .battle-float-options { display: grid; gap: 4px; }
 .battle-float-menu header { grid-template-columns: 1fr auto; align-items: center; margin-bottom: 4px; }
+.battle-float-sticky-header { position: sticky; top: -6px; z-index: 6; padding: 2px 0 4px; background: var(--jade-850); }
 .battle-float-menu button { display: grid; width: 100%; text-align: left; }
 .battle-float-menu small { color: var(--muted); font-size: 11px; }
-.battle-float-forecast, .battle-unit-inspector { position: absolute; z-index: 8; display: grid; gap: 5px; width: min(280px, calc(100% - 14px)); padding: 8px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
+.battle-float-forecast, .battle-unit-inspector { position: absolute; z-index: 8; display: grid; gap: 5px; width: min(280px, calc(100% - 14px)); max-height: calc(100dvh - 12px); overflow: auto; padding: 8px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
+.battle-float-forecast .battle-float-sticky-header { top: -8px; }
 .battle-float-forecast { top: 50%; left: 50%; transform: translate(-50%, -50%); }
 .battle-float-forecast > div { display: flex; gap: 5px; }
 .battle-unit-inspector { right: 6px; bottom: 6px; }
-.battle-formation-menu { position: absolute; z-index: 8; bottom: 42px; display: grid; grid-template-columns: repeat(5, auto); gap: 3px; }
+.battle-formation-menu { position: absolute; z-index: 8; bottom: 42px; display: grid; grid-template-columns: repeat(5, auto); gap: 3px; padding: 5px; border: 1px solid var(--gold); background: var(--jade-850); }
 .duel-inline { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--bronze); border-radius: 5px; background: var(--jade-850); color: var(--ink-light); }
 .duel-matchup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .duel-side { display: grid; justify-items: center; gap: 4px; padding: 6px; border: 1px solid var(--bronze); border-radius: 4px; }

@@ -196,7 +196,7 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     const landscape = await game.page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
     const landscapeForecast = await game.get('battle-float-forecast').boundingBox();
     assert.ok(landscape.scroll <= landscape.width);
-    assert.ok(landscapeForecast && landscapeForecast.x >= 0 && landscapeForecast.x + landscapeForecast.width <= 844 && landscapeForecast.y >= 0 && landscapeForecast.y + landscapeForecast.height <= 390);
+    assert.ok(landscapeForecast && landscapeForecast.x >= 0 && landscapeForecast.x + landscapeForecast.width <= 844 && landscapeForecast.y >= 0 && landscapeForecast.y + landscapeForecast.height <= 390, `landscape forecast out of viewport: ${JSON.stringify(landscapeForecast)}`);
     const beforeAttack = game.state.step;
     const attackCommand = { type: 'battleAttack', attackerUnitId: attackPlan.actor.id, defenderUnitId: attackPlan.target.id, moveTo: attackPlan.moveTo };
     const expected = dispatchCommand(game.state, attackCommand);

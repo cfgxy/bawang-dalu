@@ -96,7 +96,9 @@ button, select, input, textarea, .hud, .inspector, .strategic-dock, .atlas-contr
 
 .codex-empty { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 24px; }
 
-.result-card { position: absolute; z-index: 8; right: 12px; left: auto; bottom: 68px; width: min(340px, calc(100vw - 20px)); max-height: 265px; overflow: auto; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; padding: 8px; border: 1px solid var(--palette-04); border-radius: 4px; background: color-mix(in srgb, var(--palette-11) 95%, transparent); color: var(--palette-02); box-shadow: 0 4px 16px color-mix(in srgb, var(--palette-40) 33%, transparent); }
+.result-card { position: absolute; z-index: 22; right: 12px; left: auto; bottom: 68px; width: min(340px, calc(100vw - 20px)); max-height: 265px; overflow: auto; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; padding: 8px; border: 1px solid var(--palette-04); border-radius: 4px; background: color-mix(in srgb, var(--palette-11) 95%, transparent); color: var(--palette-02); box-shadow: 0 4px 16px color-mix(in srgb, var(--palette-40) 33%, transparent); }
+.result-heading { position: sticky; top: -8px; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; background: var(--palette-11); }
+.result-heading button { min-height: 36px; }
 .result-copy { min-width: 0; min-height: 0; }
 .result-values { display: flex; flex-wrap: wrap; gap: 5px 10px; }
 .result-values > span { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px; white-space: normal; }
@@ -109,6 +111,9 @@ button, select, input, textarea, .hud, .inspector, .strategic-dock, .atlas-contr
 .audio-dialog > button[data-testid="audio-test-sfx"] { min-height: 34px; }
 
 .custom-wizard { position: fixed; z-index: 40; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 24px)); max-height: 88vh; overflow: auto; display: grid; gap: 12px; padding: 18px; border: 1px solid var(--palette-04); border-radius: 6px; background: var(--palette-11); color: var(--palette-02); box-shadow: 0 12px 48px color-mix(in srgb, var(--palette-09) 80%, transparent); }
+.custom-wizard-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--palette-09) 79%, transparent); }
+.custom-wizard-sticky-header { position: sticky; top: -18px; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -18px -18px 0; padding: 8px 12px; background: var(--palette-11); border-bottom: 1px solid var(--palette-04); }
+.custom-wizard-sticky-header button { min-height: 36px; }
 
 .custom-wizard h2, .custom-wizard h3 { color: var(--palette-02); margin: 0; }
 

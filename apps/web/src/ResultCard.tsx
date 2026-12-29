@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { previewCommandRepeatability } from '@bawang-dalu/core-sim';
 import type { Command, State } from '@bawang-dalu/core-sim';
 import { commandLabel } from './labels.js';
@@ -41,6 +42,11 @@ function illustration(scene: string) {
 export function ResultCard({ result, onCommand, onReselect, onDismiss, onNextStep }: {
   result: ResultSnapshot; onCommand: (command: Command) => void; onReselect: () => void; onDismiss: () => void; onNextStep: (dock: 'personnel' | 'military') => void;
 }) {
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); onDismiss(); } };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [onDismiss]);
   const { command, before, after, step } = result;
   const category = categories[command.type] ?? { id: 'other', title: '用计' };
   const beforeCity = cityFor(before, command);

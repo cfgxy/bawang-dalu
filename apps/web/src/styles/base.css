@@ -176,7 +176,7 @@ button.primary:hover:not(:disabled) { background: var(--palette-53); }
 .world-news-overlay marker path { fill: var(--enemy); }
 .world-news-overlay circle { fill: none; stroke: var(--gold); stroke-width: .6; animation: news-pulse 1.2s ease-out both; }
 .world-news-bar { position: absolute; z-index: 10; top: auto; bottom: 68px; left: 50%; right: auto; transform: translateX(-50%); width: min(680px, calc(100vw - 32px)); display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--bronze); background: var(--surface); font-size: 12px; }
-.world-news-bar[data-dock-open="true"], .shell:has(dialog[open]) .world-news-bar, .settlement-banner[data-dock-open="true"], .shell:has(dialog[open]) .settlement-banner { display: none; }
+.world-news-bar[data-dock-open="true"], .world-news-bar[data-overlay-open="true"], .shell:has(dialog[open]) .world-news-bar, .settlement-banner[data-dock-open="true"], .settlement-banner[data-overlay-open="true"], .shell:has(dialog[open]) .settlement-banner { display: none; }
 .world-news-bar span { flex: 1; min-width: 0; }
 .world-news-bar button, .focus-pill { min-height: 30px; padding: 3px 8px; font-size: 12px; }
 .focus-pill { border-radius: 999px; }

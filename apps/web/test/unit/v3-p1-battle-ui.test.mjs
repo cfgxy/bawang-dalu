@@ -49,10 +49,11 @@ test('battle UI uses a full-stage float menu and move-aware target flow', () => 
   assert.doesNotMatch(app, /legacy-battle-panel/);
   assert.match(app, /onDismissFeedback/);
   assert.doesNotMatch(source, /setAttribute\('data-phase', 'settled'\)/);
-  assert.match(source, /event\.key === 'Escape' && sequence/);
+  assert.match(source, /event\.key !== 'Escape'/);
+  assert.match(source, /if \(sequence\) \{ event\.preventDefault\(\); event\.stopImmediatePropagation\(\); dismissSequence\(\); \}/);
   const menuForecast = readFileSync(new URL('../../src/BattleFloatMenu.tsx', import.meta.url), 'utf8');
   assert.match(menuForecast, /previewTacticForecast/);
-  assert.ok(menuForecast.includes('合法目标 {valid.length}'));
+  assert.ok(menuForecast.includes('目标{valid.length}'));
   assert.match(menuForecast, /必中 100%/);
   assert.match(menuForecast, /命中 \$\{minChance\}%/);
   assert.doesNotMatch(menuForecast, /命中 \$\{range\}/);

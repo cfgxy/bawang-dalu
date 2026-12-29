@@ -62,7 +62,7 @@ export function extractTurnWorldNews(state: State, eventLog: readonly SimEvent[]
     return `${factionName(attackerId)}于${cityName(targetCityId)}有变`;
   };
   const summary = chosen.map(shortTitle).join(' · ');
-  const impact = attacks.length ? '边境已受袭，先核验驻军与补给。' : '天下局势改变，留意相邻城池与兵力调度。';
+  const impact = attacks.length ? '边境受袭，核验守军与粮草。' : '';
   return { arrows: arrows.slice(0, 2), ...(pulse ? { pulse } : {}), summary, impact, focusCityId };
 }
 

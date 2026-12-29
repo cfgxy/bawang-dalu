@@ -102,7 +102,7 @@
   .battle-float-menu { position: fixed; inset: auto 4px 6px 4px; width: auto; max-height: 46dvh; overflow: auto; }
   .battle-float-menu .battle-float-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .battle-float-menu .battle-float-options button { min-height: 40px; }
-  .battle-float-forecast { position: fixed; top: auto; right: 4px; bottom: 6px; left: 4px; width: auto; max-height: 48dvh; overflow: auto; transform: none; }
+  .battle-float-forecast { position: fixed; top: 6px; right: 4px; bottom: auto; left: 4px; width: auto; max-height: calc(100dvh - 12px); box-sizing: border-box; overflow: auto; transform: none; }
   .battle-global-bar { gap: 3px; }
   .battle-global-bar > button { min-height: 32px; padding: 3px 5px; font-size: 12px; }
   .battle-unit-strip button { min-height: 27px; }
@@ -133,6 +133,7 @@
 }
 
 @media (max-width: 900px) and (orientation: landscape) and (max-height: 440px) {
+  .battle-float-forecast { position: fixed; inset: 6px 4px auto; width: auto; max-height: calc(100dvh - 12px); box-sizing: border-box; transform: none; }
   .shell:not(:has(.tactical-art)) .world-news-bar { top: 46px; left: 230px; right: 8px; bottom: auto; transform: none; width: auto; min-height: 34px; padding: 3px 6px; }
   .shell { grid-template-rows: auto minmax(0, 1fr) 48px; height: 100dvh; min-height: 0; padding: 3px; gap: 3px; }
   .shell:not(:has(.tactical-art)) > .hud { height: 42px; min-height: 42px; max-height: 42px; padding: 2px 5px; }

@@ -94,7 +94,7 @@ export function NewGame({ seed, seedValid, mode, step, playerFactionId, onFactio
           <div className="city-overlay" role="group" aria-label="选择城池">{lineup.cities.map((city, index) => { const [x, y] = cityPosition(relief, city, index); return <button key={city.id} className="city-button national" style={{ left: `${x * 100}%`, top: `${y * 100}%`, '--faction-ink': city.factionId ? '#BCA16C' : '#9EAAA0' } as React.CSSProperties} data-testid={`city-btn-${city.id}`} aria-pressed={city.factionId === playerFactionId} onClick={(event) => { if (suppressRulerClick.current) { event.preventDefault(); suppressRulerClick.current = false; return; } selectCity(city.id); }}>{city.name}</button>; })}</div></div>
         </div><aside className="ruler-dossier"><span className="eyebrow">帅旗档案 · 建安五年</span><div className="ruler-portrait"><OfficerPortrait officer={ruler} size={128} eager /><div><h2>{selected.name}</h2><span>{ruler.courtesyName ?? ''}</span></div></div>
           <p>{ruler.bio?.slice(0, 190) ?? `${ruler.name}据守${owned[0]?.name ?? '本城'}，以所辖诸城经营军政。`}</p><dl className="ruler-stats"><div><dt>属城数</dt><dd>{owned.length}</dd></div><div><dt>驻将数</dt><dd>{hosted.length}</dd></div><div><dt>守军合计</dt><dd>{owned.reduce((sum, city) => sum + city.garrison, 0)}</dd></div></dl><p className="owned-cities">属城：{owned.map(({ name }) => name).join('、')}</p>
-          <section className="ruler-dilemma" data-testid="ruler-dilemma"><p><strong>优势（你有什么）</strong> · {dilemma.advantage}</p><p><strong>危机（你最怕什么）</strong> · {dilemma.danger}</p><div><strong>开局两条路</strong>{dilemma.plans.map((choice, index) => <button type="button" key={choice.title} data-testid={`opening-plan-${index}`} aria-pressed={plan?.title === choice.title} onClick={() => { setSelectedPlan(choice); onPlan(choice); }}>{choice.title}</button>)}</div>{plan && <p role="status">{plan.note}</p>}</section>
+          <section className="ruler-dilemma" data-testid="ruler-dilemma"><p><strong>优势</strong> · {dilemma.advantage}</p><p><strong>危机</strong> · {dilemma.danger}</p><div><strong>开局两条路</strong>{dilemma.plans.map((choice, index) => <button type="button" key={choice.title} data-testid={`opening-plan-${index}`} aria-pressed={plan?.title === choice.title} onClick={() => { setSelectedPlan(choice); onPlan(choice); }}>{choice.title}</button>)}</div>{plan && <p role="status">{plan.note}</p>}</section>
           <div className="faction-choices">{lineup.factions.map(({ id, name }) => <button type="button" className="faction-choice" key={id} data-testid={`faction-choice-${id}`} aria-pressed={id === playerFactionId} onClick={() => { onFaction(id); setSelectedPlan(null); onPlan(null); }}><FactionEmblem factionId={id} name={name} size={32} /><strong>{name}</strong></button>)}</div>
           <p role="status">{inspectedCity ? `所指：${inspectedCity}` : '择一方帅旗，或点选其属城。'}</p>
         </aside><div className="intro-actions"><button onClick={onBackTitle}>返回标题</button><button data-testid="newgame-next-ruler" className="primary" onClick={() => onStep(2)}>下一步：确认</button></div>
@@ -112,11 +112,11 @@ export function NewGame({ seed, seedValid, mode, step, playerFactionId, onFactio
         </fieldset>
         <fieldset><legend>选择节奏</legend><div className="actions two">
           {modes.map((item) => <button className="mode-choice" type="button" key={item} data-testid={`mode-${item}`} aria-pressed={mode === item} onClick={() => onMode(item)}>
-            <strong>{modeLabel[item]}{item === 'modernized' ? '（推荐）' : ''}</strong><span>{item === 'classic' ? '精简指挥，不显示战术概率；全国他国交兵自动后台结算，可开启手动步进' : '批量内政、撤销及战术预览；全国默认自动交接行动权'}</span>
+            <strong>{modeLabel[item]}{item === 'modernized' ? ' 推荐' : ''}</strong><span>{item === 'classic' ? '精简指挥，不显示战术概率；他国交兵后台结算，可手动步进' : '批量内政、撤销与战术预览；交权后电脑行动'}</span>
           </button>)}
         </div></fieldset>
         <div className="intro-settings">
-          <label className="field">对局种子 <small>0–4294967295</small><span className="seed-control"><input data-testid="seed-input" type="number" required min={0} max={4294967295} step={1} value={seed} onChange={(event) => onSeed(event.currentTarget.value)} /><button type="button" data-testid="btn-randomize-seed" onClick={() => onSeed(String(1 + Math.floor(Math.random() * 999999)))}>换一局势</button></span><small>仅影响寻访/招贤与战局随机检定，不改城池版图</small></label>
+          <label className="field">对局种子 <small>0–4294967295</small><span className="seed-control"><input data-testid="seed-input" type="number" required min={0} max={4294967295} step={1} value={seed} onChange={(event) => onSeed(event.currentTarget.value)} /><button type="button" data-testid="btn-randomize-seed" onClick={() => onSeed(String(1 + Math.floor(Math.random() * 999999)))}>换一局势</button></span><small>仅影响随机检定，不改版图</small></label>
           {mode === 'modernized' && <fieldset><legend>电脑难度</legend><div className="actions two">
             {difficulties.map((item) => <button type="button" key={item} data-testid={`ai-diff-${item}`} aria-pressed={difficulty === item} onClick={() => setDifficulty(item)}>{aiDifficultyLabel[item]}</button>)}
           </div></fieldset>}
@@ -130,7 +130,7 @@ export function NewGame({ seed, seedValid, mode, step, playerFactionId, onFactio
 
 const lesson = [
   ['选择帅旗', '汉末群雄以二十四城山河舆图展开，六支帅旗可择其一。对局种子可用于重现战局。'],
-  ['经营城池', '点选己方城池，查看粮、金、守军与城防。点击驻将头像可选为指令将领。每月兵符按属城数量配给（曹操开局四城四令，其余诸侯二至三城三令）；交权后让电脑行动。'],
+  ['经营城池', '点选己方城池查看资源、守军与城防。点击驻将头像选择指令将领。每月兵符按城数配给，交权后由电脑行动。'],
   ['派兵交锋', '选择驻将与直连城池发起远征。火焰纹章式战术浮层支持移动后攻击、施计、单挑、灭火与待机；选择目标后查看战前预测并确认。单挑时须回应。'],
   ['谋划长局', '总览可定位城池和将领、查看停战及俘虏。月初自动轮存三份；手动存档请在战斗外进行。'],
 ] as const;
