@@ -80,12 +80,12 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
   if (!city) return null;
   return <Layout stage={<>
     <div className="stage-heading"><div><span className="eyebrow">战略地图</span><h2>{scenarioTitle[state.scenarioId]}</h2></div><div className="stage-tools"><span className="tag">{state.cities.length} 座城池</span>{briefing && <button type="button" data-testid="btn-briefing-jump" disabled={Boolean(ending)} onClick={jumpToBriefing}>军情 {briefing.count} 项</button>}{speed}</div></div>
-    {settlement && <div className="settlement-banner" data-testid="battle-settlement-banner" role="status">
+    {settlement && <div className="settlement-banner" data-testid="battle-settlement-banner" data-dock-open={activeDock !== null} role="status">
       <span>{narrate(settlement, state)}</span><button data-testid="btn-dismiss-settlement" disabled={Boolean(ending)} onClick={onDismissSettlement}>收起</button>
       {settlement.type === 'event-battle-settlement' && (() => { const recent = props.session.eventLog.filter((entry) => entry.step >= settlement.step); const captives = recent.filter((entry) => entry.type === 'event-unit-captured').length; const fallen = recent.filter((entry) => entry.type === 'event-unit-killed').length; const playerUpgrade = state.events.some((entry) => entry.type === 'event-upgrade-unlock' && entry.step >= settlement.step && state.officers.some((officer) => officer.id === entry.officerId && officer.factionId === player?.id)); return <small data-testid="battle-settlement-highlights">战损：攻方 {typeof settlement.attackerLosses === 'number' ? settlement.attackerLosses : '未记'}、守方 {typeof settlement.defenderLosses === 'number' ? settlement.defenderLosses : '未记'}；本战俘虏 {captives} 名、将领退场 {fallen} 人。{playerUpgrade ? ' 将领升级带兵上限提升，可在城池补兵。' : ''}</small>; })()}
     </div>}
     {focus && <button type="button" className="focus-pill" data-testid="focus-pill" onClick={onClearFocus}>焦点：{focus} · 清除</button>}
-    {news && <aside className="world-news-bar" data-testid="world-news-bar"><span>{news.summary} · {news.impact}</span><button type="button" onClick={() => document.querySelector<HTMLButtonElement>(`[data-testid="city-btn-${news.focusCityId}"]`)?.click()}>定位</button><button type="button" data-testid="btn-recent-chronicle" onClick={onOpenChronicle}>近三月战报</button><button type="button" onClick={() => window.dispatchEvent(new Event('atlas-clear-news'))}>收起</button></aside>}
+    {news && <aside className="world-news-bar" data-testid="world-news-bar" data-dock-open={activeDock !== null} data-dialog-open={Boolean(document.querySelector('dialog[open]'))}><span>{news.summary} · {news.impact}</span><button type="button" onClick={() => document.querySelector<HTMLButtonElement>(`[data-testid="city-btn-${news.focusCityId}"]`)?.click()}>定位</button><button type="button" data-testid="btn-recent-chronicle" onClick={onOpenChronicle}>近三月战报</button><button type="button" onClick={() => window.dispatchEvent(new Event('atlas-clear-news'))}>收起</button></aside>}
     {result && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} onNextStep={(dock) => setActiveDock(dock)} />}
     <StrategicMap state={state} selectedCity={city.id} news={news} onCity={(id) => { setCityCardCollapsed(false); onCity(id); }} onEmptyTap={() => { setActiveDock(null); setCityCardCollapsed(true); }} locked={Boolean(ending)} summaryHost={summaryHost} />
     <div className="stage-key" aria-label="势力图例">
@@ -98,8 +98,8 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
       <div className="dock-end" data-testid="end-turn"><button type="button" data-testid="action-end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button></div>
     </nav>
   </>} panel={<>
-    <button className="city-card-expand" type="button" data-testid="btn-city-card-expand" disabled={Boolean(ending)} onClick={() => setCityCardCollapsed(false)}>{city.name} ▾</button>
-    <button className="drawer-close" type="button" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起命令</button>
+    {!activeDock && <button className="city-card-expand" type="button" data-testid="btn-city-card-expand" disabled={Boolean(ending)} onClick={() => setCityCardCollapsed(false)}>{city.name} ▾</button>}
+    {activeDock && <div className="inspector-sticky-header"><strong>{city.name} · {{ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' }[activeDock]}</strong><button className="drawer-close" type="button" data-testid="btn-dock-close" aria-label="收起指令抽屉" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起 ×</button></div>}
     {activeDock === 'diplomacy' && <section className="dock-content" data-dock-content="diplomacy"><h2>外交与俘虏</h2><p>查看势力关系、停战协定与俘虏处置。</p><button data-testid="dock-open-diplomacy" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览外交</button></section>}
     {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} onOpenChronicle={onOpenChronicle} />}{state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}<RearDelegationPanel session={props.session} onCommand={props.onCommand} /><button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
     {activeDock === 'domestic' && <section className="dock-content" data-dock-content="domestic"><h2>城池内政与米市</h2><p>发展农田、商贸、安抚、城防、买卖粮草、批量内政与委任。</p></section>}
@@ -125,7 +125,8 @@ function Dialog({ testId, label, children, onDismiss, ending, placement = '' }: 
     return () => dialog.close();
   }, []);
   return <dialog ref={ref} data-testid={testId} data-ending={ending ?? undefined} aria-label={label}
-    className={`dialog ${placement}`} onCancel={(event) => { event.preventDefault(); onDismiss?.(); }}>
+    className={`dialog ${placement}`} onCancel={(event) => { event.preventDefault(); if (!ending) onDismiss?.(); }} onClick={(event) => { if (event.target === event.currentTarget && !ending) onDismiss?.(); }}>
+    <header className="dialog-sticky-header"><strong>{label}</strong>{!ending && <button type="button" data-testid={`${testId}-close`} aria-label="收起弹窗" onClick={onDismiss}>关闭 ×</button>}</header>
     {children}
   </dialog>;
 }

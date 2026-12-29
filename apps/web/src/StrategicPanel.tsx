@@ -265,7 +265,9 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
       </section>
       <p className="tag" data-testid="undo-audit-count">撤销审计 {state.undoAudit.length} 次{lastUndo && ` · 最近：${commandLabel(lastUndo.undoneCommandType)}`}</p>
     </>}
-    <PreviewReason issues={modernized ? [...actions, { label: '加入队列', preview: addPreview }, { label: '整体提交', preview: batchPreview }] : actions} hint="军令校验 · 仅可执行的按钮可提交。" />
+    {city.factionId !== player?.id
+      ? <p className="preview-status" data-testid="preview-reason">{city.factionId ? '敌城不可施政' : '无主城，可从邻城出征'}</p>
+      : <PreviewReason issues={modernized ? [...actions, { label: '加入队列', preview: addPreview }, { label: '整体提交', preview: batchPreview }] : actions} hint="军令校验 · 仅可执行的按钮可提交。" />}
     <div className="turn-footer"><span>本月剩余 <strong>{remaining}</strong> 令</span>{briefing && <ManualAiToggle checked={manualAi} disabled={Boolean(session.ending)} onChange={onManualAi} />}{!hideEndTurn && <CommandButton {...endTurn} run={() => onCommand(endTurn.command)} />}</div>
   </>;
 }

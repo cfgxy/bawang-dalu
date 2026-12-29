@@ -17,9 +17,10 @@ export function PreviewReason({ issues, hint }: { issues: Issue[]; hint: string 
     const message = reasonLabel(preview.reason);
     grouped.set(message, [...(grouped.get(message) ?? []), label]);
   }
+  const first = [...grouped][0];
   return <div className="preview-reason" id="preview-reason" data-testid="preview-reason" aria-live="polite">
     <span>{hint}</span>
-    {[...grouped].map(([reason, labels]) => <div key={reason}><strong>{labels.join('、')}：</strong>{reason}</div>)}
+    {first && <div><strong>{first[1][0]}：</strong>{first[0]}</div>}
   </div>;
 }
 
