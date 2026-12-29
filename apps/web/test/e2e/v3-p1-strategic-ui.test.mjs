@@ -65,6 +65,7 @@ test(`v3-p1 atlas layers, dock focus, result boundaries and desktop proof (${bro
       assert.ok(largeCoverage.visible >= .85, `atlas visible area ${(largeCoverage.visible * 100).toFixed(2)}%`);
       await game.page.setViewportSize(SMALL);
 
+      await game.click('btn-city-card-collapse');
       for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await game.page.setViewportSize(viewport);
         await game.page.waitForTimeout(40);

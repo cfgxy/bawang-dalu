@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createGame, previewDuelAction, previewWindAndFire } from '@bawang-dalu/core-sim';
 
 test('v3 fire and wind previews expose deterministic HUD data without sampling randomness', () => {
-  const state = createGame('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p1' });
+  const state = createGame('modernized', 14);
   const preview = previewWindAndFire(state);
   assert.equal(preview.effectiveWind, null);
   assert.equal(preview.activeFires.length, 0);
@@ -31,12 +31,23 @@ test('battle UI uses a full-stage float menu and move-aware target flow', () => 
 });
 
 test('duel preview only permits an action during an active duel and keeps the UI skip separate', () => {
-  const state = createGame('modernized', 7, { scenarioId: 'national-campaign', ruleset: 'v3-p1' });
+  const state = createGame('modernized', 7);
   assert.equal(previewDuelAction(state, 'steady').valid, false);
   const source = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   assert.match(source, /data-testid="skip-fx"/);
   assert.match(source, /data-testid="duel-resolve-rest"/);
   assert.match(source, /data-testid="duel-resolve-confirm"/);
+});
+
+test('floating combat actions validate real tactic targets and keep soft range separate from selectable targets', () => {
+  const source = readFileSync(new URL('../../src/BattleView.tsx', import.meta.url), 'utf8');
+  const menu = readFileSync(new URL('../../src/BattleFloatMenu.tsx', import.meta.url), 'utf8');
+  assert.match(menu, /const hasTacticTarget = \(tactic: Tactic\) => tactic\.id === 'tactic-fire'/);
+  assert.match(menu, /targetPoint: \{ x: tile\.x, y: tile\.y \}/);
+  assert.match(menu, /targetUnitId: unit\.id/);
+  assert.match(menu, /float-action-tactic[\s\S]*tactics\.some\(hasTacticTarget\)/);
+  assert.match(source, /if \(playerPreview\(session, \{ type: 'battleUseTactic'[\s\S]*targetSet\.add\(pointKey\(tile\)\)/);
+  assert.match(source, /previewAttackForecast\(state, actor\.id, id, moveTo \?\? undefined\)\.valid/);
 });
 
 test('v3 trait descriptions match commerce and adjacent commander rules', () => {

@@ -7,7 +7,7 @@ import { chromium, firefox } from 'playwright-core';
 
 const browserTypes = { chromium, firefox };
 const viewport = { width: 1280, height: 720 };
-const saveSlot = 'bawang-dalu:five-city:save';
+const saveSlot = 'bawang-dalu:save';
 const leakedText = /event-[a-z-]+|faction-00\d|city-00\d|officer-00\d|tactic-[a-z-]+|\u5360\u4f4d/;
 const digestPattern = /^[0-9a-f]{16}$/i;
 
@@ -73,13 +73,12 @@ async function playJourney(page, url, dist, responses, result) {
   if (dist) result.files = await verifyBytes(page, documentResponse, responses, dist, url.origin);
   await click('btn-title-new-game');
   await get('screen-new-game').waitFor({ state: 'visible' });
-  await click('newgame-next-scenario');
+  assert.equal(await get('ruleset-choice').count(), 0, 'single-engine setup must not expose a version switch');
   assert.equal(await attr('faction-choice-faction-001', 'aria-pressed'), 'true', 'Expected default player faction');
   await click('newgame-next-ruler');
   assert.equal(await attr('mode-modernized', 'aria-pressed'), 'true', 'Expected default modernized pacing');
   await get('seed-input').fill('1');
   await click('btn-start-game');
-  const isV3 = await get('dock-domestic').isVisible();
   assert.equal(await attr('hud-mode', 'data-mode'), 'modernized');
   result.startDate = await text('hud-date');
   assert.equal(result.startDate, '200 年 1 月');
@@ -107,9 +106,9 @@ async function playJourney(page, url, dist, responses, result) {
   });
   assert.ok((await portraits.evaluateAll((images) => images.every((image) => image.complete && image.naturalWidth > 0))),
     'Every selected-city officer portrait must load as a WebP image');
-  if (isV3) await click('dock-domestic');
+  await click('dock-domestic');
   await click('action-develop-farm');
-  if (isV3) assert.equal(await get('result-card').isVisible(), true, 'v3 domestic command should show its result card');
+  assert.equal(await get('result-card').isVisible(), true, 'domestic command should show its result card');
   result.savedDigest = await digest();
   assert.match(result.savedDigest, digestPattern);
   await click('btn-save-load');
@@ -127,23 +126,19 @@ async function playJourney(page, url, dist, responses, result) {
   assert.equal(result.restoredDigest, result.savedDigest, 'Restored digest must match the saved digest');
 
   await click('city-btn-city-001');
-  if (isV3) await click('dock-domestic');
+  await click('dock-domestic');
   await click('action-develop-commerce');
   result.commerceDigest = await digest();
   assert.notEqual(result.commerceDigest, result.savedDigest, 'Commerce did not advance the restored session');
-  if (isV3) {
-    await click('dock-intel');
-    assert.equal(await attr('dock-toggle-manual-ai', 'aria-pressed'), 'false', 'Automatic AI mode should remain enabled');
-  } else assert.equal(await get('toggle-manual-ai').isChecked(), false);
+  await click('dock-intel');
+  assert.equal(await attr('dock-toggle-manual-ai', 'aria-pressed'), 'false', 'Automatic AI mode should remain enabled');
   await click('action-end-turn');
   result.finalDate = await text('hud-date');
   assert.equal(result.finalDate, '200 年 2 月', 'One click must reach month two');
   assert.equal(await get('battle-round').count(), 0, 'Unrelated battle must stay offscreen');
-  if (isV3) {
-    if (await attr('dock-intel', 'aria-expanded') !== 'true') await click('dock-intel');
-    const collapsedBriefing = page.locator('[data-testid="monthly-briefing"]:not([open]) summary');
-    if (await collapsedBriefing.count()) await collapsedBriefing.evaluate((summary) => summary.click());
-  } else await click('btn-briefing-jump');
+  if (await attr('dock-intel', 'aria-expanded') !== 'true') await click('dock-intel');
+  const collapsedBriefing = page.locator('[data-testid="monthly-briefing"]:not([open]) summary');
+  if (await collapsedBriefing.count()) await collapsedBriefing.evaluate((summary) => summary.click());
   assert.match(await text('monthly-briefing'), /200 年 2 月/);
   result.finalDigest = await digest();
   assert.match(result.finalDigest, digestPattern);

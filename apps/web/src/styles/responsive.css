@@ -4,7 +4,11 @@
 .intro-actions [data-testid=btn-start-game] { grid-column: 1 / -1; }
 .ruler-step { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(250px, .8fr); gap: 10px; }
 .ruler-map { position: relative; min-height: 350px; aspect-ratio: 8 / 5; }
+.newgame.step-1 .ruler-map { min-height: 180px; aspect-ratio: 2 / 1; }
 .ruler-dossier { display: grid; align-content: start; gap: 8px; padding: 10px; border: 1px solid var(--bronze); border-radius: 5px; }
+.newgame.step-1 .ruler-dossier { gap: 4px; padding: 6px; }
+.newgame.step-1 .ruler-portrait img { width: 72px; height: 72px; }
+.newgame.step-1 .ruler-dossier .faction-choices { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .ruler-portrait { display: flex; align-items: center; gap: 8px; }
 .ruler-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .ruler-stats > div { padding: 5px; border: 1px solid var(--palette-15); text-align: center; }
@@ -14,19 +18,55 @@
 .newgame-steps button[aria-current=step] { color: var(--ink-light); border-color: var(--gold); }
 .battle-fe-layout .stage { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
 .battle-fe-layout .tactical-art { width: min(100%, calc((100% * 9) / 7)); height: auto; min-height: 0; }
-.strategic-dock { position: relative; z-index: 4; }
+.strategic-dock { position: relative; z-index: 10; }
 .dock-content { max-height: min(48vh, 460px); overflow: auto; }
 .atlas-layer-menu { flex-wrap: wrap; }
 .log-section { min-height: 72px; }
 .event-log { display: grid; align-content: start; gap: 3px; margin: 0; padding: 0; list-style: none; }
 
 @media (max-width: 900px) {
+  .shell:not(:has(.tactical-art)) > .hud { display: flex; flex-wrap: nowrap; height: 48px; min-height: 48px; max-height: 48px; gap: 4px; padding: 2px 5px; }
+  .shell:not(:has(.tactical-art)) > .hud .brand, .shell:not(:has(.tactical-art)) > .hud dl { display: none; }
+  .shell:not(:has(.tactical-art)) > .hud .hud-mobile-summary { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
+  .shell:not(:has(.tactical-art)) > .hud .hud-actions { display: none; position: absolute; z-index: 12; top: calc(100% + 4px); right: 4px; width: min(248px, calc(100vw - 12px)); grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 6px; border: 1px solid var(--bronze-deep); background: var(--jade-850); }
+  .shell:not(:has(.tactical-art)) > .hud .hud-actions.is-open { display: grid; }
+  .shell:not(:has(.tactical-art)) > .hud.is-collapsed { justify-self: end; width: auto; height: 34px; min-height: 34px; max-height: 34px; }
+  .shell:not(:has(.tactical-art)) > .hud.is-collapsed > :not(.hud-expand) { display: none; }
+  .shell:not(:has(.tactical-art)) > .hud.is-collapsed .hud-expand { display: block; min-height: 28px; }
+  .shell:not(:has(.tactical-art)) .inspector { top: 52px; right: auto; bottom: auto; left: 8px; width: min(216px, calc(100vw - 16px)); max-height: min(24vh, 165px); overflow: auto; }
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) > :not(.city-overview):not(.city-card-expand) { display: none; }
+  .shell:not(:has(.tactical-art)) .inspector[data-city-collapsed="true"] { right: auto; bottom: auto; display: block; width: fit-content; max-width: 120px; min-width: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  .shell:not(:has(.tactical-art)) .inspector[data-city-collapsed="true"] > :not(.city-card-expand) { display: none; }
+  .shell:not(:has(.tactical-art)) .inspector[data-city-collapsed="true"] .city-overview, .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-roster { display: none; }
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .section-caption,
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-facts-detail,
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .national-quick-dispatch,
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .strategic-fields { display: none; }
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-overview { display: grid; gap: 2px; padding: 1px; }
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-overview .eyebrow { display: none; }
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-overview h2 { font-size: 14px; white-space: nowrap; }
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-metrics { display: flex; justify-content: space-between; gap: 2px; white-space: nowrap; }
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-metrics span,
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-metrics b { padding: 1px; border: 0; background: transparent; font-size: 11px; }
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-facts small { font-size: 11px; white-space: nowrap; }
+  .city-card-collapse { display: block; min-width: 26px; min-height: 26px; padding: 0; }
+  .city-card-expand { display: none; }
+  .shell:not(:has(.tactical-art)) .inspector[data-city-collapsed="true"] > .city-card-expand { display: block; width: auto; max-width: 120px; min-width: 0; min-height: 32px; }
+  .shell:not(:has(.tactical-art)) .strategic-dock { position: fixed; z-index: 20; left: 4px; bottom: 4px; width: calc(100vw - 8px); max-width: calc(100vw - 8px); transform: none; padding: 3px; gap: 3px; overflow: hidden; }
+  .shell:not(:has(.tactical-art)) .strategic-dock > button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 12px; }
+  .shell:not(:has(.tactical-art)) .strategic-dock .dock-end { flex: 0 0 60px; width: 60px; min-width: 60px; margin: 0; }
+  .shell:not(:has(.tactical-art)) .strategic-dock .dock-end button { width: 60px; min-width: 60px; min-height: 44px; font-size: 12px; }
+  .shell:not(:has(.tactical-art)) .atlas-controls { left: 4px; right: 4px; top: auto; bottom: 58px; }
+  .shell:not(:has(.tactical-art)) .atlas-controls button { min-height: 36px; }
+  .shell:not(:has(.tactical-art)) .atlas-controls .atlas-layers-toggle { display: block; }
+  .shell:not(:has(.tactical-art)) .atlas-layer-menu { display: none; position: absolute; left: 0; bottom: calc(100% + 4px); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; padding: 4px; border: 1px solid var(--bronze-deep); background: var(--palette-40); }
+  .shell:not(:has(.tactical-art)) .atlas-layer-menu.is-open { display: grid; }
   .shell { grid-template-rows: auto minmax(0, 1fr) 88px; min-height: 0; padding: 4px; gap: 4px; }
   .hud { min-height: 42px; gap: 5px; padding: 3px 5px; }
   .hud dl { grid-template-columns: repeat(4, max-content); gap: 4px; }
   .hud dl > div:nth-child(1), .hud dl > div:nth-child(5), .hud .season-income-bar { display: none; }
   .hud-mobile-summary { display: block; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-light); font-size: 12px; }
-  .hud-menu-toggle, .hud-collapse-toggle { display: block; min-height: 36px; }
+  .hud-menu-toggle, .hud-collapse-toggle, .hud-expand { display: block; min-height: 44px; }
   .hud-actions { display: none; position: absolute; z-index: 12; top: 44px; right: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(248px, calc(100vw - 12px)); padding: 6px; border: 1px solid var(--bronze); background: var(--jade-850); }
   .hud-actions.is-open { display: grid; }
   .layout { grid-template-columns: minmax(0, 1fr); }
@@ -59,13 +99,34 @@
   .ruler-map { min-height: 210px; }
   .ruler-map .city-button.national { min-width: 28px; min-height: 24px; font-size: 11px; }
   .faction-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .newgame.step-1 .ruler-dossier .faction-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .newgame .faction-choice { min-width: 0; }
+  .newgame .faction-choice strong { display: block; flex: 1; width: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .intro-settings { grid-template-columns: 1fr; }
   .newgame-rules { grid-template-columns: 1fr; }
   .codex-controls { grid-template-columns: 1fr; }
+  .codex-controls [data-testid=codex-filter] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .codex-controls [data-testid=codex-search] { grid-column: 1 / -1; }
+  .codex-controls [data-testid=codex-filter] button { min-width: 0; }
   .codex-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .duel-matchup { gap: 4px; }
   .melee-stage { grid-template-columns: 1fr; text-align: center; }
   .melee-impact, .melee-stage button { grid-column: 1; justify-self: center; }
+}
+
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 440px) {
+  .shell { grid-template-rows: auto minmax(0, 1fr) 48px; height: 100dvh; min-height: 0; padding: 3px; gap: 3px; }
+  .hud { min-height: 30px; padding: 2px 5px; }
+  .shell:has(.tactical-art) > .hud { height: 44px; min-height: 44px; max-height: 44px; }
+  .shell:has(.tactical-art) > .hud button { min-height: 30px; }
+  .hud.is-collapsed dl, .hud.is-collapsed .season-income-bar, .hud.is-collapsed .hud-actions { display: none; }
+  .hud-expand { display: block; min-height: 26px; }
+  .layout > .inspector[data-city-collapsed="true"] { max-height: 34dvh; }
+  .layout > .inspector[data-city-collapsed="true"] [data-testid="city-card"] > :not(header),
+  .layout > .inspector[data-city-collapsed="true"] [data-testid="city-card"] .city-roster { display: none; }
+  .battle-fe-layout .stage { gap: 3px; padding: 4px; }
+  .battle-fe-layout .stage-heading { gap: 3px; }
+  .battle-global-bar { min-height: 34px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

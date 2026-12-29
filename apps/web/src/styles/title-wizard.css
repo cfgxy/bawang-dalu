@@ -137,9 +137,11 @@ h1, h2, h3, .brand strong, .chapter-title, .title-hero h1, .title-menu button, .
 
 .ruler-dossier .faction-choice { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; padding: 4px; font-size: 13px; }
 
-.newgame.step-1 .intro-card, .newgame.step-3 .intro-card { width: min(900px, 100%); }
+.newgame.step-1 .intro-card { width: min(1120px, 100%); padding: 6px 10px; gap: 2px; }
+.newgame.step-2 .intro-card { width: min(900px, 100%); }
 
-.newgame.step-1 section, .newgame.step-3 section { display: grid; gap: 10px; }
+.newgame.step-1 section { display: grid; gap: 5px; }
+.newgame.step-2 section { display: grid; gap: 10px; }
 
 .newgame fieldset { padding: 8px; border: 1px solid var(--palette-03); background: var(--palette-32); }
 

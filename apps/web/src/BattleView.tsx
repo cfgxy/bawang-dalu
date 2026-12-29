@@ -88,12 +88,28 @@ export function useBattleView(session: Session) {
   }
   const selectedTarget = targetId || '';
   const forecast = actor ? previewAttackForecast(state, actor.id, selectedTarget, moveTo ?? undefined) : { valid: false };
-  const targetSet = uiPhase === 'target_select'
-    ? action === 'attack' ? attackTiles
-      : action === 'tactic' ? tacticTileKeys
-        : action === 'duel' ? new Set(battle.units.filter((unit) => unit.factionId !== battle.activeFactionId && unit.troops > 0 && !unit.eliminated && origin && Math.abs(unit.x - origin.x) + Math.abs(unit.y - origin.y) === 1).map(pointKey))
-          : action === 'water-quench' ? waterTiles : douseTiles
-    : new Set<string>();
+  const targetSet = new Set<string>();
+  if (uiPhase === 'target_select' && actor) {
+    if (action === 'attack') {
+      for (const unit of battle.units.filter((item) => item.factionId !== battle.activeFactionId && item.troops > 0 && !item.eliminated)) {
+        if (previewAttackForecast(state, actor.id, unit.id, moveTo ?? undefined).valid) targetSet.add(pointKey(unit));
+      }
+      for (const gate of battle.gates ?? []) {
+        const id = `gate:${gate.x},${gate.y}`;
+        if (gate.gateHp > 0 && previewAttackForecast(state, actor.id, id, moveTo ?? undefined).valid) targetSet.add(pointKey(gate));
+      }
+    } else if (action === 'tactic' && selectedTactic) {
+      if (selectedTactic.id === 'tactic-fire') {
+        for (const tile of battle.tiles) if (playerPreview(session, { type: 'battleUseTactic', unitId: actor.id, tacticId: selectedTactic.id, targetPoint: { x: tile.x, y: tile.y }, ...(moveTo ? { moveTo } : {}) }).valid) targetSet.add(pointKey(tile));
+      } else {
+        for (const unit of battle.units.filter((item) => item.troops > 0 && !item.eliminated)) if (playerPreview(session, { type: 'battleUseTactic', unitId: actor.id, tacticId: selectedTactic.id, targetUnitId: unit.id, ...(moveTo ? { moveTo } : {}) }).valid) targetSet.add(pointKey(unit));
+      }
+    } else if (action === 'duel') {
+      for (const unit of battle.units.filter((item) => item.factionId !== battle.activeFactionId && item.troops > 0 && !item.eliminated)) {
+        if (playerPreview(session, { type: 'battleChallengeDuel', challengerUnitId: actor.id, challengedUnitId: unit.id, ...(moveTo ? { moveTo } : {}) }).valid) targetSet.add(pointKey(unit));
+      }
+    } else for (const key of action === 'water-quench' ? waterTiles : douseTiles) targetSet.add(key);
+  }
   function reset() { setPhase('idle'); setActor(''); setMoveTo(null); setTarget(''); setSubmenu(null); setInspected(''); setPreviewPath([]); }
   function chooseUnit(unitId: string) {
     const unit = battle.units.find((item) => item.id === unitId);
@@ -166,9 +182,9 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback }:
       || confirmedGate && key === pointKey({ x: Number(confirmedGate[1]), y: Number(confirmedGate[2]) }) || unit?.id === view.targetId)) { confirm(); return; }
     if (view.uiPhase === 'target_select') {
       if (view.action === 'attack') {
+        if (unit && unit.factionId !== battle.activeFactionId && view.targetSet.has(key)) { view.chooseTarget(unit.id); return; }
         const gate = battle.gates?.find((item) => item.x === point.x && item.y === point.y && item.gateHp > 0);
         if (gate && view.targetSet.has(key)) { view.chooseTarget(`gate:${point.x},${point.y}`); return; }
-        if (unit && unit.factionId !== battle.activeFactionId && view.targetSet.has(key)) { view.chooseTarget(unit.id); return; }
       } else if (view.action === 'tactic' && view.targetSet.has(key)) {
         if (view.selectedTactic?.id === 'tactic-fire') view.setTarget(`tile:${point.x},${point.y}`), view.setPhase('target_confirm');
         else if (unit) view.chooseTarget(unit.id);
@@ -178,10 +194,18 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback }:
       else if (view.action === 'douse' && view.targetSet.has(key)) { view.setTarget(`tile:${point.x},${point.y}`); view.setPhase('target_confirm'); return; }
       return;
     }
+    if (view.uiPhase === 'action_menu') {
+      const start = actor && { x: actor.x, y: actor.y };
+      if (start && key === pointKey(start)) { view.setMoveTo(null); return; }
+      if (view.moveTiles.has(key) && !unit) { view.setMoveTo(point); return; }
+      view.setSubmenu(null);
+      if (view.moveTo) { view.setMoveTo(null); view.setPhase('selected'); } else view.setPhase('idle');
+      return;
+    }
     if (unit?.factionId === battle.activeFactionId) { view.chooseUnit(unit.id); return; }
     if (unit && unit.factionId !== battle.activeFactionId) { view.chooseUnit(unit.id); return; }
     const gate = battle.gates?.find((item) => item.x === point.x && item.y === point.y && item.gateHp > 0);
-    if (view.uiPhase === 'selected' && gate && actor && view.attackTiles.has(key)) {
+    if (view.uiPhase === 'selected' && gate && actor && view.attackTiles.has(key) && !unit) {
       const forecast = previewAttackForecast(state, actor.id, `gate:${point.x},${point.y}`);
       if (forecast.valid) { view.setAction('attack'); view.setTarget(`gate:${point.x},${point.y}`); view.setPhase('target_confirm'); return; }
       if (!view.moveTiles.has(key)) { view.setTarget(`gate:${point.x},${point.y}`); view.setInspected(`gate:${point.x},${point.y}`); return; }
@@ -269,14 +293,14 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback }:
         {view.action === 'duel' && <span>武力 {derivedOfficerAttributes(state, actor.officerId ?? '').martial} 对阵 {unitTarget?.officerId ? derivedOfficerAttributes(state, unitTarget.officerId).martial : 0}</span>}
         <div><button className="primary" data-testid="float-confirm-action" onClick={confirm}>确认{view.action === 'attack' && view.targetId.startsWith('gate:') ? '攻门' : view.action === 'attack' ? '攻击' : view.action === 'duel' ? '单挑' : view.action === 'tactic' ? '施计' : '灭火'}</button><button data-testid="float-back-action" onClick={() => view.setPhase('target_select')}>返回</button></div>
       </section>}
-      {view.inspectedId && <aside className="battle-unit-inspector" data-testid="battle-unit-inspector"><button type="button" aria-label="关闭部队详情" onClick={() => view.setInspected('')}>×</button><strong>{view.inspectedId.startsWith('gate:') ? '城门守将' : unitName(state, battle.units.find((item) => item.id === view.inspectedId)!)}</strong><span>{battle.units.find((item) => item.id === view.inspectedId)?.troops ?? 0} 兵</span></aside>}
+      {view.inspectedId && (() => { const inspected = battle.units.find((item) => item.id === view.inspectedId); const inspectedOfficer = state.officers.find((item) => item.id === inspected?.officerId); const inspectedGate = view.inspectedId.match(/^gate:(\d+),(\d+)$/); const gate = inspectedGate && battle.gates?.find((item) => item.x === Number(inspectedGate[1]) && item.y === Number(inspectedGate[2])); return <aside className="battle-unit-inspector" data-testid="battle-unit-inspector"><button type="button" aria-label="关闭部队详情" onClick={() => view.setInspected('')}>×</button>{inspected ? <><div className="battle-inspector-heading">{inspectedOfficer && <OfficerPortrait officer={inspectedOfficer} size={44} />}<strong>{unitName(state, inspected)}{battle.gates?.some((item) => item.x === inspected.x && item.y === inspected.y && item.gateHp > 0) ? ' · 城门守将' : ''}</strong></div><span>{inspected.troops} 兵 · 体力 {inspected.stamina} · 士气 {inspected.morale}</span><span>军械 {inspected.weaponDurability ?? 0} · 药数 {inspected.healingItems ?? 0}</span></> : gate ? <><strong>城门耐久</strong><span>{gate.gateHp}/{gate.maxGateHp}</span></> : <strong>部队详情不可用</strong>}</aside>; })()}
       {feedback && <div key={feedback.key} className="combat-feedback" data-speed={feedback.speed} data-success={feedback.success} style={{ '--impact-ms': feedback.speed === '1x' ? '660ms' : feedback.speed === '2x' ? '330ms' : '0ms', '--cols': cols, '--rows': rows } as CSSProperties}><div className="impact-tile" style={{ left: `${feedback.to.x * 100 / cols}%`, top: `${feedback.to.y * 100 / rows}%` }}><span role="status" data-testid="battle-feedback">{feedback.text}</span></div></div>}
       {feedback && !feedback.tactic && <section key={`melee-${feedback.key}`} className="melee-stage" data-testid="melee-stage" data-event-id={feedback.key} data-phase={feedback.speed === 'skip' ? 'settled' : 'impact'}><div className="melee-side" data-testid="melee-queue-attacker"><strong>{feedback.attackerName} · {feedback.attackerTroops}兵</strong><small>{troopLabel[feedback.attackerTroopType as keyof typeof troopLabel] ?? feedback.attackerTroopType}</small></div><strong className="melee-impact">⚔ −{feedback.damage} 兵</strong><div className="melee-side" data-testid="melee-queue-defender"><strong>{feedback.defenderName} · {feedback.defenderAfterTroops}兵</strong><small>{feedback.isGateTarget ? '城门' : troopLabel[feedback.defenderTroopType as keyof typeof troopLabel] ?? feedback.defenderTroopType}</small></div><button type="button" data-testid="skip-fx" onClick={(event) => event.currentTarget.closest('.melee-stage')?.setAttribute('data-phase', 'settled')}>略过演出</button></section>}
     </div>
     {terrainNote && <div className="tile-terrain-bar" data-testid="battle-tile-terrain-bar">{terrainNote}</div>}
     <div className="stage-key" aria-label="地形与可达标记">{Object.entries(terrainLabel).map(([kind, label]) => <span key={kind}><i className={`terrain ${kind}`} aria-hidden="true" />{label}</span>)}</div>
     <section className="battle-global-bar" data-testid="battle-global-bar">
-      <div className="battle-unit-strip" aria-label="战场部队">{battle.units.filter((unit) => unit.troops > 0 && !unit.eliminated).map((unit) => <button type="button" key={unit.id} data-testid={`unit-btn-${unit.id}`} aria-pressed={view.actorId === unit.id} disabled={view.blocked || view.ai} onClick={() => view.chooseUnit(unit.id)}>{state.officers.find((item) => item.id === unit.officerId)?.name ?? '守军'} · {unit.troops}{unit.acted ? ' · 已行' : ''}</button>)}<span>阵亡/退场 {battle.units.filter((unit) => unit.troops <= 0 || unit.eliminated).length}</span></div>
+      <div className="battle-unit-strip" aria-label="战场部队">{battle.units.filter((unit) => unit.troops > 0 && !unit.eliminated).map((unit) => { const officer = state.officers.find((item) => item.id === unit.officerId); return <button type="button" key={unit.id} data-testid={`unit-btn-${unit.id}`} aria-pressed={view.actorId === unit.id} disabled={view.blocked || view.ai} onClick={() => view.chooseUnit(unit.id)}>{officer && <OfficerPortrait officer={officer} size={22} eager />}{officer?.name ?? '守军'} · {unit.troops}{unit.acted ? ' · 已行' : ''}</button>; })}<span>阵亡/退场 {battle.units.filter((unit) => unit.troops <= 0 || unit.eliminated).length}</span></div>
       <button type="button" data-testid="battle-formation-toggle" aria-expanded={formationOpen} onClick={() => setFormationOpen((open) => !open)}>阵型 · {formation ? formationLabel[formation] : '当前'}</button>
       {formationOpen && <div className="battle-formation-menu">{(['fish', 'arrow', 'snake', 'crane', 'round'] as const).map((id) => { const command: Command = { type: 'battleChangeFormation', formation: id as FormationId }; const preview = playerPreview(session, command); return <button type="button" key={id} data-testid={`formation-${id}`} aria-pressed={formation === id} disabled={view.blocked || view.ai || !preview.valid} onClick={() => { onCommand(command); setFormationOpen(false); }}>{formationLabel[id]}</button>; })}</div>}
       <button type="button" data-testid="battle-toggle-danger" aria-pressed={danger} onClick={() => setDanger((value) => !value)}>敌军危险区</button>

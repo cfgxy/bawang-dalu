@@ -18,7 +18,7 @@
 .stage-heading h2, .panel-heading h2 { font-size: 18px; }
 .map-art { position: relative; flex: 1; min-height: 168px; overflow: hidden; border: 1px solid var(--palette-47); border-radius: 4px; background: var(--palette-39); }
 .map-art canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.atlas-art { touch-action: none; }
+.atlas-art { touch-action: none; overflow: hidden; background: var(--palette-12); border: 0; border-radius: 0; }
 .atlas-art .city-overlay { pointer-events: none; }
 .atlas-art .city-button { pointer-events: auto; }
 .city-overlay, .tile-overlay { position: absolute; inset: 0; }
@@ -28,13 +28,16 @@
 .city-button[data-rank=pass] { border-style: dashed; }
 .city-button[data-faction=neutral] { color: var(--palette-23); background: var(--palette-41); }
 .city-summary { display: grid; gap: 3px; padding: 6px 8px; border: 1px solid var(--bronze); border-radius: 4px; background: var(--jade-850); color: var(--ink-light); font-size: 13px; }
-.city-hover-card { position: absolute; z-index: 2; width: min(176px, calc(100% - 24px)); max-width: 248px; }
+.city-hover-card { position: absolute; z-index: 2; width: min(176px, calc(100% - 24px)); max-width: 248px; pointer-events: none; }
 .city-summary-facts, .city-summary-footer, .city-summary-roster { display: flex; justify-content: space-between; align-items: center; gap: 5px; }
 .city-summary-facts { color: var(--muted); }
 .city-summary-facts b { color: var(--ink-light); }
 .atlas-controls { display: flex; align-items: center; gap: 4px; }
-.atlas-layer-menu { display: flex; gap: 3px; }
+.atlas-layer-menu { display: contents; gap: 3px; }
+.atlas-layers-toggle { display: none; }
 .atlas-spacer { flex: 1; }
+.atlas-world { position: absolute; inset: 0; transform-origin: center; }
+.atlas-world > .city-overlay { z-index: 2; }
 .stage-key, .map-grammar { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--muted); font-size: 12px; }
 .stage-key span { display: inline-flex; align-items: center; gap: 4px; }
 .inspector { display: grid; align-content: start; gap: 6px; min-height: 0; padding: 8px; overflow: auto; color: var(--ink-light); }
@@ -50,6 +53,7 @@
 .city-tabpanel { padding: 6px; border: 1px solid var(--palette-15); border-radius: 4px; }
 .strategic-dock { display: flex; flex-wrap: wrap; gap: 5px; }
 .dock-end { margin-inline-start: auto; }
+.dock-end button { min-width: 64px; min-height: 44px; }
 .dock-content { display: grid; gap: 6px; }
 .command-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .strategic-fields { grid-template-columns: repeat(12, minmax(0, 1fr)); }
@@ -59,6 +63,23 @@
 .order-group { display: grid; gap: 4px; padding: 5px; border: 1px solid var(--palette-15); border-inline-start: 3px solid var(--bronze); border-radius: 4px; }
 .log-section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 4px; padding: 7px; color: var(--ink-light); }
 .event-log { overflow: auto; }
+.shell:not(:has(.tactical-art)) { position: fixed; inset: 0; width: 100vw; height: 100dvh; grid-template-rows: minmax(0, 1fr); min-height: 0; padding: 0; gap: 0; }
+.shell:not(:has(.tactical-art)) > .hud { position: absolute; z-index: 8; inset: 0 0 auto; min-height: 44px; border: 0; border-bottom: 1px solid var(--bronze-deep); border-radius: 0; }
+.shell:not(:has(.tactical-art)) > .layout { display: block; position: static; }
+.shell:not(:has(.tactical-art)) .stage { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 0; background: var(--lacquer-950); }
+.shell:not(:has(.tactical-art)) .stage-heading, .shell:not(:has(.tactical-art)) .stage-key, .shell:not(:has(.tactical-art)) .map-grammar, .shell:not(:has(.tactical-art)) .settlement-banner { display: none; }
+.shell:not(:has(.tactical-art)) .stage .map-art { position: absolute; inset: 0; min-height: 0; margin: 0; border: 0; border-radius: 0; }
+.shell:not(:has(.tactical-art)) .inspector { position: absolute; z-index: 6; top: 60px; left: 10px; width: min(268px, 25vw); max-height: min(165px, 24vh); padding: 6px; overflow: auto; }
+.shell:not(:has(.tactical-art)) .inspector[data-open=true] { top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); }
+.shell:not(:has(.tactical-art)) .inspector > .turn-footer { display: none; }
+.shell:not(:has(.tactical-art)) > .log-section { display: none; }
+.shell:not(:has(.tactical-art)) .strategic-dock { position: absolute; z-index: 9; left: 50%; bottom: 10px; transform: translateX(-50%); flex-wrap: nowrap; padding: 4px; }
+.shell:not(:has(.tactical-art)) .strategic-dock > button { min-width: 78px; min-height: 48px; }
+.shell:not(:has(.tactical-art)) .strategic-dock .dock-end { display: flex; margin-inline-start: 5px; }
+.shell:not(:has(.tactical-art)) .strategic-dock .dock-end button { min-width: 92px; min-height: 48px; }
+.shell:not(:has(.tactical-art)) .atlas-controls { position: absolute; z-index: 5; top: 60px; right: 10px; }
+.shell:not(:has(.tactical-art)) .city-button.national { min-width: 54px; min-height: 24px; padding: 2px 7px; font-size: 13px; transform: translate(-50%, 9px); border-radius: 3px; }
+.shell:not(:has(.tactical-art)) .city-button.national::after { content: ''; position: absolute; top: 3px; right: 2px; bottom: 3px; width: 3px; background: var(--faction-ink, var(--palette-10)); }
 .battle-fe-layout { display: block; height: 100%; }
 .battle-fe-layout > .stage { height: 100%; }
 .tactical-art { width: min(100%, calc((100% * 9) / 7)); max-height: 100%; aspect-ratio: 9 / 7; align-self: center; }
@@ -70,7 +91,7 @@
 .battle-target-banner { position: absolute; z-index: 5; top: 52px; left: 50%; transform: translateX(-50%); padding: 5px 9px; border: 1px solid var(--gold); border-radius: 4px; background: var(--jade-850); color: var(--ink-light); }
 .battle-global-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-height: 40px; }
 .battle-unit-strip { display: flex; align-items: center; flex: 1 1 100%; gap: 4px; overflow: auto; }
-.battle-float-menu { position: absolute; z-index: 7; width: min(230px, calc(100% - 12px)); padding: 6px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
+.battle-float-menu { position: absolute; z-index: 7; width: min(230px, calc(100% - 12px)); max-height: calc(100dvh - 12px); overflow: auto; padding: 6px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
 .battle-float-menu header, .battle-float-options { display: grid; gap: 4px; }
 .battle-float-menu header { grid-template-columns: 1fr auto; align-items: center; margin-bottom: 4px; }
 .battle-float-menu button { display: grid; width: 100%; text-align: left; }
