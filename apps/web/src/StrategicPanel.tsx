@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
-import { createBattlePreview, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
+import { createBattlePreview, marketFoodPrices, monthlyCityConsumption, officerCarryCap } from '@bawang-dalu/core-sim';
 import type { City, Command, DelegationPolicy, DomesticCommand, FormationId, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
@@ -78,6 +78,13 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const stationed = state.officers.filter(({ id }) => city.stationedOfficers.includes(id));
   const formationCandidates = stationed.filter(({ troops }) => troops > 0);
   const officerId = officer || stationed.find(({ stamina }) => stamina >= 15)?.id || city.stationedOfficers[0] || '';
+  const selectedOfficer = state.officers.find(({ id }) => id === officerId);
+  useEffect(() => {
+    if (selectedOfficer && selectedOfficer.troopType === troopType) {
+      const alternate = (Object.keys(troopLabel) as TroopType[]).find((type) => type !== selectedOfficer.troopType);
+      if (alternate) setTroopType(alternate);
+    }
+  }, [selectedOfficer?.id]);
   const recruitOfficerId = officer || state.officers.find(({ discoveryCityId, discovered, status }) => discoveryCityId === city.id && discovered && status === 'inactive')?.id || '';
   const equipmentOptions = state.equipment;
   const equipmentId = equipment || equipmentOptions[0]?.id || '';
@@ -104,7 +111,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-sell-food', label: '卖出粮草', command: { type: 'tradeFood', ...shared, amount: quantity, direction: 'sell' } },
     { id: 'action-assign-troops', label: '编兵补兵', command: { type: 'assignTroops', ...shared, officerId, delta: quantity } },
     { id: 'action-refill-all', label: '全城一键补兵', command: { type: 'refillCityTroops', factionId, cityId } },
-    { id: 'action-refill-officer', label: '单将补满', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
+    { id: 'action-refill-officer', label: selectedOfficer ? `单将补满 · ${selectedOfficer.name}（${selectedOfficer.troops}/${officerCarryCap(selectedOfficer)}）` : '单将补满 · 请选择将领', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
     { id: 'action-move-officer', label: '调动将领', command: { type: 'moveOfficer', factionId, officerId, toCityId, withTroops } },
     { id: 'action-search-city', label: '寻访名士', command: { type: 'searchCity', ...shared, officerId } },
     { id: 'action-reward-officer', label: '赏赐将领', command: { type: 'rewardOfficer', factionId, officerId, reward: 'gold', amount: quantity } },
@@ -112,7 +119,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-transport-supply', label: transportResource === 'food' ? '运输粮草' : '运输金钱', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity, resource: transportResource } },
     { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId: recruitOfficerId } },
     { id: 'action-transfer-equipment', label: '调配装备', command: { type: 'transferEquipment', factionId, officerId, equipmentId } },
-    { id: 'action-change-troop-type', label: '更换兵种', command: { type: 'changeTroopType', factionId, officerId, troopType } },
+    { id: 'action-change-troop-type', label: selectedOfficer ? `更换兵种 · ${selectedOfficer.name}（${troopLabel[selectedOfficer.troopType]}→${troopLabel[troopType]}）` : '更换兵种 · 请选择将领', command: { type: 'changeTroopType', factionId, officerId, troopType } },
     { id: 'action-dispatch-expedition', label: '派兵出征', command: { type: 'dispatchExpedition', factionId, sourceCityId: cityId, targetCityId: toCityId, commanderId: officerId, ...(amount === '' ? {} : { troops: quantity }) } },
     { id: 'action-end-turn', label: '结束回合', command: { type: 'endFactionTurn', factionId } },
     { id: 'action-cancel', label: '取消选择', command: { type: 'cancel' } },
@@ -176,6 +183,27 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     })}</div>
     {detail && <OfficerDetail state={state} officer={detail} onClose={closeDetail} />}
     <div className="city-facts-detail" aria-label="城池指标"><span data-testid="city-population">人口 {city.population}</span><span data-testid="city-loyalty">秩序 {city.order ?? 50}</span><span data-testid="city-reserve-troops">守军 {city.garrison}</span><span data-testid="city-monthly-food-cost">月耗粮 {consumption}{cityFoodShort && <b className="error"> · 预计不足</b>}</span></div>
+    <fieldset className="command-fields strategic-fields" disabled={ai || Boolean(session.ending)} aria-label="战略命令参数">
+      <SelectField id="input-target-city" label="行军目标" value={toCityId} change={setTarget}>{targetGroups.map(([label, group]) => <optgroup label={label} key={label}>
+        {group.map((item) => { const edge = routes.get(item.id); return <option key={item.id} value={item.id}>{item.name} · {rankLabel[cityRank(item)]} · {factionName(state, item.factionId)}{edge && ` · ${edge.corridor ?? '驿路'}／${routeLabel[edge.routeKind ?? 'road']} · 损耗 ${edge.transitLoss}`}</option>; })}</optgroup>)}
+      </SelectField>
+      <SelectField id="input-officer" label="指令将领" value={officerId} change={setOfficer}>
+        <option value="">请选择将领</option>
+        {officerGroups.map(([label, group]) => <optgroup key={label} label={label}>{group.map((item) => <option key={item.id} value={item.id}>{item.name}{item.courtesyName && ` 字 ${item.courtesyName}`} · {troopLabel[item.troopType]} · {officerStatusLabel[item.status]}{item.cityId && `／${state.cities.find((place) => place.id === item.cityId)?.name ?? '无驻地'}`}</option>)}</optgroup>)}
+      </SelectField>
+      <label className="field">数量（出征可留空）<input type="number" data-testid="input-amount" min={1} step={1} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
+      <SelectField id="input-equipment" label="调配装备" value={equipmentId} change={setEquipment}>{equipmentOptions.map((item) => {
+        const ownership = item.holderOfficerId ? `随身·${officerName(item.holderOfficerId)}` : item.ownerType === 'cityVault'
+          ? `城库·${state.cities.find((place) => place.id === item.ownerCityId)?.name ?? '未知城池'}` : item.ownerType === 'factionVault'
+            ? `势力库·${factionName(state, item.ownerFactionId ?? null)}` : '遗失未发现';
+        const modifier = item.martialModifier ? `武＋${item.martialModifier}` : item.intellectModifier ? `智＋${item.intellectModifier}`
+          : item.commandModifier ? `统＋${item.commandModifier}` : item.movementModifier ? `移＋${item.movementModifier}` : `防＋${item.defenseModifier}`;
+        return <option key={item.id} value={item.id}>{item.name} · {equipmentLabel[item.category]} · {modifier} · {ownership}</option>;
+      })}</SelectField>
+      <SelectField id="input-troop-type" label="目标兵种" value={troopType} change={(value) => {
+        if (Object.hasOwn(troopLabel, value)) setTroopType(value as TroopType);
+      }}>{Object.entries(troopLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</SelectField>
+    </fieldset>
     <>
       <div className={`actions ${modernized ? 'three' : 'two'} national-quick-dispatch`}>
         {['action-dispatch-expedition', 'action-cancel', ...(modernized ? ['action-undo'] : [])].map((id) => {
@@ -187,6 +215,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
         prices={prices} amount={amount} setAmount={setAmount} stationed={stationed} factionId={factionId} cityId={city.id}
         officerId={officerId} setOfficer={setOfficer} withTroops={withTroops} setWithTroops={setWithTroops}
         transportResource={transportResource} setTransportResource={setTransportResource} discovered={discovered} onCommand={onCommand}
+        troopType={troopType} setTroopType={setTroopType}
         formationDrawer={<><button type="button" data-testid="btn-open-formation" onClick={() => setFormationOpen(true)}>开启多将编队</button>
           <FormationDrawer open={formationOpen} state={state} target={formationTarget} preview={battlePreview}
             officers={formationCandidates} selected={selectedFormation} setSelected={setFormation} formationIds={formationIds}
@@ -195,39 +224,6 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
             commandValid={formationPreview.valid} onCommand={onCommand} onClose={() => setFormationOpen(false)} /></>} />
     </>
     <AiControls session={session} onAi={onAi} />
-    <fieldset className="command-fields strategic-fields" disabled={ai || Boolean(session.ending)} aria-label="战略命令参数">
-      <SelectField id="input-target-city" label="行军目标" value={toCityId} change={setTarget}>{targetGroups.map(([label, group]) => <optgroup label={label} key={label}>
-        {group.map((item) => { const edge = routes.get(item.id); return <option key={item.id} value={item.id}>{item.name} · {rankLabel[cityRank(item)]} · {factionName(state, item.factionId)}{edge && ` · ${edge.corridor ?? '驿路'}／${routeLabel[edge.routeKind ?? 'road']} · 损耗 ${edge.transitLoss}`}</option>; })}</optgroup>)}
-      </SelectField>
-      <SelectField id="input-officer" label="指令将领" value={officerId} change={setOfficer}>
-        <option value="">请选择将领</option>
-        {officerGroups.map(([label, group]) => <optgroup key={label} label={label}>{group.map((item) => <option key={item.id} value={item.id}>{item.name}{item.courtesyName && ` 字 ${item.courtesyName}`} · {troopLabel[item.troopType]} · {officerStatusLabel[item.status]}{item.cityId && `／${state.cities.find((place) => place.id === item.cityId)?.name ?? '无驻地'}`}</option>)}</optgroup>)}
-      </SelectField>
-      <label className="field">数量（出征可留空）<input type="number" data-testid="input-amount" min={1} step={1} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
-      <SelectField id="input-equipment" label="调配装备" value={equipmentId} change={setEquipment}>{equipmentOptions.map((item) => {
-        const ownership = item.holderOfficerId
-          ? `随身·${officerName(item.holderOfficerId)}`
-          : item.ownerType === 'cityVault'
-            ? `城库·${state.cities.find((place) => place.id === item.ownerCityId)?.name ?? '未知城池'}`
-            : item.ownerType === 'factionVault'
-              ? `势力库·${factionName(state, item.ownerFactionId ?? null)}`
-              : '遗失未发现';
-        const modifier = item.martialModifier
-          ? `武＋${item.martialModifier}`
-          : item.intellectModifier
-            ? `智＋${item.intellectModifier}`
-            : item.commandModifier
-              ? `统＋${item.commandModifier}`
-              : item.movementModifier
-                ? `移＋${item.movementModifier}`
-                : `防＋${item.defenseModifier}`;
-        return <option key={item.id} value={item.id}>{item.name} · {equipmentLabel[item.category]} · {modifier} · {ownership}</option>;
-      })}</SelectField>
-      <SelectField id="input-troop-type" label="兵种" value={troopType} change={(value) => {
-        if (Object.hasOwn(troopLabel, value)) setTroopType(value as TroopType);
-      }}>{Object.entries(troopLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </SelectField>
-    </fieldset>
     {briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}
     {modernized && <section className="batch" data-testid="panel-batch-domestic" aria-label="批量内政">
       <div className="batch-title"><h3>批量内政</h3><span>按当前城市加入</span></div>

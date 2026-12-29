@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createGame } from '@bawang-dalu/core-sim';
 import type { AiDifficulty, GameOptions, GameRules, RuleMode } from '@bawang-dalu/core-sim';
 import { FactionEmblem } from './assets/FactionEmblem.js';
@@ -39,6 +39,9 @@ export function NewGame({ seed, seedValid, mode, step, playerFactionId, onFactio
 }) {
   const [difficulty, setDifficulty] = useState<AiDifficulty>('standard');
   const [inspectedCity, setInspectedCity] = useState('');
+  const [rulerPan, setRulerPan] = useState({ x: 0, y: 0 });
+  const rulerDrag = useRef<{ pointer: number; x: number; y: number; panX: number; panY: number; moved: boolean } | null>(null);
+  const suppressRulerClick = useRef(false);
   const selected = lineup.factions.find(({ id }) => id === playerFactionId) ?? lineup.factions[0]!;
   const ruler = lineup.officers.find(({ id }) => id === selected.rulerOfficerId) ?? lineup.officers[0]!;
   const owned = lineup.cities.filter(({ factionId }) => factionId === selected.id);
@@ -53,8 +56,9 @@ export function NewGame({ seed, seedValid, mode, step, playerFactionId, onFactio
       <div className="intro-heading"><div><span className="eyebrow">汉末风云 · 三国策略</span><h1 id="new-title">汉末群雄</h1></div><span className="campaign-seal" aria-label="离线战役">汉末<br />战图</span></div>
       {step === 1 && <section data-testid="newgame-step-ruler" className="ruler-step">
         <h2 className="chapter-title">壹 择主 · 二十四城山河舆图</h2>
-        <div className="ruler-map" data-testid="newgame-atlas"><GameCanvas state={relief} selectedCity={owned[0]?.id ?? ''} season="spring" layers={{ factions: true, supply: false, forces: false, roads: true }} testId="" />
-          <div className="city-overlay" role="group" aria-label="选择城池">{lineup.cities.map((city, index) => { const [x, y] = cityPosition(relief, city, index); return <button key={city.id} className="city-button national" style={{ left: `${x * 100}%`, top: `${y * 100}%`, '--faction-ink': city.factionId ? '#BCA16C' : '#9EAAA0' } as React.CSSProperties} data-testid={`city-btn-${city.id}`} aria-pressed={city.factionId === playerFactionId} onClick={() => selectCity(city.id)}>{city.name}</button>; })}</div>
+        <div className="ruler-map" data-testid="newgame-atlas" onPointerDown={(event) => { rulerDrag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, panX: rulerPan.x, panY: rulerPan.y, moved: false }; }} onPointerMove={(event) => { const drag = rulerDrag.current; if (!drag || drag.pointer !== event.pointerId) return; const dx = event.clientX - drag.x, dy = event.clientY - drag.y; if (Math.hypot(dx, dy) < 6 && !drag.moved) return; if (!drag.moved) { drag.moved = true; event.currentTarget.setPointerCapture(event.pointerId); } const box = event.currentTarget.getBoundingClientRect(); setRulerPan({ x: Math.max(box.width * -.2, Math.min(0, drag.panX + dx)), y: Math.max(box.height * -.2, Math.min(0, drag.panY + dy)) }); }} onPointerUp={() => { const drag = rulerDrag.current; rulerDrag.current = null; if (drag?.moved) { suppressRulerClick.current = true; window.setTimeout(() => { suppressRulerClick.current = false; }, 0); } }} onPointerCancel={() => { rulerDrag.current = null; }}>
+          <div className="ruler-world" style={{ transform: `translate3d(${rulerPan.x}px, ${rulerPan.y}px, 0)` }}><GameCanvas state={relief} selectedCity={owned[0]?.id ?? ''} season="spring" layers={{ factions: true, supply: false, forces: false, roads: true }} testId="" />
+          <div className="city-overlay" role="group" aria-label="选择城池">{lineup.cities.map((city, index) => { const [x, y] = cityPosition(relief, city, index); return <button key={city.id} className="city-button national" style={{ left: `${x * 100}%`, top: `${y * 100}%`, '--faction-ink': city.factionId ? '#BCA16C' : '#9EAAA0' } as React.CSSProperties} data-testid={`city-btn-${city.id}`} aria-pressed={city.factionId === playerFactionId} onClick={(event) => { if (suppressRulerClick.current) { event.preventDefault(); suppressRulerClick.current = false; return; } selectCity(city.id); }}>{city.name}</button>; })}</div></div>
         </div><aside className="ruler-dossier"><span className="eyebrow">帅旗档案 · 建安五年</span><div className="ruler-portrait"><OfficerPortrait officer={ruler} size={128} eager /><div><h2>{selected.name}</h2><span>{ruler.courtesyName ?? ''}</span></div></div>
           <p>{ruler.bio?.slice(0, 190) ?? `${ruler.name}据守${owned[0]?.name ?? '本城'}，以所辖诸城经营军政。`}</p><dl className="ruler-stats"><div><dt>属城数</dt><dd>{owned.length}</dd></div><div><dt>驻将数</dt><dd>{hosted.length}</dd></div><div><dt>守军合计</dt><dd>{owned.reduce((sum, city) => sum + city.garrison, 0)}</dd></div></dl><p className="owned-cities">属城：{owned.map(({ name }) => name).join('、')}</p>
           <div className="faction-choices">{lineup.factions.map(({ id, name }) => <button type="button" className="faction-choice" key={id} data-testid={`faction-choice-${id}`} aria-pressed={id === playerFactionId} onClick={() => onFaction(id)}><FactionEmblem factionId={id} name={name} size={32} /><strong>{name}</strong></button>)}</div>

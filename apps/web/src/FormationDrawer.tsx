@@ -1,5 +1,5 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
-import { createBattlePreview } from '@bawang-dalu/core-sim';
+import { createBattlePreview, estimateCityDefenseForce } from '@bawang-dalu/core-sim';
 import type { City, Command, FormationId, Officer, State } from '@bawang-dalu/core-sim';
 import { formationLabel, formationSummary } from './labels.js';
 import { paintV3Tile } from './assets/BattleSprites.js';
@@ -31,6 +31,8 @@ export function FormationDrawer({ open, state, target, preview, officers, select
   }, [open, preview, target]);
 
   if (!open) return null;
+  const defense = target ? estimateCityDefenseForce(state, target.id) : undefined;
+  const legalDispatch = command.type === 'dispatchExpedition' && commandValid;
   return <div className="formation-drawer" data-testid="formation-drawer">
     <div className="formation-heading"><h3>多将编队</h3><button type="button" data-testid="btn-close-formation" onClick={onClose}>关闭</button></div>
     <div className="formation-picks" role="group" aria-label="出征阵型">{(['fish', 'arrow', 'snake', 'crane', 'round'] as const).map((id) => <button type="button" key={id} data-testid={`formation-pick-${id}`} aria-pressed={picked === id} title={formationSummary[id]} onClick={() => onPicked(id)}>{formationLabel[id]}</button>)}</div>
@@ -43,6 +45,7 @@ export function FormationDrawer({ open, state, target, preview, officers, select
       <p data-testid="formation-power-player">己方兵力 {troops} · 战力 {preview?.formationPower ?? 0}</p>
       <p data-testid="formation-power-target">目标守军 {target?.garrison ?? 0} · 战力 {preview?.targetPower ?? 0}</p>
     </div>
+    {defense && <div className="city-defense-estimate" data-testid="city-defense-estimate"><strong>{legalDispatch ? '合法出征目标' : '只读侦察 · 友城或非相邻城'}</strong><span>驻将 {defense.stationedOfficers} 人 · 可战兵 {defense.stationedTroops}</span><span>可动员预备兵 {defense.projectedMobilized} · 剩余预备兵 {defense.reserveGarrison}</span><span>城门 {defense.gateCount} · 城防 {defense.wallDefense}</span></div>}
     {target && preview && <div className="formation-map-wrap">
       <canvas ref={canvasRef} data-testid={`battle-map-preview-${target.id}`} className="formation-map-preview" width={180} height={140} aria-label={`${target.name}战场地形预览`} />
       <small>城门 {preview.gateCount} · 粮仓 {preview.warehouseCount} · 高燃格 {preview.highFuelCount}</small>

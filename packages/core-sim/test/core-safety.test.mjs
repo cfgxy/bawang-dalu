@@ -30,6 +30,19 @@ test('saves reject malformed JSON, legacy versions, tampering, and invalid invar
   assert.equal(validateStateInvariants(loadSave(saved)).valid, true);
 });
 
+test('changing an officer to their current troop type is refused without consuming a command', () => {
+  const state = createGame('modernized', 301);
+  const officer = state.officers.find((item) => item.status === 'stationed' && item.factionId === player);
+  assert.ok(officer);
+  const commands = state.factions.find((item) => item.id === player).commandsRemaining;
+  const step = state.step;
+  const result = dispatchCommand(state, { type: 'changeTroopType', factionId: player, officerId: officer.id, troopType: officer.troopType });
+  assert.equal(result.outcome, 'invalid');
+  assert.equal(result.reason, 'same troop type');
+  assert.equal(result.state.factions.find((item) => item.id === player).commandsRemaining, commands);
+  assert.equal(result.state.step, step);
+});
+
 test('saved undo state is discarded and saving during battle throws SaveRejectedError', () => {
   const state = apply(createGame('modernized', 42), farm());
   assert.ok(state.undoState);

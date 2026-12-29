@@ -669,6 +669,7 @@ function transferEquipment(state: State, command: Extract<Command, { type: 'tran
 function changeTroopType(state: State, command: Extract<Command, { type: 'changeTroopType' }>): Transition {
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate); const officer = state.officers.find((item) => item.id === command.officerId);
   if (!officer || officer.status !== 'stationed' || officer.factionId !== command.factionId || !(['mobile', 'guard', 'naval', 'archer'] as const).includes(command.troopType)) return illegal(state, 'invalid troop type change');
+  if (officer.troopType === command.troopType) return illegal(state, 'same troop type');
   const next = strategicDraft(state); saveUndo(state, next); next.officers.find((item) => item.id === officer.id)!.troopType = command.troopType; factionFor(next, command.factionId)!.commandsRemaining -= 1;
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type, factionId: command.factionId, cityId: officer.cityId, officerId: officer.id })]);
 }

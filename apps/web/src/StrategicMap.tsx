@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, RefObject } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { City, State } from '@bawang-dalu/core-sim';
 import { GameCanvas } from './GameCanvas.js';
@@ -91,8 +91,25 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
   const suppressClickRef = useRef(false);
   const [layersOpen, setLayersOpen] = useState(false);
   const surface = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
+  const committedPanRef = useRef(pan);
+  const livePanRef = useRef(pan);
+  const liveZoomRef = useRef(zoom);
+  const rafIdRef = useRef<number | null>(null);
+  const velocityRef = useRef({ x: 0, y: 0 });
+  const lastMoveRef = useRef<{ x: number; y: number; at: number } | null>(null);
   const card = useRef<HTMLElement>(null);
   const id = useId();
+  useLayoutEffect(() => { committedPanRef.current = pan; livePanRef.current = pan; liveZoomRef.current = zoom; }, [pan, zoom]);
+  const scheduleWorldTransform = () => {
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      const world = worldRef.current, live = livePanRef.current;
+      if (world) world.style.transform = `translate3d(${live.x}px, ${live.y}px, 0) scale(${liveZoomRef.current})`;
+    });
+  };
+  useEffect(() => () => { if (rafIdRef.current !== null) cancelAnimationFrame(rafIdRef.current); }, []);
   useEffect(() => {
     if (!layersOpen) return;
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setLayersOpen(false); };
@@ -147,12 +164,92 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
   }, [v3Atlas]);
   const season = state.month < 3 ? 'spring' : state.month < 6 ? 'summer' : state.month < 9 ? 'autumn' : 'winter';
   const toggleLayer = (key: keyof typeof layers) => setLayers((value) => ({ ...value, [key]: !value[key] }));
-  const finishPointer = (pointerId: number) => {
+  const finishPointer = (pointerId: number, allowInertia = false) => {
     pointers.current.delete(pointerId);
     if (pointers.current.size === 1) {
       const [remainingId, point] = [...pointers.current.entries()][0]!;
-      gesture.current = { start: new Map([[remainingId, point]]), pan, zoom, distance: 0, midpoint: point, mode: 'drag', moved: true, empty: false };
-    } else if (!pointers.current.size) gesture.current = null;
+      gesture.current = { start: new Map([[remainingId, point]]), pan: livePanRef.current, zoom: liveZoomRef.current, distance: 0, midpoint: point, mode: 'drag', moved: true, empty: false };
+      lastMoveRef.current = { ...point, at: performance.now() };
+    } else if (!pointers.current.size) {
+      gesture.current = null;
+      if (rafIdRef.current !== null) { cancelAnimationFrame(rafIdRef.current); rafIdRef.current = null; }
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const velocity = velocityRef.current;
+      const shouldGlide = allowInertia && !reduced && Math.hypot(velocity.x, velocity.y) > .08;
+      if (shouldGlide) {
+        let previousAt = performance.now(); const stopAt = previousAt + 140;
+        const glide = (now: number) => {
+          const dt = Math.min(32, now - previousAt); previousAt = now;
+          const decay = Math.max(0, (stopAt - now) / 140);
+          const box = surface.current?.getBoundingClientRect();
+          if (box) livePanRef.current = clampAtlasPan({ x: livePanRef.current.x + velocity.x * dt * decay, y: livePanRef.current.y + velocity.y * dt * decay }, { width: box.width, height: box.height }, worldSize, liveZoomRef.current);
+          const world = worldRef.current, live = livePanRef.current;
+          if (world) world.style.transform = `translate3d(${live.x}px, ${live.y}px, 0) scale(${liveZoomRef.current})`;
+          if (now < stopAt) rafIdRef.current = requestAnimationFrame(glide);
+          else { rafIdRef.current = null; setPan(livePanRef.current); setZoom(liveZoomRef.current); }
+        };
+        rafIdRef.current = requestAnimationFrame(glide);
+      } else { setPan(livePanRef.current); setZoom(liveZoomRef.current); }
+    }
+  };
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if ((event.target as Element).closest('.atlas-controls')) return;
+    suppressClickRef.current = false;
+    const empty = !(event.target as Element).closest('.city-button');
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const start = new Map(pointers.current), points = [...pointers.current.values()];
+    const first = points[0] ?? { x: event.clientX, y: event.clientY }, second = points[1];
+    gesture.current = { start, pan: livePanRef.current, zoom: liveZoomRef.current,
+      distance: second ? Math.hypot(second.x - first.x, second.y - first.y) : 0,
+      midpoint: second ? { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 } : first,
+      mode: second ? 'pinch' : 'pending', moved: false, empty };
+    lastMoveRef.current = { x: event.clientX, y: event.clientY, at: performance.now() };
+  };
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pointers.current.has(event.pointerId)) return;
+    const previous = pointers.current.get(event.pointerId)!;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const current = gesture.current, box = event.currentTarget.getBoundingClientRect();
+    if (!current) return;
+    const now = performance.now(), last = lastMoveRef.current;
+    if (last && now > last.at) velocityRef.current = { x: (event.clientX - last.x) / (now - last.at), y: (event.clientY - last.y) / (now - last.at) };
+    lastMoveRef.current = { x: event.clientX, y: event.clientY, at: now };
+    if (pointers.current.size >= 2) {
+      current.mode = 'pinch';
+      const [a, b] = [...pointers.current.values()]; if (!a || !b) return;
+      const [startA, startB] = [...current.start.values()]; if (!startA || !startB) return;
+      const initialDistance = Math.max(2, Math.hypot(startB.x - startA.x, startB.y - startA.y));
+      const dist = Math.hypot(b.x - a.x, b.y - a.y), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const startMid = { x: (startA.x + startB.x) / 2, y: (startA.y + startB.y) / 2 };
+      const nextZoom = Math.max(1, Math.min(2.2, current.zoom * dist / initialDistance));
+      const anchorX = (startMid.x - box.left - box.width / 2 - current.pan.x) / current.zoom;
+      const anchorY = (startMid.y - box.top - box.height / 2 - current.pan.y) / current.zoom;
+      const raw = { x: mid.x - box.left - box.width / 2 - anchorX * nextZoom, y: mid.y - box.top - box.height / 2 - anchorY * nextZoom };
+      livePanRef.current = clampAtlasPan(raw, { width: box.width, height: box.height }, worldSize, nextZoom); liveZoomRef.current = nextZoom;
+      if (Math.abs(dist - initialDistance) > 6 || Math.hypot(mid.x - startMid.x, mid.y - startMid.y) > 6) current.moved = true;
+      scheduleWorldTransform(); return;
+    }
+    const start = current.start.get(event.pointerId); if (!start) return;
+    const dx = event.clientX - start.x, dy = event.clientY - start.y;
+    if (current.mode === 'pending' && Math.hypot(dx, dy) > 6) {
+      current.mode = 'drag'; current.moved = true;
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer can end during capture. */ }
+    }
+    if (current.mode === 'drag') {
+      livePanRef.current = clampAtlasPan({ x: current.pan.x + dx, y: current.pan.y + dy }, { width: box.width, height: box.height }, worldSize, liveZoomRef.current);
+      scheduleWorldTransform();
+    }
+    void previous;
+  };
+  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
+    const current = gesture.current, point = current?.start.get(event.pointerId), moved = current?.moved, wasEmpty = current?.empty;
+    if (moved) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+    } else if (!cancelled && !moved && wasEmpty && point && Math.hypot(event.clientX - point.x, event.clientY - point.y) <= 6) {
+      onEmptyTap?.(); window.dispatchEvent(new Event('atlas-empty-tap'));
+    }
+    finishPointer(event.pointerId, !cancelled && Boolean(moved));
   };
   return <>
     {v3Atlas && <nav className="atlas-controls" data-testid="atlas-controls" aria-label="舆图控制">
@@ -167,13 +264,13 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
       <button type="button" data-testid="atlas-locate" onClick={() => { const box = surface.current?.getBoundingClientRect(); const index = state.cities.findIndex((item) => item.id === selectedCity); const point = cityPosition(state, state.cities[index] ?? state.cities[0]!, index); setZoom(1); setPan(box ? clampAtlasPan({ x: worldSize.width / 2 - point[0] * worldSize.width, y: worldSize.height / 2 - point[1] * worldSize.height }, box, worldSize) : { x: 0, y: 0 }); }}>定位</button>
     </nav>}
     <div className={`map-art${v3Atlas ? ' atlas-art' : ''}`} ref={surface} data-testid={v3Atlas ? 'atlas' : undefined} data-font-ready={fontReady} data-world-width={v3Atlas ? worldSize.width : undefined} data-world-height={v3Atlas ? worldSize.height : undefined} data-season={season} onPointerLeave={() => setHovered('')}
-      onPointerDown={v3Atlas ? (event) => { if ((event.target as Element).closest('.atlas-controls')) return; suppressClickRef.current = false; const empty = !(event.target as Element).closest('.city-button'); pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }); const start = new Map(pointers.current); const points = [...pointers.current.values()]; const first = points[0] ?? { x: event.clientX, y: event.clientY }; const second = points[1]; gesture.current = { start, pan, zoom, distance: second ? Math.hypot(second.x - first.x, second.y - first.y) : 0, midpoint: second ? { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 } : first, mode: second ? 'pinch' : 'pending', moved: false, empty }; } : undefined}
-      onPointerMove={v3Atlas ? (event) => { if (!pointers.current.has(event.pointerId)) return; pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }); const current = gesture.current; const box = event.currentTarget.getBoundingClientRect(); if (!current) return; if (pointers.current.size >= 2) { current.mode = 'pinch'; const [a, b] = [...pointers.current.values()]; if (!a || !b) return; const dist = Math.hypot(b.x - a.x, b.y - a.y); const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; if (current.distance <= 2 || dist <= 2) { current.distance = dist; current.midpoint = mid; current.pan = pan; current.zoom = zoom; return; } const next = Math.max(1, Math.min(2.2, current.zoom * dist / current.distance)); const ax = mid.x - box.left - box.width / 2; const ay = mid.y - box.top - box.height / 2; setZoom(next); setPan(clampAtlasPan({ x: ax - (ax - current.pan.x) * next / current.zoom, y: ay - (ay - current.pan.y) * next / current.zoom }, box, worldSize, next)); if (Math.abs(dist - current.distance) > 8) current.moved = true; return; } const start = current.start.get(event.pointerId); if (!start) return; const dx = event.clientX - start.x, dy = event.clientY - start.y; if (Math.hypot(dx, dy) > 8) { current.mode = 'drag'; current.moved = true; try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer may have ended during capture. */ } } if (current.mode === 'drag') setPan(clampAtlasPan({ x: current.pan.x + dx, y: current.pan.y + dy }, box, worldSize, zoom)); } : undefined}
-      onPointerUp={v3Atlas ? (event) => { const current = gesture.current; const point = current?.start.get(event.pointerId); const moved = current?.moved; const wasEmpty = current?.empty; if (moved) { suppressClickRef.current = true; window.setTimeout(() => { suppressClickRef.current = false; }, 0); } else if (!moved && wasEmpty && point && Math.hypot(event.clientX - point.x, event.clientY - point.y) <= 8) { onEmptyTap?.(); window.dispatchEvent(new Event('atlas-empty-tap')); } finishPointer(event.pointerId); } : undefined}
-      onPointerCancel={v3Atlas ? (event) => { finishPointer(event.pointerId); } : undefined}
-      onLostPointerCapture={v3Atlas ? (event) => { finishPointer(event.pointerId); } : undefined}
+      onPointerDown={v3Atlas ? handlePointerDown : undefined}
+      onPointerMove={v3Atlas ? handlePointerMove : undefined}
+      onPointerUp={v3Atlas ? (event) => handlePointerUp(event) : undefined}
+      onPointerCancel={v3Atlas ? (event) => handlePointerUp(event, true) : undefined}
+      onLostPointerCapture={undefined}
       onWheel={v3Atlas ? (event) => { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); const next = Math.max(.72, Math.min(1.8, zoom + (event.deltaY < 0 ? .08 : -.08))); const ax = event.clientX - box.left - box.width / 2; const ay = event.clientY - box.top - box.height / 2; setPan({ x: ax - (ax - pan.x) * next / zoom, y: ay - (ay - pan.y) * next / zoom }); setZoom(next); } : undefined}>
-      <div className="atlas-world" style={v3Atlas ? { width: worldSize.width || '100%', height: worldSize.height || '100%', left: worldSize.width ? `calc((100% - ${worldSize.width}px) / 2)` : 0, top: worldSize.height ? `calc((100% - ${worldSize.height}px) / 2)` : 0, transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` } : undefined}>
+      <div ref={worldRef} className="atlas-world" style={v3Atlas ? { width: worldSize.width || '100%', height: worldSize.height || '100%', left: worldSize.width ? `calc((100% - ${worldSize.width}px) / 2)` : 0, top: worldSize.height ? `calc((100% - ${worldSize.height}px) / 2)` : 0, transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` } : undefined}>
       <GameCanvas state={state} selectedCity={selectedCity} {...(v3Atlas ? { layers, season } : {})} />
       <div className="city-overlay" role="group" aria-label="选择城市">
         {state.cities.map((item, index) => {

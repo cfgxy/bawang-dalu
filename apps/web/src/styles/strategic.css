@@ -18,7 +18,8 @@
 .stage-heading h2, .panel-heading h2 { font-size: 18px; }
 .map-art { position: relative; flex: 1; min-height: 168px; overflow: hidden; border: 1px solid var(--palette-47); border-radius: 4px; background: var(--palette-39); }
 .map-art canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.atlas-art { touch-action: none; overflow: hidden; background: var(--palette-12); border: 0; border-radius: 0; }
+.atlas-art, .atlas-art .city-button { touch-action: none; }
+.atlas-art { overflow: hidden; background: var(--palette-12); border: 0; border-radius: 0; }
 .atlas-art .city-overlay { pointer-events: none; }
 .atlas-art .city-button { pointer-events: auto; }
 .city-overlay, .tile-overlay { position: absolute; inset: 0; }
@@ -36,7 +37,7 @@
 .atlas-layer-menu { display: contents; gap: 3px; }
 .atlas-layers-toggle { display: none; }
 .atlas-spacer { flex: 1; }
-.atlas-world { position: absolute; inset: 0; transform-origin: center; }
+.atlas-world { position: absolute; inset: 0; transform-origin: center; will-change: transform; touch-action: none; }
 .atlas-world > .city-overlay { z-index: 2; }
 .stage-key, .map-grammar { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--muted); font-size: 12px; }
 .stage-key span { display: inline-flex; align-items: center; gap: 4px; }

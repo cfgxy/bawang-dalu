@@ -21,6 +21,7 @@ import { ResultCard, type ResultSnapshot } from './ResultCard.js';
 import { OfficerCodex } from './OfficerCodex.js';
 import { CustomFactionWizard } from './CustomFactionWizard.js';
 import { RearDelegationPanel } from './RearDelegationPanel.js';
+import { buildCombatSequence, type CombatSequence } from './combatSequence.js';
 
 const browserStorage: StorageAdapter = {
   getItem: (key) => window.localStorage.getItem(key),
@@ -99,9 +100,9 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
   </>} panelOpen={activeDock !== null} activeDock={activeDock} cityCardCollapsed={cityCardCollapsed} />;
 }
 
-function BattleScreen({ speed, feedback, ...props }: CommandsProps & { speed: ReactNode; feedback: CombatFeedback | null }) {
+function BattleScreen({ speed, feedback, sequence, onDismissFeedback, ...props }: CommandsProps & { speed: ReactNode; feedback: CombatFeedback | null; sequence: CombatSequence | null; onDismissFeedback: () => void }) {
   const view = useBattleView(props.session);
-  return <div className="layout battle-fe-layout"><section className="stage" aria-label="战术地图"><BattleStage {...props} view={view} speed={speed} feedback={feedback} /></section></div>;
+  return <div className="layout battle-fe-layout"><section className="stage" aria-label="战术地图"><BattleStage {...props} view={view} speed={speed} feedback={feedback} sequence={sequence} onDismissFeedback={onDismissFeedback} /></section></div>;
 }
 
 function Dialog({ testId, label, children, onDismiss, ending, placement = '' }: {
@@ -200,6 +201,8 @@ export function App() {
   const [dismissedSettlement, dismissSettlement] = useState(-1);
   const [speed, setSpeed] = useState<Speed>('1x');
   const [feedback, setFeedback] = useState<CombatFeedback | null>(null);
+  const [sequence, setSequence] = useState<CombatSequence | null>(null);
+  const [finalBattleHold, setFinalBattleHold] = useState<{ sessionSnapshot: Session; sequence: CombatSequence } | null>(null);
   const [strategicResult, setStrategicResult] = useState<ResultSnapshot | null>(null);
   const [sound] = useState(() => createSoundEngine(browserStorage));
   const [muted, setMuted] = useState(sound.muted);
@@ -267,6 +270,9 @@ export function App() {
     if (!session.state.battle && resultCommands.has(command.type) && next.state.step > session.state.step) {
       setStrategicResult({ command, before: session.state, after: next.state, step: next.state.step });
     }
+    const nextSequence = buildCombatSequence(session, next, command, speed);
+    setSequence(nextSequence);
+    setFinalBattleHold(nextSequence?.isFinalBlow && speed !== 'skip' ? { sessionSnapshot: session, sequence: nextSequence } : null);
     setFeedback(combatFeedback(session, next, command, speed));
     const auto = !manualAi
       && (!next.state.battle?.activeDuel || next.state.battle.activeDuel.status !== 'active')
@@ -276,6 +282,8 @@ export function App() {
   function onAi(scope: AiScope) {
     if (!session) return;
     setFeedback(null);
+    setSequence(null);
+    setFinalBattleHold(null);
     commit(scope === 'all' ? runAiUntilPlayer(session, browserStorage) : runAi(session, scope, browserStorage));
   }
   const active = state?.factions.find((item) => item.id === activeFactionId(state));
@@ -332,7 +340,7 @@ export function App() {
           <button data-testid="btn-new-game" disabled={locked} onClick={() => initialize(null)}>新游戏</button>
         </div>
       </header>
-      {state.battle && isPlayerBattle(state) ? <BattleScreen key={`${generation}-${state.battle.id}`} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} />
+      {(state.battle && isPlayerBattle(state) || finalBattleHold) ? <BattleScreen key={`${generation}-${state.battle?.id ?? finalBattleHold?.sequence.key}`} session={state.battle ? session : finalBattleHold!.sessionSnapshot} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} sequence={sequence} onDismissFeedback={() => { setSequence(null); setFeedback(null); setFinalBattleHold(null); }} />
         : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={setCityId} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
       <EventLog session={session} />
     </main>}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { previewWindAndFire } from '@bawang-dalu/core-sim';
 import type { BattleUnit, State } from '@bawang-dalu/core-sim';
 import { factionName, officerName, scenarioTitle } from './labels.js';
@@ -144,7 +144,8 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
   }
 }
 
-export function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '', intent = 'attack', selectable = new Set(), layers, season, testId = 'game-canvas', moveTiles, attackTiles, tacticTiles, dangerTiles, targetTiles, moveTo, previewPath, showDangerZone = false }: {
+const EMPTY_SET: ReadonlySet<string> = new Set();
+export const GameCanvas = memo(function GameCanvas({ state, reachable, actor = '', target = '', selectedCity = '', intent = 'attack', selectable = EMPTY_SET, layers, season, testId = 'game-canvas', moveTiles, attackTiles, tacticTiles, dangerTiles, targetTiles, moveTo, previewPath, showDangerZone = false }: {
   state: State; reachable?: ReadonlySet<string>; actor?: string; target?: string; selectedCity?: string; intent?: string; selectable?: ReadonlySet<string>; layers?: StrategicLayers; season?: StrategicSeason; testId?: string; moveTiles?: ReadonlySet<string>; attackTiles?: ReadonlySet<string>; tacticTiles?: ReadonlySet<string>; dangerTiles?: ReadonlySet<string>; targetTiles?: ReadonlySet<string>; moveTo?: Point | undefined; previewPath?: readonly Point[] | undefined; showDangerZone?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -156,10 +157,12 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
     const paint = () => {
       const { width, height } = canvas.getBoundingClientRect();
       if (!width || !height) return;
+      const paintCount = Number(canvas.dataset.paintCount ?? 0) + 1;
+      canvas.dataset.paintCount = String(paintCount);
       const ratio = window.devicePixelRatio || 1;
       canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      if (state.battle) drawBattle(ctx, state, width, height, reachable ?? new Set(), actor, target, intent, selectable, { moveTiles, attackTiles, tacticTiles, dangerTiles, targetTiles, moveTo, previewPath, showDangerZone });
+      if (state.battle) drawBattle(ctx, state, width, height, reachable ?? EMPTY_SET, actor, target, intent, selectable, { moveTiles, attackTiles, tacticTiles, dangerTiles, targetTiles, moveTo, previewPath, showDangerZone });
       else drawMap(ctx, state, width, height, selectedCity, layers, season);
     };
     const repaintAfterFontLoad = () => {
@@ -177,4 +180,4 @@ export function GameCanvas({ state, reachable, actor = '', target = '', selected
   }, [state, reachable, actor, target, selectedCity, intent, selectable, layers, season, moveTiles, attackTiles, tacticTiles, dangerTiles, targetTiles, moveTo, previewPath, showDangerZone]);
   const board = state.battle ? `${state.battle.width ?? 7}×${state.battle.height ?? 5}` : '';
   return <canvas ref={ref} data-testid={testId || undefined} role="img" aria-label={state.battle ? `${board}战术地图` : `${scenarioTitle[state.scenarioId]}战略地图`} />;
-}
+});

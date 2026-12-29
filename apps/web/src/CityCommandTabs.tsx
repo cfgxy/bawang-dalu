@@ -7,7 +7,7 @@ import { CommandButton, playerPreview } from './controls.js';
 type Action = { id: string; label: string; command: Command; preview: ReturnType<typeof playerPreview> };
 export function CityCommandTabs({ state, session, city, cityTab, setCityTab, actions, prices, amount, setAmount,
   stationed, factionId, cityId, officerId, setOfficer, withTroops, setWithTroops, transportResource,
-  setTransportResource, formationDrawer, discovered, onCommand }: {
+  setTransportResource, formationDrawer, discovered, onCommand, troopType, setTroopType }: {
   state: State; session: Session; city: City; cityTab: 'domestic' | 'military' | 'personnel';
   setCityTab: (tab: 'domestic' | 'military' | 'personnel') => void; actions: Action[];
   prices: { buyPrice: number; sellPrice: number }; amount: string; setAmount: (value: string) => void;
@@ -15,8 +15,11 @@ export function CityCommandTabs({ state, session, city, cityTab, setCityTab, act
   withTroops: boolean; setWithTroops: (value: boolean) => void; transportResource: 'food' | 'gold';
   setTransportResource: (value: 'food' | 'gold') => void; formationDrawer: ReactNode; discovered: Officer[];
   onCommand: (command: Command) => void;
+  troopType: Officer['troopType']; setTroopType: (value: Officer['troopType']) => void;
 }) {
   const item = (id: string) => actions.find((entry) => entry.id === id)!;
+  const selectedOfficer = state.officers.find(({ id }) => id === officerId);
+  const troopNames = { mobile: '骑兵', guard: '步兵', naval: '水师', archer: '弓兵' };
   return <>
     <div className="city-tabs" role="tablist" aria-label="城池分区">
       <button type="button" role="tab" data-testid="city-tab-domestic" aria-selected={cityTab === 'domestic'} aria-controls="city-tabpanel-domestic" onClick={() => setCityTab('domestic')}>内政·米市</button>
@@ -33,14 +36,17 @@ export function CityCommandTabs({ state, session, city, cityTab, setCityTab, act
       <div className="actions two">{['action-buy-food', 'action-sell-food'].map((id) => <CommandButton key={id} {...item(id)} run={() => onCommand(item(id).command)} />)}</div>
     </section>}
     {cityTab === 'military' && <section id="city-tabpanel-military" role="tabpanel" data-testid="city-tabpanel-military" className="city-tabpanel">
-      <div data-testid="military-troop-summary" className="military-troop-summary"><strong>城池预备守军池：{city.garrison} 人（守城自动补入缺编驻将）</strong><div>{stationed.map((officer) => { const cap = officerCarryCap(officer); return <span className={officer.troops < cap ? 'roster-chip under-strength' : 'roster-chip'} key={officer.id}>{officer.name} {officer.troops}/{cap}</span>; })}</div><div className="actions two"><CommandButton id="action-refill-all" label="全城一键补兵" preview={playerPreview(session, { type: 'refillCityTroops', factionId, cityId })} run={() => onCommand({ type: 'refillCityTroops', factionId, cityId })} /><CommandButton id="action-refill-officer" label="单将补满" preview={playerPreview(session, { type: 'refillCityTroops', factionId, cityId, officerId })} run={() => onCommand({ type: 'refillCityTroops', factionId, cityId, officerId })} /></div></div>
+      <div data-testid="military-troop-summary" className="military-troop-summary"><strong>城池预备守军池：{city.garrison} 人（守城自动补入缺编驻将）</strong><div>{stationed.map((officer) => { const cap = officerCarryCap(officer); return <button type="button" data-testid={`military-pick-${officer.id}`} aria-pressed={officerId === officer.id} className={officer.troops < cap ? 'roster-chip under-strength' : 'roster-chip'} key={officer.id} onClick={() => setOfficer(officer.id)}>{officer.name} · {troopNames[officer.troopType]} · {officer.troops}/{cap}</button>; })}</div><div className="actions two"><CommandButton id="action-refill-all" label="全城一键补兵" preview={playerPreview(session, { type: 'refillCityTroops', factionId, cityId })} run={() => onCommand({ type: 'refillCityTroops', factionId, cityId })} /><CommandButton id="action-refill-officer" label={selectedOfficer ? `单将补满 · ${selectedOfficer.name}（${selectedOfficer.troops}/${officerCarryCap(selectedOfficer)}）` : '单将补满 · 请选择将领'} preview={playerPreview(session, { type: 'refillCityTroops', factionId, cityId, officerId })} run={() => onCommand({ type: 'refillCityTroops', factionId, cityId, officerId })} /></div></div>
       <label className="check-field"><input type="checkbox" data-testid="input-with-troops" checked={withTroops} onChange={(event) => setWithTroops(event.currentTarget.checked)} />随身带兵调动</label>
       <label className="field">运输资源<select data-testid="input-transport-resource" value={transportResource} onChange={(event) => setTransportResource(event.currentTarget.value as 'food' | 'gold')}><option value="food">粮草</option><option value="gold">金钱</option></select></label>
-      <div className="actions two">{['action-levy-troops', 'action-assign-troops', 'action-change-troop-type', 'action-move-officer', 'action-transport-supply'].map((id) => <CommandButton key={id} {...item(id)} run={() => onCommand(item(id).command)} />)}</div>
+      <div className="troop-change-inline"><label className="field">更换兵种目标<select value={troopType} onChange={(event) => setTroopType(event.currentTarget.value as Officer['troopType'])}>{Object.entries(troopNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>{selectedOfficer?.troopType === troopType && <small>该将领当前已是此兵种，无需更换。</small>}</div>
+      <div className="actions two">{['action-levy-troops', 'action-assign-troops', 'action-change-troop-type', 'action-move-officer', 'action-transport-supply'].map((id) => <CommandButton key={id} {...item(id)} run={() => { if (id === 'action-change-troop-type' && selectedOfficer?.troopType === troopType) return; onCommand(item(id).command); }} />)}</div>
       {formationDrawer}
     </section>}
     {cityTab === 'personnel' && <section id="city-tabpanel-personnel" role="tabpanel" data-testid="city-tabpanel-personnel" className="city-tabpanel">
-      <div className="actions two">{['action-search-city', 'action-recruit-officer', 'action-reward-officer', 'action-transfer-equipment', 'action-change-troop-type'].map((id) => <CommandButton key={id} {...item(id)} run={() => onCommand(item(id).command)} />)}</div>
+      <p>当前将领：{selectedOfficer?.name ?? '请选择'} · 目标在野将领：{discovered[0]?.name ?? '暂无'} · 可调配装备 {state.equipment.length} 件（在上方选择）。</p>
+      <p>寻访 20金/10粮/15体/1令；招募 30金/10粮/1令。当前剩余 {state.factions.find(({ id }) => id === factionId)?.commandsRemaining ?? 0} 令。</p>
+      <div className="actions two">{['action-search-city', 'action-recruit-officer', 'action-reward-officer', 'action-transfer-equipment', 'action-change-troop-type'].map((id) => <CommandButton key={id} {...item(id)} run={() => { if (id === 'action-change-troop-type' && selectedOfficer?.troopType === troopType) return; onCommand(item(id).command); }} />)}</div>
       <p>
         已发现武将：{discovered.map((officer) => (
           <button type="button" key={officer.id} onClick={() => setOfficer(officer.id)}>

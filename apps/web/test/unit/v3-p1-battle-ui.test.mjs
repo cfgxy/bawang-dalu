@@ -4,6 +4,25 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { createGame, previewDuelAction, previewWindAndFire } from '@bawang-dalu/core-sim';
 import { reasonLabel } from '../../build/test/labels.js';
+import { buildCombatSequence } from '../../build/test/combatSequence.js';
+
+test('combat sequence keeps Chinese tactic names, post-action stamina, counter damage and final gate state', () => {
+  const beforeBattle = { width: 11, height: 8, units: [{ id: 'a', officerId: 'oa', x: 1, y: 2, troops: 1000, stamina: 70 }, { id: 'd', officerId: 'od', x: 3, y: 2, troops: 200, stamina: 60, morale: 74 }], gates: [{ x: 4, y: 2, gateHp: 20, maxGateHp: 20 }], traitTriggers: {} };
+  const afterBattle = { ...beforeBattle, units: [{ ...beforeBattle.units[0], troops: 860, stamina: 42 }, { ...beforeBattle.units[1], troops: 0, morale: 55 }], gates: [{ x: 4, y: 2, gateHp: 0, maxGateHp: 20 }], traitTriggers: { oa: ['red-flame'] } };
+  const previous = { state: { battle: beforeBattle, tactics: [{ id: 'tactic-fire', name: '烽火' }], officers: [{ id: 'oa', name: '周瑜', troopType: 'naval' }, { id: 'od', name: '曹仁', troopType: 'guard' }] }, eventLog: [] };
+  const next = { state: { battle: afterBattle, tactics: previous.state.tactics, officers: previous.state.officers }, eventLog: [{ type: 'event-attack-resolve', damage: 200, success: true, chainAssists: ['d'] }] };
+  const sequence = buildCombatSequence(previous, next, { type: 'battleAttack', attackerUnitId: 'a', defenderUnitId: 'gate:4,2' }, '1x');
+  assert.equal(sequence.cols, 11); assert.equal(sequence.rows, 8);
+  assert.equal(sequence.gateBroken, true); assert.equal(sequence.counterDamage, 140); assert.equal(sequence.moraleDelta, 0);
+  assert.equal(sequence.staminaAfter, 42); assert.equal(sequence.isFinalBlow, false); assert.deepEqual(sequence.triggeredTraits, ['赤焰']);
+  const unitAttack = buildCombatSequence(previous, next, { type: 'battleAttack', attackerUnitId: 'a', defenderUnitId: 'd' }, '1x');
+  assert.equal(unitAttack.moraleDelta, -19); assert.equal(unitAttack.counterDamage, 140);
+  const final = buildCombatSequence(previous, { state: { battle: null, tactics: previous.state.tactics, officers: previous.state.officers }, eventLog: next.eventLog }, { type: 'battleAttack', attackerUnitId: 'a', defenderUnitId: 'd' }, '1x');
+  assert.equal(final.isFinalBlow, true); assert.ok(final.finalBattleSnapshot);
+  const tacticNext = { state: { battle: { ...afterBattle, gates: beforeBattle.gates, units: [{ ...afterBattle.units[0], stamina: 31 }, afterBattle.units[1]] }, tactics: previous.state.tactics, officers: previous.state.officers }, eventLog: [{ type: 'event-tactic-resolve', damage: 44, success: false }] };
+  const failed = buildCombatSequence(previous, tacticNext, { type: 'battleUseTactic', unitId: 'a', targetUnitId: 'd', tacticId: 'tactic-fire' }, '2x');
+  assert.equal(failed.tacticName, '烽火'); assert.equal(failed.staminaAfter, 31); assert.match(failed.text, /烽火 · 计未成 · 尚余体力 31/);
+});
 
 test('v3 fire and wind previews expose deterministic HUD data without sampling randomness', () => {
   const state = createGame('modernized', 14);
@@ -28,6 +47,14 @@ test('battle UI uses a full-stage float menu and move-aware target flow', () => 
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /battle-fe-layout/);
   assert.doesNotMatch(app, /legacy-battle-panel/);
+  assert.match(app, /onDismissFeedback/);
+  assert.doesNotMatch(source, /setAttribute\('data-phase', 'settled'\)/);
+  assert.match(source, /event\.key === 'Escape' && sequence/);
+  const menuForecast = readFileSync(new URL('../../src/BattleFloatMenu.tsx', import.meta.url), 'utf8');
+  assert.match(menuForecast, /previewTacticForecast/);
+  assert.ok(menuForecast.includes('合法目标 {valid.length}'));
+  assert.match(menuForecast, /命中 \$\{range\}/);
+  assert.match(source, /tacticForecast\?\.factors\.map/);
   const panel = readFileSync(new URL('../../src/FormationDrawer.tsx', import.meta.url), 'utf8');
   assert.match(panel, /battle-map-preview-\$\{target\.id\}/);
 });

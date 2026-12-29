@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { previewTacticForecast } from '@bawang-dalu/core-sim';
 import type { Point, State, Tactic } from '@bawang-dalu/core-sim';
 import type { Session } from './controller.js';
 import { playerPreview } from './controls.js';
@@ -62,10 +63,18 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
     {submenu === 'tactics' ? <>
       <header><strong>计谋</strong>{button('float-menu-back', '返回', onClose)}</header>
       <div className="battle-float-options">{tactics.map((tactic) => {
-        const available = hasTacticTarget(tactic);
+        const commands = tactic.id === 'tactic-fire'
+          ? (state.battle?.tiles ?? []).map((tile) => ({ type: 'battleUseTactic' as const, unitId: actorId, tacticId: tactic.id, targetPoint: { x: tile.x, y: tile.y }, ...moveOption }))
+          : (state.battle?.units ?? []).map((unit) => ({ type: 'battleUseTactic' as const, unitId: actorId, tacticId: tactic.id, targetUnitId: unit.id, ...moveOption }));
+        const forecasts = commands.map((command) => previewTacticForecast(state, command));
+        const valid = forecasts.filter((forecast) => forecast.valid);
+        const available = valid.length > 0;
         const disabledLabel = actor && actor.stamina < tactic.staminaCost ? '体力不足' : '当前无合法目标';
-        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>体力 {tactic.staminaCost} · 射程 {tactic.range}{!available ? ` · ${disabledLabel}` : ''}</small></>, () => onChooseTactic(tactic.id), !available, disabledLabel);
-      })}{button('float-tactic-wind', '借风 ▸', onWind, !windPreview.valid)}</div>
+        const chances = valid.map((forecast) => forecast.chance).filter((chance): chance is number => chance !== null);
+        const range = chances.length ? `${Math.min(...chances)}%–${Math.max(...chances)}%` : '必中 100%';
+        const reason = valid.length ? '' : forecasts.find((forecast) => forecast.reason)?.reason;
+        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>体力 {tactic.staminaCost} · 射程 {tactic.range} · 合法目标 {valid.length} · {available ? `命中 ${range}` : reason ? reasonLabel(reason) : disabledLabel}</small></>, () => onChooseTactic(tactic.id), !available, disabledLabel);
+      })}{button('float-tactic-wind', <><b>借风 ▸</b><small>必成 · 改换风向</small></>, onWind, !windPreview.valid)}</div>
     </> : submenu === 'wind-directions' ? <>
       <header><strong>借风</strong>{button('float-menu-back', '返回', onClose)}</header>
       <div className="battle-float-options">{(['n', 'e', 's', 'w'] as const).map((direction, index) => { const check = playerPreview(session, { type: 'battleBorrowWind', unitId: actorId, direction, ...moveOption }); return <span title={check.valid ? undefined : reasonLabel(check.reason)} key={direction}>{button(`float-wind-${direction}`, ['北 ↑', '东 →', '南 ↓', '西 ←'][index], () => onWindDirection(direction), !check.valid, check.reason)}</span>; })}</div>
