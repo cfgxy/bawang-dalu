@@ -7,6 +7,7 @@ import { cityFrontStatus, cityPosition, cityRank, rankLabel } from './strategicM
 import { factionName } from './labels.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
+import type { WorldNews } from './worldNews.js';
 
 function CitySummary({ state, city, id, cardRef, position }: {
   state: State; city: City; id: string; cardRef?: RefObject<HTMLElement | null>; position?: readonly [number, number];
@@ -74,8 +75,8 @@ function placeCard(surface: HTMLElement, anchor: HTMLElement, card: HTMLElement,
   return closest ? relative(closest.left, closest.top) : null;
 }
 
-export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, summaryHost }: {
-  state: State; selectedCity: string; onCity: (id: string) => void; onEmptyTap?: () => void; locked: boolean; summaryHost: HTMLDivElement | null;
+export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, summaryHost, news = null }: {
+  state: State; selectedCity: string; onCity: (id: string) => void; onEmptyTap?: () => void; locked: boolean; summaryHost: HTMLDivElement | null; news?: WorldNews | null;
 }) {
   const [hovered, setHovered] = useState('');
   const [focused, setFocused] = useState('');
@@ -100,6 +101,9 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
   const lastMoveRef = useRef<{ x: number; y: number; at: number } | null>(null);
   const card = useRef<HTMLElement>(null);
   const id = useId();
+  const [newsVisible, setNewsVisible] = useState(Boolean(news));
+  useEffect(() => { setNewsVisible(Boolean(news)); if (!news) return; const timer = window.setTimeout(() => setNewsVisible(false), window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 700 : 1200); return () => window.clearTimeout(timer); }, [news]);
+  useEffect(() => { const clear = () => setNewsVisible(false); window.addEventListener('atlas-clear-news', clear); return () => window.removeEventListener('atlas-clear-news', clear); }, []);
   useLayoutEffect(() => { committedPanRef.current = pan; livePanRef.current = pan; liveZoomRef.current = zoom; }, [pan, zoom]);
   const scheduleWorldTransform = () => {
     if (rafIdRef.current !== null) return;
@@ -272,6 +276,7 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
       onWheel={v3Atlas ? (event) => { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); const next = Math.max(.72, Math.min(1.8, zoom + (event.deltaY < 0 ? .08 : -.08))); const ax = event.clientX - box.left - box.width / 2; const ay = event.clientY - box.top - box.height / 2; setPan({ x: ax - (ax - pan.x) * next / zoom, y: ay - (ay - pan.y) * next / zoom }); setZoom(next); } : undefined}>
       <div ref={worldRef} className="atlas-world" style={v3Atlas ? { width: worldSize.width || '100%', height: worldSize.height || '100%', left: worldSize.width ? `calc((100% - ${worldSize.width}px) / 2)` : 0, top: worldSize.height ? `calc((100% - ${worldSize.height}px) / 2)` : 0, transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` } : undefined}>
       <GameCanvas state={state} selectedCity={selectedCity} {...(v3Atlas ? { layers, season } : {})} />
+      {news && newsVisible && <svg className="world-news-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="news-arrow" markerWidth="5" markerHeight="5" refX="3" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5Z" /></marker></defs>{news.arrows.map((arrow) => { const from = state.cities.find((item) => item.id === arrow.fromCityId), to = state.cities.find((item) => item.id === arrow.toCityId); if (!from || !to) return null; const a = cityPosition(state, from, state.cities.indexOf(from)), b = cityPosition(state, to, state.cities.indexOf(to)); return <line key={`${arrow.fromCityId}-${arrow.toCityId}`} x1={a[0] * 100} y1={a[1] * 100} x2={b[0] * 100} y2={b[1] * 100} />; })}{news.pulse && (() => { const city = state.cities.find((item) => item.id === news.pulse!.cityId); if (!city) return null; const point = cityPosition(state, city, state.cities.indexOf(city)); return <circle cx={point[0] * 100} cy={point[1] * 100} r="2.4" />; })()}</svg>}
       <div className="city-overlay" role="group" aria-label="选择城市">
         {state.cities.map((item, index) => {
           const [x, y] = cityPosition(state, item, index);

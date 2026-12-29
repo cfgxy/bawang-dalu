@@ -40,6 +40,7 @@
   .shell:not(:has(.tactical-art)) .inspector[data-city-collapsed="true"] .city-overview, .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-roster { display: none; }
   .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .section-caption,
   .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-facts-detail,
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .food-horizon,
   .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .national-quick-dispatch,
   .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .strategic-fields { display: none; }
   .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-overview { display: grid; gap: 2px; padding: 1px; }
@@ -106,9 +107,15 @@
   .ruler-map .city-button.national { min-width: 28px; min-height: 24px; font-size: 11px; }
   .faction-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .newgame.step-1 .ruler-dossier .faction-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .newgame.step-1 .intro-actions { position: fixed; z-index: 30; right: 6px; bottom: max(4px, env(safe-area-inset-bottom)); left: 6px; padding: 4px; background: var(--surface); border: 1px solid var(--bronze); }
+  .newgame.step-1 { padding-bottom: 58px; }
   .newgame .faction-choice { min-width: 0; }
   .newgame .faction-choice strong { display: block; flex: 1; width: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .intro-settings { grid-template-columns: 1fr; }
+  .intro:has(.newgame-rules) .intro-settings { grid-template-columns: minmax(0, 1fr); }
+  .intro-settings > fieldset { min-width: 0; }
+  .intro-settings .actions.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .intro-settings .actions.two button { min-width: 0; width: 100%; white-space: normal; }
   .newgame-rules { grid-template-columns: 1fr; }
   .codex-controls { grid-template-columns: 1fr; }
   .codex-controls [data-testid=codex-filter] { grid-template-columns: repeat(2, minmax(0, 1fr)); }

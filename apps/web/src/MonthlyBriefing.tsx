@@ -13,8 +13,8 @@ function ReportList({ items, empty }: { items: string[]; empty: string }) {
   </>;
 }
 
-export function MonthlyBriefing({ briefing, detailsRef }: { briefing: Briefing; detailsRef: Ref<HTMLDetailsElement> }) {
-  return <section data-testid="monthly-brief"><details className="monthly-briefing" data-testid="monthly-briefing" ref={detailsRef}>
+export function MonthlyBriefing({ briefing, detailsRef, onOpenChronicle }: { briefing: Briefing; detailsRef: Ref<HTMLDetailsElement>; onOpenChronicle?: () => void }) {
+  return <section data-testid="monthly-brief"><button type="button" data-testid="btn-recent-chronicle" onClick={onOpenChronicle}>近三月战报</button><details className="monthly-briefing" data-testid="monthly-briefing" ref={detailsRef}>
     <summary>月度天下军情简报 <span className="muted">· {briefing.count} 项</span></summary>
     <section><h3>本月结论</h3><p>{briefing.conclusion}</p></section>
     <section><h3>领土变化</h3><ReportList items={briefing.territory} empty="本期暂无城池易手。" /></section>

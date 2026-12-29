@@ -38,8 +38,8 @@ function illustration(scene: string) {
   </svg>;
 }
 
-export function ResultCard({ result, onCommand, onReselect, onDismiss }: {
-  result: ResultSnapshot; onCommand: (command: Command) => void; onReselect: () => void; onDismiss: () => void;
+export function ResultCard({ result, onCommand, onReselect, onDismiss, onNextStep }: {
+  result: ResultSnapshot; onCommand: (command: Command) => void; onReselect: () => void; onDismiss: () => void; onNextStep: (dock: 'personnel' | 'military') => void;
 }) {
   const { command, before, after, step } = result;
   const category = categories[command.type] ?? { id: 'other', title: '用计' };
@@ -56,6 +56,11 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss }: {
     ? [...after.events].reverse().find((event) => event.type === 'event-search-empty' && event.step === step)
     : undefined;
   const searchCityName = typeof searchEvent?.clueCityId === 'string' ? after.cities.find(({ id }) => id === searchEvent.clueCityId)?.name : undefined;
+  const foundOfficer = command.type === 'searchCity' && after.events.some((event) => event.type === 'event-officer-discovered' && event.step === step);
+  const nextStep = command.type === 'searchCity' && (foundOfficer || searchCityName) ? { label: '去人事招贤', dock: 'personnel' as const }
+    : command.type === 'recruitOfficer' ? { label: '前往军备补兵', dock: 'military' as const }
+      : command.type === 'levyTroops' ? { label: '全城一键补兵', dock: 'military' as const }
+        : command.type === 'refillCityTroops' ? { label: '去编队出征', dock: 'military' as const } : null;
   return <section className="result-card" data-testid="result-card" data-scene={category.id} data-step={step} aria-label="指令结果">
     <div className="result-art">{illustration(category.id)}{officer && <OfficerPortrait officer={officer} size={56} />}</div>
     <div className="result-copy"><div className="result-heading"><strong>{category.title} · {commandLabel(command.type)}</strong><button type="button" data-testid="result-dismiss" aria-label="收起结果" onClick={onDismiss}>收起</button></div>
@@ -68,6 +73,7 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss }: {
       {repeatEligible ? <><button type="button" data-testid="repeat-command" disabled={!repeat.repeatable} onClick={() => onCommand(command)}>再行此令</button>
         {!repeat.repeatable && <p className="repeat-reason" data-testid="repeat-reason">不可重复：{repeat.reason}</p>}</>
         : <button type="button" data-testid="reselect-command" onClick={onReselect}>重新选择</button>}
+      {nextStep && <button type="button" data-testid="result-next-step" onClick={() => onNextStep(nextStep.dock)}>{nextStep.label}</button>}
     </div>
   </section>;
 }

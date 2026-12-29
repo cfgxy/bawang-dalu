@@ -2,13 +2,13 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   activeFormation, computeAttackTilesFrom, computeBattleRanges, computeMovementPath, computeReachableTiles,
-  computeTacticRangeTiles, derivedOfficerAttributes, previewAttackForecast, previewTacticForecast, previewWindAndFire,
+  computeTacticRangeTiles, derivedOfficerAttributes, previewAttackForecast, previewTacticForecast, previewWindAndFire, traitIdForOfficer,
 } from '@bawang-dalu/core-sim';
 import type { Command, CommandPreview, FormationId, PendingDuel, Point, State } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, type Speed, playerPreview } from './controls.js';
 import { GameCanvas, pointKey, unitName } from './GameCanvas.js';
-import { battleLabel, formationLabel, formationPosture, percentage, reasonLabel, statusLabel, tacticEffect, terrainLabel, troopLabel, troopTraits } from './labels.js';
+import { battleLabel, formationLabel, formationPosture, percentage, reasonLabel, statusLabel, tacticEffect, terrainLabel, troopLabel, troopTraits, traitDescription, traitLabel } from './labels.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { BattleFloatMenu, type BattleAction, type BattleMenuPhase, type BattleSubmenu } from './BattleFloatMenu.js';
@@ -280,10 +280,13 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback, s
   const actingOfficers = battle.units.filter((unit) => unit.factionId === battle.activeFactionId && unit.officerId && unit.troops > 0 && !unit.eliminated);
   const formation = activeFormation(battle, battle.activeFactionId, battle.commanderIds?.[battle.activeFactionId]);
   const unitTarget = battle.units.find((unit) => unit.id === view.targetId);
+  const statusOfficerId = actor?.officerId ?? unitTarget?.officerId;
+  const statusTrait = statusOfficerId ? traitIdForOfficer(statusOfficerId) : null;
   return <>
     <div className="stage-heading"><div><span className="eyebrow">战术地图</span><h2>{state.cities.find(({ id }) => id === battle.targetCityId)?.name} · {battleLabel[battle.type]}</h2><div className="battle-context"><span data-testid="battle-map-template">一城一图 · {state.cities.find(({ id }) => id === battle.targetCityId)?.name}</span></div></div>
       <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span><div className="wind-strip"><span data-testid="wind-now" data-dir={wind.effectiveWind ?? 'e'}>风 {wind.effectiveWind === 'n' ? '向北吹 ↑' : wind.effectiveWind === 's' ? '向南吹 ↓' : wind.effectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span><span data-testid="wind-next">下轮 {wind.nextEffectiveWind === 'n' ? '北风' : wind.nextEffectiveWind === 's' ? '南风' : wind.nextEffectiveWind === 'w' ? '西风' : '东风'}</span><span data-testid="supply-left">攻方军粮 {battle.attackerSupply ?? 0}</span>{battle.type === 'siege' && <span data-testid="defender-supply-left">守方城粮 {battle.defenderSupply ?? 0}</span>}<span data-testid="supply-next-cost">预计耗粮 {wind.projectedNextSupplyCost}</span></div>{speed}</div>
     </div>
+    {statusTrait && statusOfficerId && <p className="battle-trait-status" data-testid="battle-trait-status"><strong>{traitLabel[statusTrait]}</strong>：{traitDescription[statusTrait]}（{(battle.traitTriggers?.[statusOfficerId] ?? []).includes(statusTrait) ? '已触发' : '本战尚可用'}）</p>}
     {battle.type === 'siege' && (battle.gates?.length ?? 0) > 0 && <div className="gate" data-testid="battle-gate-hp" data-hp={battle.gateDefense}><span>城门耐久 {battle.gateDefense}</span><progress aria-label="城门耐久" value={battle.gateDefense} max={state.cities.find(({ id }) => id === battle.targetCityId)?.defense || 1} /></div>}
     {view.uiPhase === 'target_select' && <div className="battle-target-banner" data-testid="battle-target-banner">选择{view.action === 'attack' ? '攻击' : view.action === 'tactic' ? '施计' : view.action === 'duel' ? '单挑' : '灭火'}目标 · <button type="button" onClick={() => view.setPhase('action_menu')}>返回</button></div>}
     <div className="map-art tactical-art" data-testid={`battle-map-${battle.targetCityId}`}>

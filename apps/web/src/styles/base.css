@@ -171,6 +171,23 @@ button.primary:hover:not(:disabled) { background: var(--palette-53); }
 
 .monthly-briefing ul { padding-inline-start: 1.25em; }
 
+.world-news-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 4; }
+.world-news-overlay line { stroke: var(--enemy); stroke-width: .42; stroke-dasharray: 1.4 1; marker-end: url(#news-arrow); animation: news-route 1.2s ease-out both; }
+.world-news-overlay marker path { fill: var(--enemy); }
+.world-news-overlay circle { fill: none; stroke: var(--gold); stroke-width: .6; animation: news-pulse 1.2s ease-out both; }
+.world-news-bar { position: absolute; z-index: 15; top: 44px; right: 8px; left: 8px; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--bronze); background: var(--surface); font-size: 12px; }
+.world-news-bar span { flex: 1; min-width: 0; }
+.world-news-bar button, .focus-pill { min-height: 30px; padding: 3px 8px; font-size: 12px; }
+.focus-pill { border-radius: 999px; }
+.chronicle-month, .ending-chronicle { padding: 8px 0; border-top: 1px solid var(--line); }
+.chronicle-month h3, .ending-chronicle h3 { margin: 3px 0 6px; font-size: 14px; }
+.chronicle-month ul, .ending-chronicle ol { margin: 3px 0; padding-inline-start: 1.5em; }
+.battle-trait-status { margin: 4px 0; padding: 4px 7px; border-left: 3px solid var(--gold); background: var(--surface); font-size: 12px; }
+.settlement-banner small { flex-basis: 100%; font-size: 11px; }
+@keyframes news-route { from { opacity: .15; stroke-dashoffset: 16; } to { opacity: .9; stroke-dashoffset: 0; } }
+@keyframes news-pulse { from { opacity: .9; r: .4; } to { opacity: 0; r: 4.5; } }
+@media (prefers-reduced-motion: reduce) { .world-news-overlay line, .world-news-overlay circle { animation: none; } .world-news-overlay line { opacity: .8; } .world-news-overlay circle { opacity: .8; r: 2.4; } }
+
 .monthly-briefing li + li { margin-top: 3px; }
 
 .turn-footer button:not(:disabled) { background: var(--palette-29); color: var(--palette-52); border-color: var(--palette-07); min-width: 104px; }

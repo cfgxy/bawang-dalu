@@ -5,6 +5,9 @@ import type { Command, GameOptions, GameRules, RuleMode, ScenarioId, SimEvent } 
 import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayer, runCommand, saveSession, startSession } from './controller.js';
 import { buildMonthlyBriefing } from './briefing.js';
+import { buildRecentChronicle, extractTurnWorldNews, type WorldNews } from './worldNews.js';
+import { buildEndingChronicle, formatChronicleText } from './chronicle.js';
+import type { OpeningPlan } from './GameGuide.js';
 import type { LoadResult, SaveResult, Session, StorageAdapter } from './controller.js';
 import { BattleStage, combatFeedback, DuelMatchup, useBattleView, type CombatFeedback } from './BattleView.js';
 import { StrategicMap } from './StrategicMap.js';
@@ -44,10 +47,11 @@ function Layout({ stage, panel, panelOpen = false, activeDock = null, cityCardCo
     <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} data-city-collapsed={cityCardCollapsed} data-active-dock={activeDock ?? 'none'} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
 }
 
-function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, ...props }: CommandsProps & {
+function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, news, onOpenChronicle, focus, onClearFocus, ...props }: CommandsProps & {
   cityId: string; onCity: (id: string) => void; speed: ReactNode; settlement?: SimEvent; onDismissSettlement: () => void;
   manualAi: boolean; onManualAi: (enabled: boolean) => void;
   result: ResultSnapshot | null; onResultDismiss: () => void; onReselect: () => void;
+  news: WorldNews | null; onOpenChronicle: () => void; focus: string; onClearFocus: () => void;
 }) {
   const { state, ending, eventLog } = props.session;
   const briefingRef = useRef<HTMLDetailsElement>(null);
@@ -78,9 +82,12 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     <div className="stage-heading"><div><span className="eyebrow">战略地图</span><h2>{scenarioTitle[state.scenarioId]}</h2></div><div className="stage-tools"><span className="tag">{state.cities.length} 座城池</span>{briefing && <button type="button" data-testid="btn-briefing-jump" disabled={Boolean(ending)} onClick={jumpToBriefing}>军情 {briefing.count} 项</button>}{speed}</div></div>
     {settlement && <div className="settlement-banner" data-testid="battle-settlement-banner" role="status">
       <span>{narrate(settlement, state)}</span><button data-testid="btn-dismiss-settlement" disabled={Boolean(ending)} onClick={onDismissSettlement}>收起</button>
+      {settlement.type === 'event-battle-settlement' && (() => { const recent = props.session.eventLog.filter((entry) => entry.step >= settlement.step); const captives = recent.filter((entry) => entry.type === 'event-unit-captured').length; const fallen = recent.filter((entry) => entry.type === 'event-unit-killed').length; const playerUpgrade = state.events.some((entry) => entry.type === 'event-upgrade-unlock' && entry.step >= settlement.step && state.officers.some((officer) => officer.id === entry.officerId && officer.factionId === player?.id)); return <small data-testid="battle-settlement-highlights">战损：攻方 {typeof settlement.attackerLosses === 'number' ? settlement.attackerLosses : '未记'}、守方 {typeof settlement.defenderLosses === 'number' ? settlement.defenderLosses : '未记'}；本战俘虏 {captives} 名、将领退场 {fallen} 人。{playerUpgrade ? ' 将领升级带兵上限提升，可在城池补兵。' : ''}</small>; })()}
     </div>}
-    {result && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} />}
-    <StrategicMap state={state} selectedCity={city.id} onCity={(id) => { setCityCardCollapsed(false); onCity(id); }} onEmptyTap={() => { setActiveDock(null); setCityCardCollapsed(true); }} locked={Boolean(ending)} summaryHost={summaryHost} />
+    {focus && <button type="button" className="focus-pill" data-testid="focus-pill" onClick={onClearFocus}>焦点：{focus} · 清除</button>}
+    {news && <aside className="world-news-bar" data-testid="world-news-bar"><span>{news.summary} · {news.impact}</span><button type="button" onClick={() => document.querySelector<HTMLButtonElement>(`[data-testid="city-btn-${news.focusCityId}"]`)?.click()}>定位</button><button type="button" data-testid="btn-recent-chronicle" onClick={onOpenChronicle}>近三月战报</button><button type="button" onClick={() => window.dispatchEvent(new Event('atlas-clear-news'))}>收起</button></aside>}
+    {result && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} onNextStep={(dock) => setActiveDock(dock)} />}
+    <StrategicMap state={state} selectedCity={city.id} news={news} onCity={(id) => { setCityCardCollapsed(false); onCity(id); }} onEmptyTap={() => { setActiveDock(null); setCityCardCollapsed(true); }} locked={Boolean(ending)} summaryHost={summaryHost} />
     <div className="stage-key" aria-label="势力图例">
       {state.factions.filter(({ ended }) => !ended).map(({ id, name }) => <span key={id}><FactionEmblem factionId={id} name={name} size={19} {...(state.customFactionMeta ? { customMeta: state.customFactionMeta } : {})} />{name}</span>)}
       <span><FactionEmblem factionId={null} name="中立" size={19} />中立</span>
@@ -94,11 +101,11 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     <button className="city-card-expand" type="button" data-testid="btn-city-card-expand" disabled={Boolean(ending)} onClick={() => setCityCardCollapsed(false)}>{city.name} ▾</button>
     <button className="drawer-close" type="button" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起命令</button>
     {activeDock === 'diplomacy' && <section className="dock-content" data-dock-content="diplomacy"><h2>外交与俘虏</h2><p>查看势力关系、停战协定与俘虏处置。</p><button data-testid="dock-open-diplomacy" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览外交</button></section>}
-    {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}{state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}<RearDelegationPanel session={props.session} onCommand={props.onCommand} /><button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
+    {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} onOpenChronicle={onOpenChronicle} />}{state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}<RearDelegationPanel session={props.session} onCommand={props.onCommand} /><button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
     {activeDock === 'domestic' && <section className="dock-content" data-dock-content="domestic"><h2>城池内政与米市</h2><p>发展农田、商贸、安抚、城防、买卖粮草、批量内政与委任。</p></section>}
     {activeDock === 'personnel' && <section className="dock-content" data-dock-content="personnel"><h2>寻访名士</h2><p>登庸、赏赐、调将与装备调配。</p></section>}
     {activeDock === 'military' && <section className="dock-content" data-dock-content="military"><h2>征募守军</h2><p>编兵、改兵种、运输补给与多将编队出征。</p></section>}
-    {activeDock !== 'diplomacy' && activeDock !== 'intel' && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} onCollapseCityCard={() => setCityCardCollapsed(true)} hideEndTurn />}
+    {activeDock !== 'diplomacy' && activeDock !== 'intel' && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} onCollapseCityCard={() => setCityCardCollapsed(true)} onOpenRearDelegation={() => setActiveDock('intel')} hideEndTurn />}
   </>} panelOpen={activeDock !== null} activeDock={activeDock} cityCardCollapsed={cityCardCollapsed} />;
 }
 
@@ -205,6 +212,9 @@ export function App() {
   const [feedback, setFeedback] = useState<CombatFeedback | null>(null);
   const [sequence, setSequence] = useState<CombatSequence | null>(null);
   const [finalBattleHold, setFinalBattleHold] = useState<{ sessionSnapshot: Session; sequence: CombatSequence } | null>(null);
+  const [worldNews, setWorldNews] = useState<WorldNews | null>(null);
+  const [chronicleOpen, setChronicleOpen] = useState(false);
+  const [openingFocus, setOpeningFocus] = useState<OpeningPlan | null>(null);
   const [strategicResult, setStrategicResult] = useState<ResultSnapshot | null>(null);
   const [sound] = useState(() => createSoundEngine(browserStorage));
   const [muted, setMuted] = useState(sound.muted);
@@ -326,7 +336,9 @@ export function App() {
     const auto = !manualAi
       && (!next.state.battle?.activeDuel || next.state.battle.activeDuel.status !== 'active')
       && (command.type === 'endFactionTurn' || command.type === 'battleEndTurn' || command.type === 'battleRespondDuel');
-    commit(auto ? runAiUntilPlayer(next, browserStorage) : next, cue);
+    const resolved = auto ? runAiUntilPlayer(next, browserStorage) : next;
+    if (command.type === 'endFactionTurn') setWorldNews(extractTurnWorldNews(resolved.state, resolved.eventLog, session.eventLog.length));
+    commit(resolved, cue);
   }
   function onAi(scope: AiScope) {
     if (!session) return;
@@ -362,7 +374,7 @@ export function App() {
   return <div className="application" style={{ '--motion-ms': `${speedMs[speed]}ms` } as CSSProperties} onClickCapture={(event) => {
     if (event.target instanceof Element && event.target.closest('button:not(:disabled):not([data-testid="btn-audio-mute"])')) sound.play('uiClick');
   }}>
-    {!session || !state ? <>{entryScreen === 'title' ? <TitleScreen muted={muted} onMute={() => changeAudio(() => sound.setMuted(!muted))} onAudioSettings={() => setAudioOpen(true)} onNewGame={() => { setEntryScreen('new-game'); setNewGameStep(1); }} onOpen={openDrawer} onCustomFaction={() => setCustomFactionOpen(true)} /> : <NewGame seed={seed} seedValid={seedValid} mode={draftMode} step={newGameStep} playerFactionId={draftFaction} onFaction={setDraftFaction} onStep={setNewGameStep} onBackTitle={() => setEntryScreen('title')} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} />}</> : <main className="shell">
+    {!session || !state ? <>{entryScreen === 'title' ? <TitleScreen muted={muted} onMute={() => changeAudio(() => sound.setMuted(!muted))} onAudioSettings={() => setAudioOpen(true)} onNewGame={() => { setEntryScreen('new-game'); setNewGameStep(1); }} onOpen={openDrawer} onCustomFaction={() => setCustomFactionOpen(true)} /> : <NewGame seed={seed} seedValid={seedValid} mode={draftMode} step={newGameStep} playerFactionId={draftFaction} onFaction={setDraftFaction} onStep={setNewGameStep} onBackTitle={() => setEntryScreen('title')} gameRules={draftGameRules} onGameRules={setDraftGameRules} onSeed={setSeed} onMode={setDraftMode} onOpen={openDrawer} onStart={start} onCustomFaction={() => setCustomFactionOpen(true)} onPlan={setOpeningFocus} />}</> : <main className="shell">
       <header className={`hud${hudCollapsed ? ' is-collapsed' : ''}`} data-testid="hud-bar">
         <button className="hud-expand" type="button" data-testid="btn-hud-expand" aria-expanded={!hudCollapsed} disabled={locked} onClick={() => setHudCollapsed(false)}>顶栏 ▾</button>
         <div className="brand"><span className="eyebrow">三国策略</span><strong>汉末风云</strong></div>
@@ -403,7 +415,7 @@ export function App() {
         </div>
       </header>
       {(state.battle && isPlayerBattle(state) || finalBattleHold) ? <BattleScreen key={`${generation}-${state.battle?.id ?? finalBattleHold?.sequence.key}`} session={state.battle ? session : finalBattleHold!.sessionSnapshot} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} sequence={sequence} onDismissFeedback={() => { setSequence(null); setFeedback(null); setFinalBattleHold(null); }} />
-        : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={(id) => { sound.play('citySelect'); setCityId(id); }} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
+        : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={(id) => { sound.play('citySelect'); setCityId(id); }} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} news={worldNews} onOpenChronicle={() => setChronicleOpen(true)} focus={openingFocus?.title ?? ''} onClearFocus={() => setOpeningFocus(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
       <EventLog session={session} />
     </main>}
     {drawer === 'dashboard' && session && !locked && <Dialog testId="modal-dashboard" label="行军总览" onDismiss={closeDrawer} placement="dashboard-dialog">
@@ -414,6 +426,7 @@ export function App() {
     {drawer === 'codex' && !locked && <Dialog testId="modal-codex" label="群英图鉴" onDismiss={closeDrawer} placement="codex-dialog"><div className="panel-heading"><h2>群英图鉴</h2><button type="button" onClick={closeDrawer}>关闭</button></div><OfficerCodex mode={state ? 'ingame' : 'archive'} {...(state && player ? { state, viewerFactionId: player.id } : {})} /></Dialog>}
     {customFactionOpen && !session && <CustomFactionWizard gameRules={draftGameRules} onClose={() => setCustomFactionOpen(false)} onStart={(customFaction) => start({ scenarioId: 'national-campaign', gameRules: draftGameRules, customFaction })} />}
     {audioOpen && <Dialog testId="modal-audio" label="乐律与音效" onDismiss={closeAudio} placement="audio-dialog">{audioControls}</Dialog>}
+    {chronicleOpen && session && <Dialog testId="modal-chronicle" label="近三月天下战报" onDismiss={() => setChronicleOpen(false)}><div className="panel-heading"><h2>近三月天下战报</h2><button type="button" onClick={() => setChronicleOpen(false)}>关闭</button></div>{buildRecentChronicle(session.state, session.eventLog).map((month) => <section className="chronicle-month" key={month.label}><h3>{month.label}</h3>{month.events.length ? <ul>{month.events.map((entry, index) => <li key={index}>{entry}</li>)}</ul> : <p>本月暂无关键变动。</p>}</section>)}</Dialog>}
     {drawer === 'load' && !locked && <Dialog testId="modal-save-load" label="存档与读档" onDismiss={closeDrawer} placement="save-drawer">
       <div className="panel-heading"><div><span className="eyebrow">战地档案</span><h2>存档与读档</h2></div><button data-testid="btn-close-save-load" onClick={closeDrawer}>关闭</button></div>
       <p>手动存档独立于月初轮存。导入或导出 JSON 不会覆盖浏览器存档。</p>
@@ -454,6 +467,7 @@ export function App() {
       <p>{player.name}{ending === 'unification' ? '赢得最终胜利。' : '失去最后的城池。'}</p>
       <dl className="ending-stats"><div><dt>耗月</dt><dd>{1 + state.events.filter(({ type }) => type === 'event-month-open').length}</dd></div><div><dt>执行命令数</dt><dd>{state.step}</dd></div>
         <div><dt>控制城池</dt><dd>{state.cities.filter(({ factionId }) => factionId === player.id).length}</dd></div><div><dt>撤销审计</dt><dd>{state.undoAudit.length} 次</dd></div></dl>
+      {(() => { const chronicle = buildEndingChronicle(state, session.eventLog, ending); return <section className="ending-chronicle" data-testid="ending-chronicle"><h3>{chronicle.title} · 演义纪事</h3><ol>{chronicle.milestones.map((line, index) => <li key={index}>{line}</li>)}</ol><button type="button" data-testid="btn-export-chronicle" onClick={() => { const url = URL.createObjectURL(new Blob([formatChronicleText(chronicle)], { type: 'text/plain;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = '汉末风云-演义纪事.txt'; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); }}>导出演义纪事</button></section>; })()}
       <button className="primary" data-testid="ending-new-game" onClick={() => initialize(null)}>返回新游戏</button>
     </Dialog>}
   </div>;
