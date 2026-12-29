@@ -3,10 +3,6 @@ import type { GameOptions, RuleMode, State, DerivedAttributes } from './types.js
 
 export { SCENARIO_START_YEAR };
 
-export function createSliceScenario(ruleMode: RuleMode = 'classic', seed = 1, options: GameOptions = {}): State {
-  return createNationalGame(ruleMode, seed, options);
-}
-
 export function listScenarios() {
   return [{ id: 'national-campaign', cityCount: 24, factionCount: 6 }] as const;
 }

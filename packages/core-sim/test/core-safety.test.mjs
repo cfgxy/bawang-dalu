@@ -58,6 +58,76 @@ test('invalid and out-of-bounds commands preserve state identity, digest, and PR
   assert.equal(outside.state.prng.cursor, battleCursor);
 });
 
+test('battle geometry rejects unsafe dimensions and tile coordinates', () => {
+  const battleState = () => apply(createGame('modernized', 61), {
+    type: 'dispatchExpedition', factionId: player, sourceCityId: 'city-001', targetCityId: 'city-016', commanderId: 'officer-001', troops: 200,
+  });
+  for (const value of [0, -1, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    for (const field of ['width', 'height']) {
+      const state = structuredClone(battleState());
+      state.battle[field] = value;
+      assert.ok(validateStateInvariants(state).errors.includes(`invalid battle ${field}`), `${field}=${value} must be rejected`);
+    }
+  }
+  for (const [axis, value] of [['x', -1], ['y', -1], ['x', 1.5], ['y', NaN]]) {
+    const state = structuredClone(battleState());
+    state.battle.tiles[0][axis] = value;
+    assert.ok(validateStateInvariants(state).errors.some((error) => error.startsWith('invalid battle tile ')), `${axis}=${value} must be rejected`);
+  }
+  for (const field of ['width', 'height']) {
+    const state = structuredClone(battleState());
+    state.battle.tiles[0][field === 'width' ? 'x' : 'y'] = state.battle[field];
+    assert.ok(validateStateInvariants(state).errors.some((error) => error.startsWith('invalid battle tile ')), `${field} boundary must be rejected`);
+  }
+});
+
+test('battle unit, gate, and camp coordinates must reference tiles and living units cannot overlap', () => {
+  const battleState = () => apply(createGame('modernized', 62), {
+    type: 'dispatchExpedition', factionId: player, sourceCityId: 'city-001', targetCityId: 'city-016', commanderId: 'officer-001', troops: 200,
+  });
+  for (const [axis, value] of [['x', NaN], ['y', 1.5], ['x', -1]]) {
+    const state = structuredClone(battleState());
+    state.battle.units[0][axis] = value;
+    assert.ok(validateStateInvariants(state).errors.some((error) => error.startsWith('invalid battle unit position ')), `${axis}=${value} must be rejected`);
+  }
+  for (const field of ['width', 'height']) {
+    const state = structuredClone(battleState());
+    state.battle.units[0][field === 'width' ? 'x' : 'y'] = state.battle[field];
+    assert.ok(validateStateInvariants(state).errors.some((error) => error.startsWith('invalid battle unit position ')), `${field} boundary must be rejected`);
+  }
+  {
+    const state = structuredClone(battleState());
+    const [first, second] = state.battle.units.filter((unit) => unit.troops > 0 && !unit.eliminated);
+    second.x = first.x; second.y = first.y;
+    assert.ok(validateStateInvariants(state).errors.some((error) => error.startsWith('overlapping living battle units ')));
+  }
+  for (const mutate of [
+    (gate) => { gate.gateHp = -1; },
+    (gate) => { gate.gateHp = 1.5; },
+    (gate) => { gate.maxGateHp = -1; },
+    (gate) => { gate.gateHp = gate.maxGateHp + 1; },
+  ]) {
+    const state = structuredClone(battleState());
+    mutate(state.battle.gates[0]);
+    assert.ok(validateStateInvariants(state).errors.some((error) => error.startsWith('invalid battle gate durability ')));
+  }
+  {
+    const state = structuredClone(battleState());
+    state.battle.attackerCamp = { x: state.battle.width, y: 0 };
+    assert.ok(validateStateInvariants(state).errors.includes(`invalid attacker camp position ${state.battle.width},0`));
+  }
+  {
+    const state = structuredClone(battleState());
+    const unusedTile = state.battle.tiles.find((tile) => !state.battle.units.some((unit) => unit.x === tile.x && unit.y === tile.y)
+      && !state.battle.gates?.some((gate) => gate.x === tile.x && gate.y === tile.y)
+      && ![state.battle.attackerCamp, state.battle.defenderCamp].some((camp) => camp?.x === tile.x && camp.y === tile.y));
+    assert.ok(unusedTile);
+    state.battle.tiles = state.battle.tiles.filter((tile) => tile !== unusedTile);
+    state.battle.units[0].x = unusedTile.x; state.battle.units[0].y = unusedTile.y;
+    assert.ok(validateStateInvariants(state).errors.some((error) => error.startsWith('invalid battle unit position ')));
+  }
+});
+
 test('preview validity agrees with dispatch outcome for legal and illegal commands', () => {
   const state = createGame('modernized', 44);
   for (const command of [farm(), farm('missing-city'), { type: 'endFactionTurn', factionId: player }, { type: 'unknown' }]) {

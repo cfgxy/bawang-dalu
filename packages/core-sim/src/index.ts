@@ -1,6 +1,5 @@
 import { drawUint32, seedPrng } from './prng.js';
 import type { Command, RuleMode, State, Transition, CommandPreview, SimEvent } from './types.js';
-import { createSliceScenario } from './scenario.js';
 import { cloneState, dispatchStrategicCommand, previewStrategicCommand } from './strategic.js';
 import { dispatchBattleCommand, previewBattleCommand, computeReachableTiles, settleBattle } from './battle.js';
 

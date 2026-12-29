@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
-import { computeReachableTiles, deserializeSave, previewAttackForecast, stateDigest } from '@bawang-dalu/core-sim';
+import { computeReachableTiles, deserializeSave, dispatchCommand, previewAttackForecast, stateDigest } from '@bawang-dalu/core-sim';
 import { startHarness, SMALL, threatenedCapitalSave } from './browser-harness.mjs';
 
 const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
@@ -113,7 +113,15 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     assert.equal(await windButton.isEnabled(), true, 'borrow wind must be a legal submenu');
     await game.click('float-tactic-wind');
     assert.ok(await game.page.locator('[data-testid^="float-wind-"]').count() > 0);
-    await game.click('float-menu-back');
+    const escapeStep = game.state.step;
+    await game.page.keyboard.press('Escape');
+    assert.ok(await game.get('float-action-attack').isVisible(), 'Escape from the wind submenu returns to the main menu');
+    await game.page.keyboard.press('Escape');
+    assert.equal(game.state.step, escapeStep, 'Escape cancels the move preview without dispatching a command');
+    assert.equal(await game.get('battle-float-menu').count(), 0);
+    await game.click(`unit-btn-${attackPlan.actor.id}`);
+    await game.click(`tile-btn-${attackPlan.moveTo.x}-${attackPlan.moveTo.y}`);
+    assert.ok(await game.get('battle-float-menu').isVisible());
     await game.click('battle-formation-toggle');
     assert.ok(await game.page.locator('.battle-formation-menu').isVisible());
     await game.click('battle-formation-toggle');
@@ -128,7 +136,47 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     const mobileMenu = await game.get('battle-float-menu').boundingBox();
     assert.ok(mobile.scroll <= mobile.width);
     assert.ok(mobileMenu && mobileMenu.x >= 0 && mobileMenu.x + mobileMenu.width <= 360 && mobileMenu.y >= 0 && mobileMenu.y + mobileMenu.height <= 780, JSON.stringify(mobileMenu));
+    const mobileButtons = await game.page.locator('[data-testid^="float-action-"]').evaluateAll((buttons) => buttons.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return { height: rect.height, visible: rect.width > 0 && rect.height > 0 };
+    }));
+    assert.equal(mobileButtons.length, 7);
+    assert.ok(mobileButtons.every((button) => button.visible && button.height >= 40), JSON.stringify(mobileButtons));
+    const mobileBoard = await game.get('game-canvas').boundingBox();
+    const exposedGate = await game.get('tile-btn-6-1').boundingBox();
+    assert.ok(mobileBoard && mobileBoard.y < mobileMenu.y, 'the tactical board top stays visible above the bottom drawer');
+    assert.ok(exposedGate && exposedGate.y + exposedGate.height <= mobileMenu.y + 1, 'the upper gate tile remains exposed above the drawer');
     await screenshot(game, '05-fe-battle-menu-360x780.png');
+    await game.page.setViewportSize({ width: 844, height: 390 });
+    await game.page.waitForFunction(() => {
+      const menu = document.querySelector('[data-testid="battle-float-menu"]')?.getBoundingClientRect();
+      return menu && menu.left >= 0 && menu.right <= innerWidth && menu.top >= 0 && menu.bottom <= innerHeight;
+    });
+    const landscapeMenu = await game.get('battle-float-menu').boundingBox();
+    const landscapeButtons = await game.page.locator('[data-testid^="float-action-"]').evaluateAll((buttons) => buttons.map((button) => {
+      const rect = button.getBoundingClientRect();
+      const menu = document.querySelector('[data-testid="battle-float-menu"]').getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, menuLeft: menu.left, menuRight: menu.right, menuTop: menu.top, menuBottom: menu.bottom, visible: rect.width > 0 && rect.height > 0 };
+    }));
+    assert.ok(landscapeMenu && landscapeMenu.x >= 0 && landscapeMenu.x + landscapeMenu.width <= 844 && landscapeMenu.y >= 0 && landscapeMenu.y + landscapeMenu.height <= 390);
+    assert.equal(landscapeButtons.length, 7);
+    assert.ok(landscapeButtons.every((button) => button.visible && button.left >= button.menuLeft && button.right <= button.menuRight && button.top >= button.menuTop && button.bottom <= button.menuBottom && button.bottom <= 390), JSON.stringify(landscapeButtons));
+    assert.equal(await game.get('btn-hud-expand').isVisible(), false, 'expanded HUD must not show the duplicate expand button');
+    assert.equal(await game.get('btn-hud-collapse').isVisible(), true);
+    const globalGeometry = await game.page.evaluate(() => ({
+      shell: document.querySelector('.shell')?.getBoundingClientRect().toJSON(),
+      layout: document.querySelector('.battle-fe-layout')?.getBoundingClientRect().toJSON(),
+      stage: document.querySelector('.battle-fe-layout .stage')?.getBoundingClientRect().toJSON(),
+      bar: document.querySelector('.battle-global-bar')?.getBoundingClientRect().toJSON(),
+      buttons: [...document.querySelectorAll('.battle-global-bar > button')].map((button) => button.getBoundingClientRect().toJSON()),
+    }));
+    assert.ok(globalGeometry.buttons.every(({ bottom }) => bottom <= 390), JSON.stringify(globalGeometry));
+    const landscapeCancelStep = game.state.step;
+    await game.click('float-action-cancel');
+    assert.equal(game.state.step, landscapeCancelStep, 'landscape cancel is clickable and has no command side effect');
+    assert.equal(await game.get('battle-float-menu').count(), 0);
+    await game.click(`unit-btn-${attackPlan.actor.id}`);
+    await game.click(`tile-btn-${attackPlan.moveTo.x}-${attackPlan.moveTo.y}`);
     await game.page.setViewportSize(SMALL);
     await game.click('float-action-attack');
     await game.click(`tile-btn-${attackPlan.target.x}-${attackPlan.target.y}`);
@@ -150,10 +198,13 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     assert.ok(landscape.scroll <= landscape.width);
     assert.ok(landscapeForecast && landscapeForecast.x >= 0 && landscapeForecast.x + landscapeForecast.width <= 844 && landscapeForecast.y >= 0 && landscapeForecast.y + landscapeForecast.height <= 390);
     const beforeAttack = game.state.step;
-    await game.page.setViewportSize(SMALL);
-    await game.command('float-confirm-action', { type: 'battleAttack', attackerUnitId: attackPlan.actor.id, defenderUnitId: attackPlan.target.id, moveTo: attackPlan.moveTo });
-    assert.equal(game.state.step, beforeAttack + 1, 'forecast confirmation commits one atomic command');
-    assert.equal(await game.digest(), stateDigest(game.state));
+    const attackCommand = { type: 'battleAttack', attackerUnitId: attackPlan.actor.id, defenderUnitId: attackPlan.target.id, moveTo: attackPlan.moveTo };
+    const expected = dispatchCommand(game.state, attackCommand);
+    assert.equal(expected.outcome, 'applied');
+    await game.page.keyboard.press('Enter');
+    await game.page.waitForFunction((digest) => document.querySelector('[data-testid="hud-digest"]')?.textContent?.trim() === digest, stateDigest(expected.state));
+    assert.equal(expected.state.step, beforeAttack + 1, 'Enter commits one atomic forecast command');
+    assert.equal(await game.digest(), stateDigest(expected.state));
 
   });
   if (proofDir) {

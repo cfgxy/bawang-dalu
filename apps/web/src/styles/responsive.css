@@ -67,7 +67,9 @@
   .hud dl { grid-template-columns: repeat(4, max-content); gap: 4px; }
   .hud dl > div:nth-child(1), .hud dl > div:nth-child(5), .hud .season-income-bar { display: none; }
   .hud-mobile-summary { display: block; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-light); font-size: 12px; }
-  .hud-menu-toggle, .hud-collapse-toggle, .hud-expand { display: block; min-height: 44px; }
+  .hud-menu-toggle, .hud-collapse-toggle { display: block; min-height: 44px; }
+  .hud.is-collapsed > :not(.hud-expand) { display: none; }
+  .hud.is-collapsed .hud-expand { display: block; min-height: 26px; }
   .hud-actions { display: none; position: absolute; z-index: 12; top: 44px; right: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(248px, calc(100vw - 12px)); padding: 6px; border: 1px solid var(--bronze); background: var(--jade-850); }
   .hud-actions.is-open { display: grid; }
   .layout { grid-template-columns: minmax(0, 1fr); }
@@ -92,7 +94,9 @@
   .battle-fe-layout .wind-strip { gap: 2px; font-size: 11px; }
   .battle-fe-layout .wind-strip span { padding: 1px 3px; }
   .battle-fe-layout .tactical-art { width: min(100%, calc((100% * 9) / 7)); }
-  .battle-float-menu { width: min(205px, calc(100% - 8px)); }
+  .battle-float-menu { position: fixed; inset: auto 4px 6px 4px; width: auto; max-height: 46dvh; overflow: auto; }
+  .battle-float-menu .battle-float-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .battle-float-menu .battle-float-options button { min-height: 40px; }
   .battle-float-forecast { position: fixed; top: auto; right: 4px; bottom: 6px; left: 4px; width: auto; max-height: 48dvh; overflow: auto; transform: none; }
   .battle-global-bar { gap: 3px; }
   .battle-global-bar > button { min-height: 32px; padding: 3px 5px; font-size: 12px; }
@@ -123,13 +127,22 @@
   .shell:has(.tactical-art) > .hud { height: 44px; min-height: 44px; max-height: 44px; }
   .shell:has(.tactical-art) > .hud button { min-height: 30px; }
   .hud.is-collapsed dl, .hud.is-collapsed .season-income-bar, .hud.is-collapsed .hud-actions { display: none; }
-  .hud-expand { display: block; min-height: 26px; }
+  .hud.is-collapsed > :not(.hud-expand) { display: none; }
+  .hud.is-collapsed .hud-expand { display: block; min-height: 26px; }
   .layout > .inspector[data-city-collapsed="true"] { max-height: 34dvh; }
   .layout > .inspector[data-city-collapsed="true"] [data-testid="city-card"] > :not(header),
   .layout > .inspector[data-city-collapsed="true"] [data-testid="city-card"] .city-roster { display: none; }
   .battle-fe-layout .stage { gap: 3px; padding: 4px; }
   .battle-fe-layout .stage-heading { gap: 3px; }
-  .battle-global-bar { min-height: 34px; }
+  .battle-fe-layout .battle-global-bar { flex: 0 0 auto; min-height: 34px; }
+  .battle-float-menu { position: fixed; top: 48px; right: 6px; bottom: auto; left: auto; width: min(260px, 42vw); max-height: calc(100dvh - 56px); overflow: auto; }
+  .battle-float-menu .battle-float-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .battle-float-menu .battle-float-options button { min-height: 30px; padding: 3px 6px; font-size: 12px; }
+  .battle-fe-layout .stage-key, .battle-fe-layout .battle-context, .battle-fe-layout .stage-heading .eyebrow { display: none; }
+  .battle-fe-layout .stage-heading h2 { font-size: 14px; }
+  .battle-fe-layout .tile-terrain-bar { min-height: 22px; padding: 2px 6px; font-size: 11px; }
+  .battle-fe-layout .battle-unit-strip button { min-height: 24px; }
+  .battle-fe-layout .battle-global-bar > button { min-height: 26px; padding: 2px 6px; font-size: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -14,12 +14,14 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
   onWind: () => void; onWindDirection: (direction: 'n' | 'e' | 's' | 'w') => void; onClose: () => void;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const [position, setPosition] = useState({ left: 8, top: 8 });
+  const [position, setPosition] = useState<{ left?: number; top?: number; maxHeight?: number }>({});
   useLayoutEffect(() => {
     const menu = ref.current;
     const board = menu?.parentElement;
     if (!menu || !board) return;
     const place = () => {
+      const isCompact = window.innerWidth <= 640 || (window.innerWidth <= 900 && window.innerHeight <= 440);
+      if (isCompact) { setPosition({}); return; }
       const box = board.getBoundingClientRect();
       const width = menu.offsetWidth, height = menu.offsetHeight;
       const cols = state.battle?.width ?? 7, rows = state.battle?.height ?? 5;
@@ -31,7 +33,11 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
       const maxLeft = Math.min(box.width - width - 6, window.innerWidth - box.left - width - 6);
       const maxTop = Math.min(box.height - height - 6, window.innerHeight - box.top - height - 6);
       const left = tileRight + 6 + width <= maxLeft ? tileRight + 6 : tileLeft - width - 6 >= minLeft ? tileLeft - width - 6 : Math.max(minLeft, Math.min(maxLeft, tileRight + 6));
-      setPosition({ left: Math.max(minLeft, Math.min(maxLeft, left)), top: Math.max(minTop, Math.min(maxTop, tileTop)) });
+      setPosition({
+        left: Math.max(minLeft, Math.min(maxLeft, left)),
+        top: Math.max(minTop, Math.min(maxTop, tileTop)),
+        maxHeight: Math.max(120, Math.min(box.height - 12, window.innerHeight - 12)),
+      });
     };
     place();
     const observer = new ResizeObserver(place); observer.observe(board); observer.observe(menu);

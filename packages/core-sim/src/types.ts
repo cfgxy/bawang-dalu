@@ -67,7 +67,6 @@ export interface State {
   traitMonthlyCommerce?: Record<string, string>;
   searchMissStreaks?: Record<string, number>; searchClues?: Record<string, string[]>;
   rearDelegation?: Record<string, RearDelegationEntry>; rearDelegationCursor?: Record<string, string>;
-  ruleset?: string;
   gameRules?: GameRules;
   customFactionMeta?: { factionId: string; flagColor: number; flagPattern: number; siteCityId: string; challengeMode: true };
 }
