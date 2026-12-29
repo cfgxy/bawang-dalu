@@ -175,7 +175,7 @@ button.primary:hover:not(:disabled) { background: var(--palette-53); }
 .world-news-overlay line { stroke: var(--enemy); stroke-width: .42; stroke-dasharray: 1.4 1; marker-end: url(#news-arrow); animation: news-route 1.2s ease-out both; }
 .world-news-overlay marker path { fill: var(--enemy); }
 .world-news-overlay circle { fill: none; stroke: var(--gold); stroke-width: .6; animation: news-pulse 1.2s ease-out both; }
-.world-news-bar { position: absolute; z-index: 15; top: 44px; right: 8px; left: 8px; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--bronze); background: var(--surface); font-size: 12px; }
+.world-news-bar { position: absolute; z-index: 15; top: auto; bottom: 68px; left: 50%; right: auto; transform: translateX(-50%); width: min(680px, calc(100vw - 32px)); display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--bronze); background: var(--surface); font-size: 12px; }
 .world-news-bar span { flex: 1; min-width: 0; }
 .world-news-bar button, .focus-pill { min-height: 30px; padding: 3px 8px; font-size: 12px; }
 .focus-pill { border-radius: 999px; }

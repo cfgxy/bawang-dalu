@@ -27,10 +27,15 @@ test('world news prioritizes player attacks and caps route arrows and flag pulse
   const news = extractTurnWorldNews(state, events, 0);
   assert.ok(news);
   assert.match(news.impact, /受袭/);
+  assert.match(news.summary, /进逼/);
+  assert.doesNotMatch(news.summary, /攻方损兵 0 人/);
   assert.ok(news.arrows.length <= 2);
   const territorial = extractTurnWorldNews(state, events.slice(2), 0);
   assert.ok(territorial?.pulse);
   assert.ok(territorial.arrows.length <= 2);
+  const repeated = extractTurnWorldNews(state, [events[2], events[2]], 0);
+  assert.equal(repeated?.summary.split(' · ').length, 1);
+  assert.match(repeated.summary, /攻克/);
 });
 
 test('recent chronicle groups the newest months in reverse chronological order', () => {

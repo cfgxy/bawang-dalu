@@ -1,7 +1,7 @@
 import { tacticTierForIntellect } from './m1Formulas.js';
 import { officerCarryCap } from './nationalEconomy.js';
 import { hasTriggeredTrait, traitIdForOfficer } from './v3Traits.js';
-import type { Battle, BattleUnit, Command, State, TacticFactor, TacticForecast } from './types.js';
+import type { Battle, BattleUnit, Command, State, TacticFactor, TacticForecast, Terrain } from './types.js';
 type Point = { x: number; y: number };
 const tacticIds = ['tactic-fire', 'tactic-flood', 'tactic-ambush', 'tactic-rockfall', 'tactic-disrupt', 'tactic-feint', 'tactic-rally', 'tactic-heal', 'tactic-repair'];
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -9,6 +9,24 @@ const distance = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.
 const unit = (state: State, id?: string) => state.battle?.units.find((item) => item.id === id);
 const officer = (state: State, item?: BattleUnit) => state.officers.find((value) => value.id === item?.officerId);
 const tile = (battle: Battle, point: Point) => battle.tiles.find((value) => value.x === point.x && value.y === point.y);
+
+export function computeTacticDamage(tacticId: string, targetTroops: number, terrain: Terrain, roll0To99: number): number {
+  const roll = clamp(Math.floor(roll0To99), 0, 99) / 100;
+  const ranges: Record<string, [number, number]> = {
+    'tactic-fire': [.08, .25], 'tactic-flood': [.06, .22], 'tactic-ambush': [.08, .25],
+    'tactic-rockfall': [.10, .28], 'tactic-disrupt': [0, .05],
+  };
+  const range = ranges[tacticId];
+  if (!range) return 0;
+  let multiplier = range[0] + roll * (range[1] - range[0]);
+  if (tacticId === 'tactic-fire' && terrain === 'forest') multiplier = Math.min(.35, multiplier + .10);
+  if (tacticId === 'tactic-fire' && terrain === 'water' || tacticId === 'tactic-flood' && terrain !== 'water') multiplier *= .5;
+  return Math.floor(Math.max(0, targetTroops) * multiplier);
+}
+
+export function computeTacticDamageBounds(tacticId: string, targetTroops: number, terrain: Terrain, _fuel: number): { min: number; max: number } {
+  return { min: computeTacticDamage(tacticId, targetTroops, terrain, 0), max: computeTacticDamage(tacticId, targetTroops, terrain, 99) };
+}
 
 export function computeTacticOdds(state: State, actorOrId: BattleUnit | string, targetOrOptions?: BattleUnit | string | { target?: BattleUnit | string | undefined; targetPoint?: Point | undefined; tacticId?: string }, tacticIdArg?: string, targetPointArg?: Point) {
   const actor = typeof actorOrId === 'string' ? unit(state, actorOrId) : actorOrId;
@@ -91,11 +109,12 @@ export function previewTacticForecast(state: State, command: Extract<Command, { 
   else if (tacticId === 'tactic-rally' && target && target.stamina >= 100 && (target.morale ?? 80) >= 100 && target.statusEffects.some((value) => value.kind === 'rallied')) reason = 'target already rallied';
   else if (tacticId === 'tactic-repair' && target?.statusEffects.some((value) => value.kind === 'fortified') && !(battle.type === 'siege' && actor.factionId === battle.defenderFactionId && (battle.gates ?? []).some((gate) => gate.gateHp < gate.maxGateHp && distance(actor, gate) <= 2))) reason = 'target already fortified';
   else if (tacticId === 'tactic-fire' && (!targetPoint || !tile(battle, targetPoint))) reason = 'invalid fire target';
+  else if (tacticId === 'tactic-rockfall' && targetPoint && tile(battle, targetPoint)?.terrain !== 'mountain'
+    || tacticId === 'tactic-ambush' && targetPoint && !['mountain', 'forest'].includes(tile(battle, targetPoint)?.terrain ?? '')) reason = 'invalid tactic terrain';
   else if (tacticTierForIntellect(actorOfficer.baseAttributes.intellect) < (({ 'tactic-fire': 1, 'tactic-disrupt': 1, 'tactic-rally': 1, 'tactic-repair': 1, 'tactic-flood': 2, 'tactic-ambush': 2, 'tactic-rockfall': 2, 'tactic-feint': 2, 'tactic-heal': 2 } as Record<string, number>)[tacticId] ?? 1)) reason = 'insufficient tactic tier';
   const damageTarget = target ?? fireOccupant;
-  const fuel = targetPoint ? tile(battle, targetPoint)?.fuel ?? 1 : 1;
-  const damage = damageTarget && tacticId === 'tactic-fire' ? { min: Math.floor(damageTarget.troops * (6 + 2 * fuel) / 100), max: Math.floor(damageTarget.troops * (6 + 2 * fuel) / 100) }
-    : damageTarget && ['tactic-flood', 'tactic-ambush', 'tactic-rockfall', 'tactic-disrupt'].includes(tacticId) ? { min: 0, max: Math.floor(damageTarget.troops * (tacticId === 'tactic-rockfall' ? .28 : .25)) } : null;
+  const targetTile = targetPoint ? tile(battle, targetPoint) : undefined;
+  const damage = damageTarget && targetTile ? computeTacticDamageBounds(tacticId, damageTarget.troops, targetTile.terrain, targetTile.fuel ?? 0) : null;
   const fireSpreadRisk = tacticId === 'tactic-fire' ? { affectedTiles: battle.tiles.filter((value) => targetPoint && distance(value, targetPoint) <= 2 && (value.fuel ?? 0) > 0).length, threatensWarehouse: battle.tiles.some((value) => value.hasWarehouse && targetPoint && distance(value, targetPoint) <= 2), threatensFriendly: battle.units.some((value) => value.factionId === actor.factionId && targetPoint && distance(value, targetPoint) <= 2) } : undefined;
   return { valid: !reason, ...(reason ? { reason } : {}), chance: odds.chance, factors: odds.factors, damageBounds: damage, effectSummary: tacticId === 'tactic-fire' ? '点燃目标区域并可能引发蔓延' : tacticId.replace('tactic-', ''), staminaCost: tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0, staminaAfter: actor.stamina - (tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0), consumesAction: true, ...(fireSpreadRisk ? { fireSpreadRisk } : {}), triggeredTraits: odds.triggeredTraits ?? [] };
 }

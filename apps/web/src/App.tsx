@@ -246,11 +246,12 @@ export function App() {
     const unlock = () => { sound.unlock(); setAudioSnapshot(sound.getSnapshot()); };
     const pause = () => sound.setPaused(document.hidden);
     const hide = () => sound.setPaused(true);
+    const show = () => sound.setPaused(document.hidden);
     window.addEventListener('pointerdown', unlock, { once: true }); window.addEventListener('keydown', unlock, { once: true });
-    document.addEventListener('visibilitychange', pause); window.addEventListener('pagehide', hide);
+    document.addEventListener('visibilitychange', pause); window.addEventListener('pagehide', hide); window.addEventListener('pageshow', show);
     return () => {
       window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock);
-      document.removeEventListener('visibilitychange', pause); window.removeEventListener('pagehide', hide); sound.dispose();
+      document.removeEventListener('visibilitychange', pause); window.removeEventListener('pagehide', hide); window.removeEventListener('pageshow', show); sound.dispose();
     };
   }, [sound]);
   const locked = Boolean(pending || activeDuel || ending);

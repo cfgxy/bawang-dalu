@@ -166,8 +166,8 @@ h1, h2, h3, .brand strong, .chapter-title, .title-hero h1, .title-menu button, .
 
 .title-menu button:nth-child(n+4) { grid-column: span 2; }
 
-.ruler-step .intro-actions { grid-column: 1 / -1; }
-.newgame.step-1 .intro-actions { position: fixed; z-index: 40; right: max(8px, calc((100vw - 1120px) / 2)); bottom: max(4px, env(safe-area-inset-bottom)); padding: 4px; border: 1px solid var(--bronze); background: var(--surface); }
+.ruler-step > .chapter-title { grid-column: 1 / -1; }
+.newgame.step-1 .intro-actions { position: static; z-index: auto; justify-self: end; padding: 0; border: 0; background: transparent; }
 .ruler-dilemma { display: grid; gap: 3px; padding: 5px 7px; border: 1px solid var(--palette-15); background: var(--palette-32); }
 .ruler-dilemma p { margin: 0; font-size: 12px; line-height: 1.25; }
 .ruler-dilemma > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; }

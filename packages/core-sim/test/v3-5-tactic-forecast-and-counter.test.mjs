@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeTacticOdds, previewTacticForecast, previewAttackForecast, estimateCityDefenseForce,
-  createGame, dispatchCommand, previewCommand,
+  computeTacticDamageBounds, createGame, dispatchCommand, previewCommand, seedPrng,
 } from '../dist/index.js';
 
 function battleFixture() {
@@ -57,6 +57,42 @@ test('support tactics are deterministic on useful targets and reject no-op targe
   assert.equal(previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'ally', tacticId: 'tactic-rally' }).reason, 'target already rallied');
   ally.statusEffects = [{ kind: 'fortified', remainingRounds: 1 }]; state.battle.gates[0].gateHp = state.battle.gates[0].maxGateHp;
   assert.equal(previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'ally', tacticId: 'tactic-repair' }).reason, 'target already fortified');
+});
+
+test('actual tactic damage samples both halves of preview bounds across 200 seeds', () => {
+  const samples = [];
+  let bounds;
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const state = battleFixture();
+    state.prng = seedPrng(seed);
+    state.battle.tiles.find((tile) => tile.x === 3 && tile.y === 3).terrain = 'mountain';
+    const forecast = previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'enemy', tacticId: 'tactic-rockfall' });
+    if (!forecast.valid || !forecast.damageBounds) continue;
+    bounds = forecast.damageBounds;
+    const result = dispatchCommand(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'enemy', tacticId: 'tactic-rockfall' });
+    const event = result.eventLog.findLast((item) => item.type === 'event-tactic-resolve');
+    if (event?.success) samples.push(event.damage);
+  }
+  assert.ok(bounds);
+  assert.ok(samples.length > 100);
+  assert.ok(samples.every((damage) => damage >= bounds.min && damage <= bounds.max));
+  assert.ok(samples.some((damage) => damage < (bounds.min + bounds.max) / 2));
+  assert.ok(samples.some((damage) => damage >= (bounds.min + bounds.max) / 2));
+  assert.deepEqual(computeTacticDamageBounds('tactic-rockfall', 300, 'mountain', 1), bounds);
+});
+
+test('rockfall and ambush reject illegal terrain in both preview and execution', () => {
+  const state = battleFixture();
+  const caster = state.battle.units.find((item) => item.id === 'caster');
+  const enemy = state.battle.units.find((item) => item.id === 'enemy');
+  for (const [tacticId, terrain] of [['tactic-rockfall', 'plain'], ['tactic-ambush', 'water']]) {
+    state.battle.tiles.find((tile) => tile.x === enemy.x && tile.y === enemy.y).terrain = terrain;
+    const command = { type: 'battleUseTactic', unitId: caster.id, targetUnitId: enemy.id, tacticId };
+    assert.equal(previewTacticForecast(state, command).reason, 'invalid tactic terrain');
+    const result = dispatchCommand(state, command);
+    assert.equal(result.outcome, 'invalid');
+    assert.equal(result.reason, 'invalid tactic terrain');
+  }
 });
 
 test('borrow wind is deterministic and forecasts remain read-only with optional movement', () => {

@@ -80,9 +80,10 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const officerId = officer || stationed.find(({ stamina }) => stamina >= 15)?.id || city.stationedOfficers[0] || '';
   const selectedOfficer = state.officers.find(({ id }) => id === officerId);
   const rulerOfficerId = state.factions.find(({ id }) => id === factionId)?.rulerOfficerId;
-  const rewardOfficer = stationed.find(({ id, loyalty }) => id !== rulerOfficerId && loyalty < 100)
-    ?? state.officers.find(({ id }) => id === officerId);
-  const rewardOfficerId = rewardOfficer?.id ?? officerId;
+  const eligibleRewardOfficers = stationed.filter(({ id, loyalty }) => id !== rulerOfficerId && loyalty < 100);
+  const selectedRewardOfficer = eligibleRewardOfficers.find(({ id }) => id === selectedOfficer?.id);
+  const rewardOfficer = selectedRewardOfficer ?? eligibleRewardOfficers[0];
+  const rewardOfficerId = rewardOfficer?.id ?? '';
   useEffect(() => {
     if (selectedOfficer && selectedOfficer.troopType === troopType) {
       const alternate = (Object.keys(troopLabel) as TroopType[]).find((type) => type !== selectedOfficer.troopType);
@@ -122,7 +123,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-refill-officer', label: selectedOfficer ? `单将补满 · ${selectedOfficer.name}（${selectedOfficer.troops}/${officerCarryCap(selectedOfficer)}）` : '单将补满 · 请选择将领', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
     { id: 'action-move-officer', label: '调动将领', command: { type: 'moveOfficer', factionId, officerId, toCityId, withTroops } },
     { id: 'action-search-city', label: '寻访名士', command: { type: 'searchCity', ...shared, officerId } },
-    { id: 'action-reward-officer', label: rewardOfficer ? `赏赐 · ${rewardOfficer.name}（忠诚 ${rewardOfficer.loyalty}）` : '赏赐将领', command: { type: 'rewardOfficer', factionId, officerId: rewardOfficerId, reward: 'gold', amount: quantity } },
+    { id: 'action-reward-officer', label: rewardOfficer ? `赏赐 · ${rewardOfficer.name}（忠诚 ${rewardOfficer.loyalty}）` : '无可赏赐将领', command: { type: 'rewardOfficer', factionId, officerId: rewardOfficerId, reward: 'gold', amount: quantity } },
     { id: 'action-levy-troops', label: '征募守军', command: { type: 'levyTroops', ...shared, amount: quantity } },
     { id: 'action-transport-supply', label: transportResource === 'food' ? '运输粮草' : '运输金钱', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity, resource: transportResource } },
     { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId: recruitOfficerId } },
@@ -133,7 +134,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-cancel', label: '取消选择', command: { type: 'cancel' } },
     ...(modernized ? [{ id: 'action-undo', label: '撤销上令', command: { type: 'undoLastCommand' } } as const] : []),
   ];
-  const actions = definitions.map((item) => ({ ...item, preview: playerPreview(session, item.command) }));
+  const actions = definitions.map((item) => ({ ...item, preview: item.id === 'action-reward-officer' && !rewardOfficer ? { valid: false, reason: 'loyalty already full' } : playerPreview(session, item.command) }));
   const groups = [
     ['domestic', '内政', ['developFarm', 'developCommerce', 'buildDefense', 'levyTroops']],
     ['military', '军事', ['transportSupply', 'dispatchExpedition']],

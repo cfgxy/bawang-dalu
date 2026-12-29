@@ -93,3 +93,11 @@ test('missing AudioContext and storage exceptions are silent no-ops', (t) => {
   const engine = createSoundEngine({ getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); } });
   assert.doesNotThrow(() => { engine.unlock(); engine.setScene('strategy'); engine.play('gateBreak'); engine.setPaused(true); engine.dispose(); });
 });
+
+test('App pairs pagehide audio pause with pageshow restoration', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const app = await readFile(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /window\.addEventListener\('pageshow', show\)/);
+  assert.match(app, /const show = \(\) => sound\.setPaused\(document\.hidden\)/);
+  assert.match(app, /window\.removeEventListener\('pageshow', show\)/);
+});

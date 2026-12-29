@@ -9,7 +9,7 @@ import { resolveDuelRound, canTriggerDuel, type DuelAction } from './duel.js';
 import { advanceV3Environment, advanceV3Round, borrowWind, douseFire, useFireTactic, useWaterQuench, validateBorrowWind, validateDouse, validateFireAttempt, validateWaterQuench, wetV3FloodLanding } from './v3Fire.js';
 import { activeFormation, formationAttackBonus, formationProfiles } from './v3Formations.js';
 import { hasTriggeredTrait, markTraitTriggered, traitIdForOfficer } from './v3Traits.js';
-import { computeTacticOdds, previewTacticForecast } from './v3TacticForecast.js';
+import { computeTacticDamage, computeTacticOdds, previewTacticForecast } from './v3TacticForecast.js';
 import type { Battle, BattleTile, BattleUnit, City, Command, CommandPreview, Officer, SimEvent, State, Transition, TroopType, Terrain } from './types.js';
 
 export const troopProfiles: Record<TroopType, { movement: number; terrainCosts: Record<Terrain, number>; attackRange: number }> = {
@@ -613,14 +613,7 @@ function tacticPlan(state: State, command: Extract<Command, { type: 'battleUseTa
     if (data.id === 'tactic-rally' && target.stamina >= 100 && (target.morale ?? 80) >= 100 && target.statusEffects.some((status) => status.kind === 'rallied')) return { reason: 'target already rallied' } as const;
     if (data.id === 'tactic-repair' && target.statusEffects.some((status) => status.kind === 'fortified') && !(battle.type === 'siege' && actor.factionId === battle.defenderFactionId && (battle.gates ?? []).some((gate) => gate.gateHp < gate.maxGateHp && manhattan(actor, gate) <= 2))) return { reason: 'target already fortified' } as const;
   }
-  const damage = (roll: number) => {
-    const ratio = (min: number, max: number) => min + (Math.abs(roll) % 100) / 100 * (max - min);
-    if (data.id === 'tactic-feint' || data.id === 'tactic-rally' || data.id === 'tactic-heal' || data.id === 'tactic-repair') return 0;
-    let multiplier = data.id === 'tactic-fire' ? ratio(.08, .25) : data.id === 'tactic-flood' ? ratio(.06, .22) : data.id === 'tactic-ambush' ? ratio(.08, .25) : data.id === 'tactic-rockfall' ? ratio(.10, .28) : ratio(0, .05);
-    if (data.id === 'tactic-fire' && terrain === 'forest') multiplier = Math.min(.35, multiplier + .10);
-    if (data.id === 'tactic-fire' && terrain === 'water' || data.id === 'tactic-flood' && terrain !== 'water') multiplier *= .5;
-    return Math.floor(target.troops * multiplier);
-  };
+  const damage = (roll: number) => computeTacticDamage(data.id, target.troops, terrain ?? 'plain', roll);
   return { chance, damage, data, duration: data.id === 'tactic-ambush' ? 1 : 2 } as const;
 }
 
@@ -631,7 +624,7 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
   const draw = drawUint32(next.prng); next.prng = draw.next; const success = draw.value % 100 < plan.chance;
   actor.stamina -= plan.data.staminaCost; actor.acted = true;
   next.officers.find(({ id }) => id === actor.officerId)!.stamina = actor.stamina;
-  const damage = success ? plan.damage(draw.value % 6) : 0;
+  const damage = success ? plan.damage((draw.value >>> 8) % 100) : 0;
   let tacticEliminationEvents: SimEvent[] = [];
   if (plan.data.category === 'control' && target.officerId && traitIdForOfficer(target.officerId) === 'foresight'
     && !hasTriggeredTrait(next.battle!.traitTriggers, target.officerId, 'foresight')) next.battle!.traitTriggers = markTraitTriggered(next.battle!.traitTriggers, target.officerId, 'foresight');

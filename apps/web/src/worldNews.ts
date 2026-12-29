@@ -22,7 +22,12 @@ export function extractTurnWorldNews(state: State, eventLog: readonly SimEvent[]
     return target && state.cities.some((city) => city.id === target && state.edges.some((edge) => edge.from === city.id || edge.to === city.id)
       && state.edges.some((edge) => edge.from === city.id || edge.to === city.id) && (city.factionId === player.id || event.type === 'event-battle-settlement'));
   }).sort((a, b) => Number(b.type === 'event-faction-surrendered') - Number(a.type === 'event-faction-surrendered'));
-  const chosen = [...priority, ...others].slice(0, 2);
+  const seen = new Set<string>();
+  const chosen = [...priority, ...others].filter((event) => {
+    const key = `${event.type}:${text(event, 'targetCityId') || text(event, 'cityId')}:${text(event, 'attackerFactionId') || text(event, 'factionId')}`;
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  }).slice(0, 2);
   if (!chosen.length) return null;
   const arrows: WorldArrow[] = [];
   let pulse: WorldNews['pulse'];
@@ -39,7 +44,24 @@ export function extractTurnWorldNews(state: State, eventLog: readonly SimEvent[]
     if (!pulse && toCityId && (event.type === 'event-battle-settlement' && field(event, 'attackerWon') === true || event.type === 'event-faction-surrendered')) pulse = { cityId: toCityId, factionId };
   }
   const focusCityId = text(chosen[0]!, 'targetCityId') || text(chosen[0]!, 'cityId') || state.cities[0]?.id || '';
-  const summary = chosen.length === 1 ? narrate(chosen[0]!, state) : `${narrate(chosen[0]!, state)}；${narrate(chosen[1]!, state)}`;
+  const cityName = (id: string) => state.cities.find((city) => city.id === id)?.name ?? '城池';
+  const factionName = (id: string) => {
+    const faction = state.factions.find((item) => item.id === id);
+    return state.officers.find((item) => item.id === faction?.rulerOfficerId)?.name ?? faction?.name ?? '诸侯';
+  };
+  const shortTitle = (event: SimEvent) => {
+    const targetCityId = text(event, 'targetCityId') || text(event, 'cityId');
+    const attackerId = text(event, 'attackerFactionId') || text(event, 'toFactionId') || text(event, 'factionId');
+    if (event.type === 'event-battle-encounter') return `${factionName(text(event, 'attackerFactionId'))}进逼${cityName(targetCityId)}！`;
+    if (event.type === 'event-battle-settlement' && field(event, 'attackerWon') === true) return `${factionName(text(event, 'attackerFactionId'))}攻克${cityName(targetCityId)}`;
+    if (event.type === 'event-faction-surrendered') return `${factionName(text(event, 'factionId'))}降于${factionName(text(event, 'toFactionId'))}`;
+    if (event.type === 'event-truce-expired') {
+      const otherId = (field(event, 'factionIds') as string[] | undefined)?.find((id) => id !== player.id) ?? '';
+      return `与${factionName(otherId)}停战期满`;
+    }
+    return `${factionName(attackerId)}于${cityName(targetCityId)}有变`;
+  };
+  const summary = chosen.map(shortTitle).join(' · ');
   const impact = attacks.length ? '边境已受袭，先核验驻军与补给。' : '天下局势改变，留意相邻城池与兵力调度。';
   return { arrows: arrows.slice(0, 2), ...(pulse ? { pulse } : {}), summary, impact, focusCityId };
 }
