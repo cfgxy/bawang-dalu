@@ -71,9 +71,12 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
         const available = valid.length > 0;
         const disabledLabel = actor && actor.stamina < tactic.staminaCost ? '体力不足' : '当前无合法目标';
         const chances = valid.map((forecast) => forecast.chance).filter((chance): chance is number => chance !== null);
-        const range = chances.length ? `${Math.min(...chances)}%–${Math.max(...chances)}%` : '必中 100%';
+        const minChance = chances.length ? Math.min(...chances) : 100;
+        const maxChance = chances.length ? Math.max(...chances) : 100;
+        const range = minChance === 100 && maxChance === 100 ? '必中 100%'
+          : minChance === maxChance ? `命中 ${minChance}%` : `命中 ${minChance}%–${maxChance}%`;
         const reason = valid.length ? '' : forecasts.find((forecast) => forecast.reason)?.reason;
-        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>体力 {tactic.staminaCost} · 射程 {tactic.range} · 合法目标 {valid.length} · {available ? `命中 ${range}` : reason ? reasonLabel(reason) : disabledLabel}</small></>, () => onChooseTactic(tactic.id), !available, disabledLabel);
+        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>体力 {tactic.staminaCost} · 射程 {tactic.range} · 合法目标 {valid.length} · {available ? range : reason ? reasonLabel(reason) : disabledLabel}</small></>, () => onChooseTactic(tactic.id), !available, disabledLabel);
       })}{button('float-tactic-wind', <><b>借风 ▸</b><small>必成 · 改换风向</small></>, onWind, !windPreview.valid)}</div>
     </> : submenu === 'wind-directions' ? <>
       <header><strong>借风</strong>{button('float-menu-back', '返回', onClose)}</header>

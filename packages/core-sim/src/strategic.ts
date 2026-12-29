@@ -631,6 +631,8 @@ function rewardOfficer(state: State, command: Extract<Command, { type: 'rewardOf
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate); const officer = state.officers.find((item) => item.id === command.officerId); const city = officer?.cityId ? cityFor(state, officer.cityId) : undefined;
   const ruler = state.officers.find((item) => item.id === factionFor(state, command.factionId)?.rulerOfficerId);
   if (!isNational(state) || !officer || officer.status !== 'stationed' || officer.factionId !== command.factionId || !city || !Number.isInteger(command.amount) || command.amount <= 0) return illegal(state, 'invalid reward');
+  if (officer.id === ruler?.id) return illegal(state, 'cannot reward ruler');
+  if (officer.loyalty >= 100) return illegal(state, 'loyalty already full');
   const cost = command.reward === 'gold' ? 20 + Math.ceil(command.amount / 10) : command.amount;
   if (command.reward === 'gold' && city.gold < cost || command.reward === 'food' && (command.amount < 30 || city.food < cost)) return illegal(state, 'insufficient reward resource');
   const next = strategicDraft(state); saveUndo(state, next); const c = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === officer.id)!;

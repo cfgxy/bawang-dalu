@@ -115,6 +115,7 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'insufficient supply': '出征军粮不足，或携粮不符合最低需求。',
   'insufficient tactic tier': '将领智略尚不足以施展此计。',
   'same troop type': '该将领当前已是此兵种，无需更换。',
+  'cannot reward ruler': '君主无需赏赐', 'loyalty already full': '该武将忠诚已满，无需赏赐',
   'invalid duel faction': '当前单挑行动方不正确。',
   'unknown duel action': '请选择有效的单挑招式。', 'no active duel': '当前没有进行中的单挑。',
   'invalid gate attack': '所选部队无法攻击这座城门。',

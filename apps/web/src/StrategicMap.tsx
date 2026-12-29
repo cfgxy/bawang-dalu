@@ -152,11 +152,11 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
       const landscape = width / Math.max(1, height) >= 1.25;
       const worldWidth = landscape ? Math.min(width, Math.max(0, height - 32) * 8 / 5) : Math.round(Math.max(height, 540) * 8 / 5);
       const worldHeight = landscape ? Math.round(worldWidth * 5 / 8) : Math.max(height, 540);
-      setWorldSize({ width: worldWidth, height: worldHeight });
       const index = Math.max(0, state.cities.findIndex((item) => item.id === selectedCity));
       const point = cityPosition(state, state.cities[index]!, index);
       setWorldSize({ width: worldWidth, height: worldHeight });
-      setPan(landscape ? { x: 0, y: -Math.min(22, Math.max(0, height * .03)) } : clampAtlasPan({ x: width / 2 - point[0] * worldWidth, y: height / 2 - point[1] * worldHeight }, { width, height }, { width: worldWidth, height: worldHeight }, 1));
+      const nextPan = landscape ? { x: 0, y: -Math.min(22, Math.max(0, height * .03)) } : clampAtlasPan({ x: worldWidth / 2 - point[0] * worldWidth, y: worldHeight / 2 - point[1] * worldHeight }, { width, height }, { width: worldWidth, height: worldHeight }, 1);
+      livePanRef.current = nextPan; committedPanRef.current = nextPan; setPan(nextPan);
     };
     resize();
     const observer = new ResizeObserver(resize); observer.observe(element);

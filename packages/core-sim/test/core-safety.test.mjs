@@ -43,6 +43,36 @@ test('changing an officer to their current troop type is refused without consumi
   assert.equal(result.state.step, step);
 });
 
+test('national rulers start fully loyal and rewards reject rulers and already loyal officers atomically', () => {
+  const state = createGame('modernized', 504, { scenarioId: 'national-campaign' });
+  const rulers = new Set(state.factions.map(({ rulerOfficerId }) => rulerOfficerId));
+  for (const faction of state.factions) {
+    assert.equal(state.officers.find(({ id }) => id === faction.rulerOfficerId)?.loyalty, 100);
+  }
+  for (const officer of state.officers.filter(({ status, cityId, id }) => status === 'stationed' && cityId && !rulers.has(id))) {
+    assert.ok(officer.loyalty >= 72, `${officer.name} should begin with at least 72 loyalty`);
+  }
+  const ruler = state.officers.find(({ id }) => id === state.factions.find(({ id }) => id === player).rulerOfficerId);
+  assert.ok(ruler);
+  const reward = (officerId) => ({ type: 'rewardOfficer', factionId: player, officerId, reward: 'gold', amount: 100 });
+  const beforeCity = state.cities.find(({ id }) => id === ruler.cityId);
+  const beforeCommands = state.factions.find(({ id }) => id === player).commandsRemaining;
+  const rulerResult = dispatchCommand(state, reward(ruler.id));
+  assert.equal(rulerResult.outcome, 'invalid'); assert.equal(rulerResult.reason, 'cannot reward ruler');
+  assert.equal(rulerResult.state, state); assert.equal(beforeCity.gold, state.cities.find(({ id }) => id === beforeCity.id).gold);
+  assert.equal(state.factions.find(({ id }) => id === player).commandsRemaining, beforeCommands);
+
+  const loyal = structuredClone(state);
+  const target = loyal.officers.find(({ status, cityId, id, factionId }) => status === 'stationed' && cityId && factionId === player && !rulers.has(id));
+  assert.ok(target); target.loyalty = 100;
+  const city = loyal.cities.find(({ id }) => id === target.cityId);
+  const gold = city.gold, commands = loyal.factions.find(({ id }) => id === player).commandsRemaining;
+  const loyalResult = dispatchCommand(loyal, reward(target.id));
+  assert.equal(loyalResult.outcome, 'invalid'); assert.equal(loyalResult.reason, 'loyalty already full');
+  assert.equal(loyalResult.state, loyal); assert.equal(city.gold, gold);
+  assert.equal(loyal.factions.find(({ id }) => id === player).commandsRemaining, commands);
+});
+
 test('saved undo state is discarded and saving during battle throws SaveRejectedError', () => {
   const state = apply(createGame('modernized', 42), farm());
   assert.ok(state.undoState);

@@ -12,7 +12,7 @@ const modes = ['classic', 'modernized'] as const;
 const difficulties = ['standard', 'advanced'] as const;
 type Info = 'load' | 'tutorial' | 'help' | 'codex';
 
-export function TitleScreen({ onNewGame, onOpen, onCustomFaction }: { onNewGame: () => void; onOpen: (kind: Info) => void; onCustomFaction: () => void }) {
+export function TitleScreen({ onNewGame, onOpen, onCustomFaction, muted, onMute, onAudioSettings }: { onNewGame: () => void; onOpen: (kind: Info) => void; onCustomFaction: () => void; muted: boolean; onMute: () => void; onAudioSettings: () => void }) {
   const relief = lineup;
   return <main className="title-screen" data-testid="screen-title">
     <div className="title-relief" aria-hidden="true"><GameCanvas state={relief} testId="" season="spring" /></div>
@@ -25,6 +25,8 @@ export function TitleScreen({ onNewGame, onOpen, onCustomFaction }: { onNewGame:
         <button data-testid="btn-open-custom-faction" onClick={onCustomFaction}>穿越者诸侯</button>
         <button data-testid="btn-open-tutorial" onClick={() => onOpen('tutorial')}>入门教学</button>
         <button data-testid="btn-open-help" onClick={() => onOpen('help')}>规则帮助</button>
+        <button data-testid="title-audio-mute" aria-pressed={muted} onClick={onMute}>{muted ? '开启声音' : '主静音'}</button>
+        <button data-testid="title-audio-settings" onClick={onAudioSettings}>调音</button>
       </nav>
     </section>
   </main>;

@@ -53,7 +53,9 @@ test('battle UI uses a full-stage float menu and move-aware target flow', () => 
   const menuForecast = readFileSync(new URL('../../src/BattleFloatMenu.tsx', import.meta.url), 'utf8');
   assert.match(menuForecast, /previewTacticForecast/);
   assert.ok(menuForecast.includes('合法目标 {valid.length}'));
-  assert.match(menuForecast, /命中 \$\{range\}/);
+  assert.match(menuForecast, /必中 100%/);
+  assert.match(menuForecast, /命中 \$\{minChance\}%/);
+  assert.doesNotMatch(menuForecast, /命中 \$\{range\}/);
   assert.match(source, /tacticForecast\?\.factors\.map/);
   const panel = readFileSync(new URL('../../src/FormationDrawer.tsx', import.meta.url), 'utf8');
   assert.match(panel, /battle-map-preview-\$\{target\.id\}/);

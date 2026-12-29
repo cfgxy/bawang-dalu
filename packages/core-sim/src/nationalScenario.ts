@@ -134,7 +134,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
       id: officerId, name: entry.name, ...(entry.courtesyName ? { courtesyName: entry.courtesyName } : {}), archetype: entry.archetype, bio: entry.bio,
       nativePlace: entry.nativePlace, sourceRef: entry.sourceRef,
       factionId: city?.factionId ?? null, cityId: city?.id ?? null, expeditionUnitId: null, captorFactionId: null,
-      status: city ? 'stationed' : 'inactive', loyalty: city ? 52 + (index * 19) % 47 : 12 + (index * 19) % 35,
+      status: city ? 'stationed' : 'inactive', loyalty: city ? 72 + (index * 13) % 25 : 12 + (index * 19) % 35,
       baseAttributes: { martial, intellect, command, defense, politics, charisma },
       appearance: { silhouette: index % 8, palette: Math.floor(index / 8), accessory: (index * 7) % 5 },
       portraitSeed: 104729 + index * 7919,
@@ -183,6 +183,10 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
     const roster = officers.filter((officer) => officer.factionId === 'custom-faction-007');
     factions.push({ id: 'custom-faction-007', name: options.customFaction!.name.trim(), rulerOfficerId: 'custom-officer-001', successorOfficerId: roster.find((officer) => officer.id === 'custom-officer-002')?.id ?? null,
       player: true, endedTurn: false, commandsRemaining: commandQuotaForCityCount(cities.filter((city) => city.factionId === 'custom-faction-007').length) });
+  }
+  for (const faction of factions) {
+    const ruler = officers.find((officer) => officer.id === faction.rulerOfficerId);
+    if (ruler) ruler.loyalty = 100;
   }
   const resourceFactor = ({ tight: .9, standard: 1, abundant: 1.1 } as const)[options.gameRules?.resourceTier ?? 'standard'];
   if (resourceFactor !== 1) for (const city of cities) { city.gold = Math.floor(city.gold * resourceFactor); city.food = Math.floor(city.food * resourceFactor); }
