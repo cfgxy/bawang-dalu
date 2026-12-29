@@ -117,6 +117,14 @@ export type Command =
   | { type: 'battleEndTurn' };
 export interface Transition { outcome: 'applied' | 'invalid' | 'cancelled'; state: State; eventLog: SimEvent[]; reason?: string; }
 export interface CommandPreview { valid: boolean; reason?: string; damageBounds?: { min: number; max: number }; successProbability?: number; reachable?: Array<{ x: number; y: number }>; chainAssists?: string[]; }
+export interface TacticFactor { key: string; label: string; delta: number; }
+export interface TacticForecast {
+  valid: boolean; reason?: string; chance: number | null; factors: TacticFactor[];
+  damageBounds: { min: number; max: number } | null; effectSummary: string;
+  staminaCost: number; staminaAfter: number; consumesAction: boolean;
+  fireSpreadRisk?: { affectedTiles: number; threatensWarehouse: boolean; threatensFriendly: boolean };
+  triggeredTraits: string[];
+}
 export interface ValidationResult { valid: boolean; errors: string[]; }
 export interface SaveEnvelope { saveVersion: 3; contentVersion: string; ruleMode: RuleMode; state: Omit<State, 'undoState'>; prng: PrngSnapshot; stateDigest: string; }
 export class SaveRejectedError extends Error { readonly eventType: 'event-save-rejected' | 'event-load-rejected'; constructor(message: string, eventType: 'event-save-rejected' | 'event-load-rejected') { super(message); this.name = 'SaveRejectedError'; this.eventType = eventType; } }

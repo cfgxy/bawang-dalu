@@ -83,7 +83,10 @@ test('gate forecast distinguishes a living gatekeeper and predicts the shared un
   assert.equal(forecast.matchupLabel, '攻城破门');
   assert.equal(forecast.gateHp, 50);
   assert.ok(forecast.counterUnitId);
-  assert.equal(forecast.canCounter, true);
+  assert.equal(forecast.canCounter, false);
+  assert.equal(forecast.lethal, 'guaranteed');
+  assert.equal(forecast.counterMin, 0);
+  assert.equal(forecast.counterMax, 0);
   assert.deepEqual(forecast.terrainNotes, ['城门无人驻守 · 破门后可长驱直入', '邻近守军将放箭反击']);
   assert.equal(previewAttackForecast(state, 'attacker', 'gate:4,3', { x: 3, y: 3 }).valid, true);
 });

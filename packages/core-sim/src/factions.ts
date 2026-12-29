@@ -55,7 +55,8 @@ export function rollOverMonth(state: State): SimEvent[] {
     }
     if (harvestKind) events.push({ type: 'event-seasonal-harvest', step: state.step + 1, kind: harvestKind, month: nextMonth, totalGain: harvestTotal, cities: harvestCities });
   }
-  for (const officer of state.officers.filter((item) => item.loyalty < 25)) {
+  const rulerIds = new Set(state.factions.map(({ rulerOfficerId }) => rulerOfficerId));
+  for (const officer of state.officers.filter((item) => item.loyalty < 25 && !rulerIds.has(item.id))) {
     const draw = drawUint32(state.prng); state.prng = draw.next;
     if (draw.value % 100 < 5) { officer.shakenMonths = Math.max(1, officer.shakenMonths ?? 0); events.push({ type: 'event-loyalty-unrest', step: state.step + 1, officerId: officer.id, factionId: officer.factionId }); }
   }

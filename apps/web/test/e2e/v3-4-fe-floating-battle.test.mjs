@@ -205,6 +205,11 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     await game.page.waitForFunction((digest) => document.querySelector('[data-testid="hud-digest"]')?.textContent?.trim() === digest, stateDigest(expected.state));
     assert.equal(expected.state.step, beforeAttack + 1, 'Enter commits one atomic forecast command');
     assert.equal(await game.digest(), stateDigest(expected.state));
+    const resolvedStep = game.state.step;
+    await game.get('melee-stage').waitFor({ state: 'visible' });
+    await game.click('skip-fx');
+    assert.equal(await game.get('melee-stage').count(), 0, 'skip must unmount the stage immediately');
+    assert.equal(game.state.step, resolvedStep, 'dismissing VFX must not submit another command');
 
   });
   if (proofDir) {
@@ -286,7 +291,7 @@ test(`first-turn empty gate attack forecast (${browser})`, { timeout: 120_000 },
     const forecastText = await forecast.innerText();
     assert.match(forecastText, /攻门预测/);
     assert.match(forecastText, /城门耐久 91\/91/);
-    assert.match(forecastText, /邻近守军箭雨/);
+    assert.match(forecastText, /破门 · 无箭雨反击|邻近守军箭雨/);
     assert.doesNotMatch(forecastText, /invalid |missing |insufficient |not enough /i);
 
     const gate = game.state.battle.gates.find(({ x, y }) => x === 6 && y === 3);

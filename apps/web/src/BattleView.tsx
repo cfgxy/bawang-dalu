@@ -1,17 +1,19 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   activeFormation, computeAttackTilesFrom, computeBattleRanges, computeMovementPath, computeReachableTiles,
-  computeTacticRangeTiles, derivedOfficerAttributes, previewAttackForecast, previewWindAndFire,
+  computeTacticRangeTiles, derivedOfficerAttributes, previewAttackForecast, previewTacticForecast, previewWindAndFire, traitIdForOfficer,
 } from '@bawang-dalu/core-sim';
 import type { Command, CommandPreview, FormationId, PendingDuel, Point, State } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, type Speed, playerPreview } from './controls.js';
 import { GameCanvas, pointKey, unitName } from './GameCanvas.js';
-import { battleLabel, formationLabel, formationPosture, percentage, reasonLabel, statusLabel, tacticEffect, terrainLabel, troopLabel, troopTraits } from './labels.js';
+import { battleLabel, formationLabel, formationPosture, percentage, reasonLabel, statusLabel, tacticEffect, terrainLabel, troopLabel, troopTraits, traitDescription, traitLabel } from './labels.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
 import { factionColors } from './assets/FactionEmblem.js';
 import { BattleFloatMenu, type BattleAction, type BattleMenuPhase, type BattleSubmenu } from './BattleFloatMenu.js';
+import { BattleVfxOverlay } from './BattleVfxOverlay.js';
+import type { CombatSequence } from './combatSequence.js';
 
 export type CombatFeedback = { key: number; speed: Speed; from: Point; to: Point; tactic: boolean; success: boolean; text: string; attackerUnitId: string; attackerOfficerId: string; attackerFactionId: string; attackerName: string; attackerTroopType: string; attackerFactionColor: string; attackerTroops: number; defenderUnitId: string; defenderOfficerId: string; defenderName: string; defenderTroopType: string; defenderFactionColor: string; defenderBeforeTroops: number; defenderAfterTroops: number; isGateTarget: boolean; damage: number; moraleDelta: number; chainAssists: number };
 
@@ -162,8 +164,18 @@ export function useBattleView(session: Session) {
     own };
 }
 
-export function BattleStage({ session, view, onCommand, onAi, speed, feedback }: { session: Session; view: BattleView; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; speed: ReactNode; feedback: CombatFeedback | null }) {
+export function BattleStage({ session, view, onCommand, onAi, speed, feedback, sequence, onDismissFeedback }: { session: Session; view: BattleView; onCommand: (cmd: Command) => void; onAi: (scope: AiScope) => void; speed: ReactNode; feedback: CombatFeedback | null; sequence: CombatSequence | null; onDismissFeedback: () => void }) {
   const { state } = session; const battle = view.battle;
+  const sequenceTimer = useRef<number | undefined>(undefined);
+  const dismissSequence = () => { window.clearTimeout(sequenceTimer.current); sequenceTimer.current = undefined; onDismissFeedback(); };
+  useEffect(() => {
+    window.clearTimeout(sequenceTimer.current);
+    if (!sequence) return;
+    const key = sequence.key;
+    sequenceTimer.current = window.setTimeout(() => { if (sequence.key === key) onDismissFeedback(); }, sequence.speed === 'skip' ? 900 : sequence.durationMs);
+    return () => window.clearTimeout(sequenceTimer.current);
+  }, [sequence?.key, sequence?.speed, sequence?.durationMs]);
+  useEffect(() => { const esc = (event: KeyboardEvent) => { if (event.key === 'Escape' && sequence) dismissSequence(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [sequence?.key]);
   const [danger, setDanger] = useState(false); const [formationOpen, setFormationOpen] = useState(false);
   const [terrainPoint, setTerrainPoint] = useState<Point | null>(null);
   const wind = previewWindAndFire(state); const cols = battle.width ?? 7; const rows = battle.height ?? 5;
@@ -242,22 +254,39 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback }:
     };
     window.addEventListener('keydown', keydown); return () => window.removeEventListener('keydown', keydown);
   }, [view.uiPhase, view.submenu, view.moveTo, view.targetId, view.action, view.tacticId]);
-  useEffect(() => { if (!feedback || feedback.tactic || feedback.speed === 'skip') return; const timer = window.setTimeout(() => document.querySelector(`[data-testid="melee-stage"][data-event-id="${feedback.key}"]`)?.setAttribute('data-phase', 'settled'), 900); return () => window.clearTimeout(timer); }, [feedback]);
+  const activeFeedback = sequence && feedback && feedback.key === sequence.key ? feedback : null;
   const tacticalTarget = view.targetId.startsWith('gate:') ? view.targetId : view.targetId.startsWith('tile:') ? '' : view.targetId;
   const tacticalForecast = actor && view.action === 'attack' && view.targetId ? previewAttackForecast(state, actor.id, view.targetId, view.moveTo ?? undefined) : null;
+  const forecastAttackerOfficer = actor?.officerId ? state.officers.find((item) => item.id === actor.officerId) : undefined;
+  const forecastDefenderUnit = state.battle?.units.find((item) => item.id === view.targetId);
+  const forecastDefenderOfficer = forecastDefenderUnit?.officerId ? state.officers.find((item) => item.id === forecastDefenderUnit.officerId) : undefined;
+  const forecastAttackerTroops = tacticalForecast?.attackerTroops ?? actor?.troops ?? 0;
+  const forecastDefenderTroops = tacticalForecast?.defenderTroops ?? forecastDefenderUnit?.troops ?? 0;
+  const forecastCounterMax = tacticalForecast?.counterMax ?? 0;
+  const forecastMinDamage = tacticalForecast?.minDamage ?? 0;
+  const forecastAttackerType = tacticalForecast?.attackerTroopType ?? forecastAttackerOfficer?.troopType ?? 'guard';
+  const forecastDefenderType = tacticalForecast?.defenderTroopType ?? forecastDefenderOfficer?.troopType ?? 'guard';
   const tacticPointMatch = view.targetId.match(/^tile:(\d+),(\d+)$/);
   const tacticPreview = actor && view.action === 'tactic' && view.selectedTactic ? playerPreview(session, {
     type: 'battleUseTactic', unitId: actor.id, tacticId: view.selectedTactic.id,
     ...(tacticPointMatch ? { targetPoint: { x: Number(tacticPointMatch[1]), y: Number(tacticPointMatch[2]) } } : { targetUnitId: view.targetId }),
     ...moveOption,
   }) : null;
+  const tacticForecast = actor && view.action === 'tactic' && view.selectedTactic ? previewTacticForecast(state, {
+    type: 'battleUseTactic', unitId: actor.id, tacticId: view.selectedTactic.id,
+    ...(tacticPointMatch ? { targetPoint: { x: Number(tacticPointMatch[1]), y: Number(tacticPointMatch[2]) } } : { targetUnitId: view.targetId }),
+    ...(view.moveTo ? { moveTo: view.moveTo } : {}),
+  }) : null;
   const actingOfficers = battle.units.filter((unit) => unit.factionId === battle.activeFactionId && unit.officerId && unit.troops > 0 && !unit.eliminated);
   const formation = activeFormation(battle, battle.activeFactionId, battle.commanderIds?.[battle.activeFactionId]);
   const unitTarget = battle.units.find((unit) => unit.id === view.targetId);
+  const statusOfficerId = actor?.officerId ?? unitTarget?.officerId;
+  const statusTrait = statusOfficerId ? traitIdForOfficer(statusOfficerId) : null;
   return <>
     <div className="stage-heading"><div><span className="eyebrow">战术地图</span><h2>{state.cities.find(({ id }) => id === battle.targetCityId)?.name} · {battleLabel[battle.type]}</h2><div className="battle-context"><span data-testid="battle-map-template">一城一图 · {state.cities.find(({ id }) => id === battle.targetCityId)?.name}</span></div></div>
       <div className="stage-tools"><span className="tag" data-testid="battle-round">第 {battle.round} / {battle.turnLimit} 轮</span><div className="wind-strip"><span data-testid="wind-now" data-dir={wind.effectiveWind ?? 'e'}>风 {wind.effectiveWind === 'n' ? '向北吹 ↑' : wind.effectiveWind === 's' ? '向南吹 ↓' : wind.effectiveWind === 'w' ? '向西吹 ←' : '向东吹 →'}</span><span data-testid="wind-next">下轮 {wind.nextEffectiveWind === 'n' ? '北风' : wind.nextEffectiveWind === 's' ? '南风' : wind.nextEffectiveWind === 'w' ? '西风' : '东风'}</span><span data-testid="supply-left">攻方军粮 {battle.attackerSupply ?? 0}</span>{battle.type === 'siege' && <span data-testid="defender-supply-left">守方城粮 {battle.defenderSupply ?? 0}</span>}<span data-testid="supply-next-cost">预计耗粮 {wind.projectedNextSupplyCost}</span></div>{speed}</div>
     </div>
+    {statusTrait && statusOfficerId && <p className="battle-trait-status" data-testid="battle-trait-status"><strong>{traitLabel[statusTrait]}</strong>：{traitDescription[statusTrait]}（{(battle.traitTriggers?.[statusOfficerId] ?? []).includes(statusTrait) ? '已触发' : '本战尚可用'}）</p>}
     {battle.type === 'siege' && (battle.gates?.length ?? 0) > 0 && <div className="gate" data-testid="battle-gate-hp" data-hp={battle.gateDefense}><span>城门耐久 {battle.gateDefense}</span><progress aria-label="城门耐久" value={battle.gateDefense} max={state.cities.find(({ id }) => id === battle.targetCityId)?.defense || 1} /></div>}
     {view.uiPhase === 'target_select' && <div className="battle-target-banner" data-testid="battle-target-banner">选择{view.action === 'attack' ? '攻击' : view.action === 'tactic' ? '施计' : view.action === 'duel' ? '单挑' : '灭火'}目标 · <button type="button" onClick={() => view.setPhase('action_menu')}>返回</button></div>}
     <div className="map-art tactical-art" data-testid={`battle-map-${battle.targetCityId}`}>
@@ -292,14 +321,16 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback }:
         onWindDirection={(direction) => dispatch({ type: 'battleBorrowWind', unitId: actor.id, direction, ...moveOption })} onClose={() => view.setSubmenu(null)} />}
       {view.uiPhase === 'target_confirm' && actor && <section className="battle-float-forecast" data-testid="battle-float-forecast" role="dialog" aria-label="战前预测">
         <h3>{view.action === 'attack' ? view.targetId.startsWith('gate:') ? '攻门预测' : '攻击预测' : view.action === 'duel' ? '单挑预测' : view.action === 'tactic' ? '计谋预测' : '灭火确认'}</h3>
-        {view.action === 'attack' && tacticalForecast?.valid && <><strong>{tacticalForecast.matchupLabel}{tacticalForecast.isGatekeeper ? ' · 城门守将' : ''}</strong><span>伤害 {tacticalForecast.minDamage}–{tacticalForecast.maxDamage}</span>{tacticalForecast.isGate ? <><span>城门耐久 {tacticalForecast.gateHp}/{tacticalForecast.gateMaxHp}</span>{tacticalForecast.canCounter && <span>邻近守军箭雨 {tacticalForecast.counterMin}–{tacticalForecast.counterMax}</span>}</> : <><span>{tacticalForecast.canCounter ? `反击 ${tacticalForecast.counterMin}–${tacticalForecast.counterMax}` : '无法反击'}</span><span>地形 {tacticalForecast.terrainNotes?.join(' · ')}</span><span>连携 {tacticalForecast.chainAllies?.length ?? 0} 队 · 军械 {tacticalForecast.attackerDurability}/{tacticalForecast.attackerMaxDurability}</span>{tacticalForecast.gateSplash ? <span>破门溅射 {tacticalForecast.gateSplash}</span> : null}{tacticalForecast.attackerStarving || tacticalForecast.defenderStarving ? <span>断粮惩罚生效</span> : null}</>}</>}
-        {view.action === 'tactic' && tacticPreview && <><span>{view.selectedTactic?.name} · 消耗 {view.selectedTactic?.staminaCost} 体力 · 射程 {view.selectedTactic?.range}</span><span>成功率 {tacticPreview.successProbability !== undefined ? percentage(tacticPreview.successProbability) : '由兵法判定'}{tacticPreview.damageBounds ? ` · 伤害 ${tacticPreview.damageBounds.min}–${tacticPreview.damageBounds.max}` : ''}</span>{tacticPreview.reason && <span>{reasonLabel(tacticPreview.reason)}</span>}{view.selectedTactic?.id === 'tactic-fire' && <span>火势：目标燃级将在结算时依地形与风向判定</span>}</>}
+        {view.action === 'attack' && tacticalForecast?.valid && <><div className="forecast-duel-portraits"><div>{forecastAttackerOfficer && <OfficerPortrait officer={forecastAttackerOfficer} size={40} />}<strong>{forecastAttackerOfficer?.name ?? '攻方'}</strong><span>{troopLabel[forecastAttackerType as keyof typeof troopLabel]} · {forecastAttackerTroops} → {Math.max(0, forecastAttackerTroops - forecastCounterMax)}兵</span><progress value={Math.max(0, forecastAttackerTroops - forecastCounterMax)} max={Math.max(1, forecastAttackerTroops)} /></div><b>VS</b><div>{forecastDefenderOfficer && <OfficerPortrait officer={forecastDefenderOfficer} size={40} />}<strong>{forecastDefenderOfficer?.name ?? (tacticalForecast.isGate ? '无人城门' : '守方')}</strong><span>{troopLabel[forecastDefenderType as keyof typeof troopLabel]} · {forecastDefenderTroops} → {Math.max(0, forecastDefenderTroops - forecastMinDamage)}兵</span><progress value={Math.max(0, forecastDefenderTroops - forecastMinDamage)} max={Math.max(1, forecastDefenderTroops)} /></div></div><strong>{tacticalForecast.matchupLabel}{tacticalForecast.isGatekeeper ? ' · 城门守将' : ''}</strong><span>伤害 {tacticalForecast.minDamage}–{tacticalForecast.maxDamage}</span>{tacticalForecast.isGate ? <><span>城门耐久 {tacticalForecast.gateHp}/{tacticalForecast.gateMaxHp}</span>{tacticalForecast.lethal === 'guaranteed' ? <strong>破门 · 无箭雨反击</strong> : tacticalForecast.lethal === 'possible' ? <span>可能破门 · 箭雨 {tacticalForecast.counterMin}–{tacticalForecast.counterMax}</span> : tacticalForecast.canCounter ? <span>邻近守军箭雨 {tacticalForecast.counterMin}–{tacticalForecast.counterMax}</span> : <span>无箭雨反击</span>}</> : <><span>{tacticalForecast.lethal === 'guaranteed' ? '必破 · 无反击' : tacticalForecast.lethal === 'possible' ? `可能击破 · 反击 ${tacticalForecast.counterMin}–${tacticalForecast.counterMax}` : tacticalForecast.canCounter ? `反击 ${tacticalForecast.counterMin}–${tacticalForecast.counterMax}` : '无法反击'}</span><span>地形 {tacticalForecast.terrainNotes?.join(' · ')}</span><span>连携 {tacticalForecast.chainAllies?.length ?? 0} 队 · 军械 {tacticalForecast.attackerDurability}/{tacticalForecast.attackerMaxDurability}</span>{tacticalForecast.gateSplash ? <span>破门溅射 {tacticalForecast.gateSplash}</span> : null}{tacticalForecast.attackerStarving || tacticalForecast.defenderStarving ? <span>断粮惩罚生效</span> : null}</>}</>}
+        {view.action === 'tactic' && tacticPreview && <><span>{view.selectedTactic?.name} · 消耗 {tacticForecast?.staminaCost ?? view.selectedTactic?.staminaCost} 体力 · 射程 {view.selectedTactic?.range} · 施计后剩余 {tacticForecast?.staminaAfter ?? '—'} 体力 · 消耗行动</span><strong>命中率 {tacticForecast?.chance === 100 ? '必中 100%' : tacticForecast?.chance != null ? `${tacticForecast.chance}%` : '必成'}</strong>{tacticForecast?.factors.map((factor) => <span key={factor.key}>{factor.label} {factor.delta > 0 ? '+' : ''}{factor.delta}%</span>)}{tacticPreview.damageBounds && <span>伤害 {tacticPreview.damageBounds.min}–{tacticPreview.damageBounds.max}</span>}{tacticPreview.reason && <span>{reasonLabel(tacticPreview.reason)}</span>}{tacticForecast?.fireSpreadRisk && <span>火势蔓延 {tacticForecast.fireSpreadRisk.affectedTiles} 格 · 粮仓威胁 {tacticForecast.fireSpreadRisk.threatensWarehouse ? '是' : '否'} · 友军威胁 {tacticForecast.fireSpreadRisk.threatensFriendly ? '是' : '否'}</span>}</>}
         {view.action === 'duel' && <span>武力 {derivedOfficerAttributes(state, actor.officerId ?? '').martial} 对阵 {unitTarget?.officerId ? derivedOfficerAttributes(state, unitTarget.officerId).martial : 0}</span>}
         <div><button className="primary" data-testid="float-confirm-action" onClick={confirm}>确认{view.action === 'attack' && view.targetId.startsWith('gate:') ? '攻门' : view.action === 'attack' ? '攻击' : view.action === 'duel' ? '单挑' : view.action === 'tactic' ? '施计' : '灭火'}</button><button data-testid="float-back-action" onClick={() => view.setPhase('target_select')}>返回</button></div>
       </section>}
       {view.inspectedId && (() => { const inspected = battle.units.find((item) => item.id === view.inspectedId); const inspectedOfficer = state.officers.find((item) => item.id === inspected?.officerId); const inspectedGate = view.inspectedId.match(/^gate:(\d+),(\d+)$/); const gate = inspectedGate && battle.gates?.find((item) => item.x === Number(inspectedGate[1]) && item.y === Number(inspectedGate[2])); return <aside className="battle-unit-inspector" data-testid="battle-unit-inspector"><button type="button" aria-label="关闭部队详情" onClick={() => view.setInspected('')}>×</button>{inspected ? <><div className="battle-inspector-heading">{inspectedOfficer && <OfficerPortrait officer={inspectedOfficer} size={44} />}<strong>{unitName(state, inspected)}{battle.gates?.some((item) => item.x === inspected.x && item.y === inspected.y && item.gateHp > 0) ? ' · 城门守将' : ''}</strong></div><span>{inspected.troops} 兵 · 体力 {inspected.stamina} · 士气 {inspected.morale}</span><span>军械 {inspected.weaponDurability ?? 0} · 药数 {inspected.healingItems ?? 0}</span></> : gate ? <><strong>城门耐久</strong><span>{gate.gateHp}/{gate.maxGateHp}</span></> : <strong>部队详情不可用</strong>}</aside>; })()}
-      {feedback && <div key={feedback.key} className="combat-feedback" data-speed={feedback.speed} data-success={feedback.success} style={{ '--impact-ms': feedback.speed === '1x' ? '660ms' : feedback.speed === '2x' ? '330ms' : '0ms', '--cols': cols, '--rows': rows } as CSSProperties}><div className="impact-tile" style={{ left: `${feedback.to.x * 100 / cols}%`, top: `${feedback.to.y * 100 / rows}%` }}><span role="status" data-testid="battle-feedback">{feedback.text}</span></div></div>}
-      {feedback && !feedback.tactic && <section key={`melee-${feedback.key}`} className="melee-stage" data-testid="melee-stage" data-event-id={feedback.key} data-phase={feedback.speed === 'skip' ? 'settled' : 'impact'}><div className="melee-side" data-testid="melee-queue-attacker"><strong>{feedback.attackerName} · {feedback.attackerTroops}兵</strong><small>{troopLabel[feedback.attackerTroopType as keyof typeof troopLabel] ?? feedback.attackerTroopType}</small></div><strong className="melee-impact">⚔ −{feedback.damage} 兵</strong><div className="melee-side" data-testid="melee-queue-defender"><strong>{feedback.defenderName} · {feedback.defenderAfterTroops}兵</strong><small>{feedback.isGateTarget ? '城门' : troopLabel[feedback.defenderTroopType as keyof typeof troopLabel] ?? feedback.defenderTroopType}</small></div><button type="button" data-testid="skip-fx" onClick={(event) => event.currentTarget.closest('.melee-stage')?.setAttribute('data-phase', 'settled')}>略过演出</button></section>}
+      {sequence?.speed === 'skip' && <div className="combat-feedback" role="status" data-testid="battle-feedback">{sequence.text}</div>}
+      {activeFeedback && activeFeedback.speed !== 'skip' && <div key={activeFeedback.key} className="combat-feedback" data-speed={activeFeedback.speed} data-success={activeFeedback.success} style={{ '--impact-ms': activeFeedback.speed === '1x' ? '660ms' : '330ms', '--cols': cols, '--rows': rows } as CSSProperties}><div className="impact-tile" style={{ left: `${activeFeedback.to.x * 100 / cols}%`, top: `${activeFeedback.to.y * 100 / rows}%` }}><span role="status" data-testid="battle-feedback">{activeFeedback.text}</span></div></div>}
+      {sequence && sequence.speed !== 'skip' && <section key={`melee-${sequence.key}`} className="melee-stage" data-testid="melee-stage" data-event-id={sequence.key} data-phase="impact"><div className="melee-side" data-testid="melee-queue-attacker"><strong>{sequence.attackerName} · {sequence.attackerTroopType}</strong></div><strong className="melee-impact">{sequence.text}</strong><div className="melee-side" data-testid="melee-queue-defender"><strong>{sequence.defenderName} · {sequence.defenderTroopType}</strong><small>{sequence.isGateTarget ? '城门' : `反击 ${sequence.counterDamage}`}</small></div>{sequence.isFinalBlow && <strong className="final-blow-label">致胜一击</strong>}<button type="button" data-testid="skip-fx" onClick={dismissSequence}>{sequence.isFinalBlow ? '继续' : '略过演出'}</button></section>}
+      {sequence && sequence.speed !== 'skip' && <BattleVfxOverlay sequence={sequence} />}
     </div>
     {terrainNote && <div className="tile-terrain-bar" data-testid="battle-tile-terrain-bar">{terrainNote}</div>}
     <div className="stage-key" aria-label="地形与可达标记">{Object.entries(terrainLabel).map(([kind, label]) => <span key={kind}><i className={`terrain ${kind}`} aria-hidden="true" />{label}</span>)}</div>

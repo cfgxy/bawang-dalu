@@ -5,11 +5,36 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { SMALL, startHarness } from './browser-harness.mjs';
+import { officerCarryCap } from '@bawang-dalu/core-sim';
 
 const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
 let harness;
 before(async () => { harness = await startHarness(); });
 after(async () => { await harness?.close(); });
+
+test(`military roster selection, refill and troop change stay explicit (${browser})`, async (t) => {
+  await harness.run(t, SMALL, async (game) => {
+    await game.start('modernized', 33, { scenarioId: 'national-campaign', playerFactionId: 'faction-001', autoAi: false });
+    await game.city('city-001'); await game.click('dock-military');
+    const officer = game.state.officers.find((item) => item.cityId === 'city-001' && item.status === 'stationed' && item.troops < officerCarryCap(item));
+    assert.ok(officer, 'fixture should provide a refilling candidate');
+    await game.click(`military-pick-${officer.id}`);
+    assert.equal(await game.attr(`military-pick-${officer.id}`, 'aria-pressed'), 'true');
+    assert.match(await game.text('action-refill-officer'), new RegExp(officer.name));
+    await game.click('action-refill-officer');
+    assert.match(await game.text(`military-pick-${officer.id}`), new RegExp(`${officer.name}.*\\d+\\/`));
+    await game.select('input-troop-type', officer.troopType);
+    assert.equal(await game.get('action-change-troop-type').isEnabled(), false, 'same troop type is disabled');
+    const sameTypeStep = game.state.step;
+    assert.equal(game.state.step, sameTypeStep, 'same-type click consumes no command');
+    const replacement = officer.troopType === 'archer' ? 'guard' : 'archer';
+    await game.select('input-troop-type', replacement);
+    assert.equal(await game.get('input-troop-type').inputValue(), replacement);
+    assert.match(await game.text('action-change-troop-type'), new RegExp(`${officer.name}.*${replacement === 'archer' ? '弓兵' : '步兵'}`));
+    await game.click('action-change-troop-type');
+    assert.match(await game.text(`military-pick-${officer.id}`), new RegExp(`${replacement === 'archer' ? '弓兵' : '步兵'}`));
+  });
+});
 
 test(`atlas layers, dock focus, result boundaries and desktop proof (${browser})`, async (t) => {
   const keep = Boolean(process.env.V3_STRATEGIC_PROOF_DIR);
@@ -21,6 +46,21 @@ test(`atlas layers, dock focus, result boundaries and desktop proof (${browser})
       await game.start('modernized', 33, { scenarioId: 'national-campaign', playerFactionId: 'faction-001', autoAi: true });
       for (const id of ['atlas', 'layer-factions', 'layer-supply', 'layer-forces', 'layer-roads', 'atlas-zoom-in', 'atlas-zoom-out', 'atlas-fit', 'atlas-locate', 'season-income-bar', 'city-card']) assert.equal(await game.get(id).isVisible(), true, `${id} should be visible`);
       assert.equal(await game.get('action-end-turn').count(), 1);
+      await game.page.setViewportSize({ width: 360, height: 780 });
+      await game.click('atlas-fit');
+      const dragBox = await game.get('atlas').boundingBox();
+      assert.ok(dragBox);
+      const paintBeforeDrag = Number(await game.get('game-canvas').getAttribute('data-paint-count'));
+      await game.page.mouse.move(dragBox.x + dragBox.width * .52, dragBox.y + dragBox.height * .72);
+      await game.page.mouse.down();
+      await game.page.mouse.move(dragBox.x + dragBox.width * .52 + 100, dragBox.y + dragBox.height * .72, { steps: 6 });
+      await game.page.waitForTimeout(40);
+      assert.equal(Number(await game.get('game-canvas').getAttribute('data-paint-count')), paintBeforeDrag, 'RAF map drag must not repaint the atlas canvas');
+      await game.page.mouse.up();
+      await game.page.waitForFunction(() => Math.abs(Number(document.querySelector('.atlas-world')?.style.transform.match(/translate3d\((-?[\d.]+)px/)?.[1] ?? 0)) >= 70);
+      const finalPan = await game.page.locator('.atlas-world').evaluate((node) => Number(node.style.transform.match(/translate3d\((-?[\d.]+)px/)?.[1] ?? 0));
+      assert.ok(Math.abs(finalPan - 100) <= 20, `drag should track approximately 100 CSS px including its short inertia tail, got ${finalPan}`);
+      await game.page.setViewportSize(SMALL);
       await game.page.screenshot({ path: join(proofDir, '01-v3-atlas-default-1280.png') });
 
       for (const layer of ['factions', 'supply', 'forces', 'roads']) {

@@ -166,4 +166,19 @@ h1, h2, h3, .brand strong, .chapter-title, .title-hero h1, .title-menu button, .
 
 .title-menu button:nth-child(n+4) { grid-column: span 2; }
 
-.ruler-step .intro-actions { grid-column: 1 / -1; }
+.ruler-step > .chapter-title { grid-column: 1 / -1; }
+.newgame.step-1 .intro-actions { position: static; z-index: auto; justify-self: end; padding: 0; border: 0; background: transparent; }
+.ruler-dilemma { display: grid; gap: 3px; padding: 5px 7px; border: 1px solid var(--palette-15); background: var(--palette-32); }
+.ruler-dilemma p { margin: 0; font-size: 12px; line-height: 1.25; }
+.ruler-dilemma > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.ruler-dilemma button { min-height: 28px; padding: 3px 7px; font-size: 12px; }
+.ruler-dilemma button[aria-pressed="true"] { border-color: var(--palette-07); background: var(--palette-42); }
+.ruler-plan-overlay { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ruler-plan-overlay line { stroke: var(--palette-07); stroke-width: .65; stroke-dasharray: 2 1; vector-effect: non-scaling-stroke; }
+.ruler-plan-overlay circle { fill: var(--palette-07); stroke: var(--palette-01); stroke-width: .45; vector-effect: non-scaling-stroke; }
+.seed-control { display: flex; align-items: center; gap: 6px; }
+.seed-control input { min-width: 0; flex: 1; }
+.seed-control button { min-height: 34px; white-space: nowrap; }
+.newgame.step-1 .ruler-map { min-height: 150px; }
+.newgame.step-1 .ruler-dilemma { gap: 2px; padding: 4px 6px; }
+.newgame.step-1 .ruler-dilemma p { font-size: 11px; }

@@ -74,7 +74,7 @@ test('briefing renders six sections, player-first territory, 5-row overflow and 
   const rows = [
     ...Array.from({ length: 7 }, (_, i) => ({ ...battle, step: i + 1 })),
     { ...battle, attackerFactionId: 'faction-001', targetCityId: 'city-020', step: 8 },
-    { type: 'event-command-commit', command: 'recruitOfficer', factionId: 'faction-001', cityId: 'city-002', officerId: 'officer-061', step: 9 },
+    { type: 'event-officer-recruited', factionId: 'faction-001', cityId: 'city-002', officerId: 'officer-061', step: 9 },
     { type: 'event-battle-settlement', step: 10, attackerWon: false },
     { type: 'event-month-open', step: 11, month: 1 },
   ];
