@@ -51,7 +51,7 @@ async function audit(page) {
         const parent = element.closest('fieldset')?.getBoundingClientRect() ?? element.parentElement?.getBoundingClientRect();
         return parent && child.right > parent.right + 1;
       }).map((element) => { const child = element.getBoundingClientRect(); const parent = element.closest('fieldset')?.getBoundingClientRect(); return { tag: element.outerHTML, child: [child.left, child.right, child.width], parent: parent && [parent.left, parent.right, parent.width] }; });
-    const hud = document.querySelector('.shell[data-ruleset^="v3-"] > .hud');
+    const hud = document.querySelector('.shell > .hud');
     const titleVisible = visible(document.querySelector('[data-testid=screen-title]'));
     const titleCanvas = titleVisible ? rect(document.querySelector('.title-relief canvas')) : null;
     const duelVisible = visible(document.querySelector('.duel-matchup'));
@@ -62,11 +62,11 @@ async function audit(page) {
         return { childLeft: box.left, childRight: box.right, cardLeft: parent.left, cardRight: parent.right };
       });
     }).flat() : [];
-    const hudActions = document.querySelector('.shell[data-ruleset^="v3-"] > .hud .hud-actions');
+    const hudActions = document.querySelector('.shell > .hud .hud-actions');
     const hudActionBounds = innerWidth === 390 && visible(hudActions)
       ? { right: hudActions.getBoundingClientRect().right, overflowX: getComputedStyle(hudActions).overflowX, scrollWidth: hudActions.scrollWidth, clientWidth: hudActions.clientWidth }
       : null;
-    const seasonIncome = document.querySelector('.shell[data-ruleset^="v3-"] > .hud .season-income-bar');
+    const seasonIncome = document.querySelector('.shell > .hud .season-income-bar');
     const strategic = Boolean(atlas && !document.querySelector('.tactical-art'));
     const strategicRects = strategic ? {
       hud: rect(hud), cityCard: (() => { const card = document.querySelector('.inspector'); return card?.getAttribute('data-open') === 'true' ? null : rect(card); })(),
@@ -91,7 +91,7 @@ async function audit(page) {
         return element ? getComputedStyle(element).fontFamily : '';
       }),
       hudInk: hud ? getComputedStyle(hud.querySelector('dd')).color : '',
-      inspectorInk: document.querySelector('.shell[data-ruleset^="v3-"] .inspector h2') ? getComputedStyle(document.querySelector('.shell[data-ruleset^="v3-"] .inspector h2')).color : '',
+      inspectorInk: document.querySelector('.shell .inspector h2') ? getComputedStyle(document.querySelector('.shell .inspector h2')).color : '',
       titleVisible,
       titleCanvasRatio: titleCanvas ? titleCanvas.width / titleCanvas.height : null,
       duelBounds,
@@ -134,7 +134,7 @@ async function audit(page) {
 }
 
 async function startV3Siege(game) {
-  await game.start('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
+  await game.start('modernized', 14, { playerFactionId: 'faction-003', autoAi: true });
   await game.city('city-009');
   await game.click('dock-military');
   await game.select('input-target-city', 'city-012');
@@ -160,10 +160,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
         if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '01-title-1280x720.png'), animations: 'disabled' });
         if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '02-title-390x844.png'), animations: 'disabled' });
         await game.click('btn-title-new-game');
-        await game.click('scenario-national-campaign');
-        await game.click('ruleset-v3-p2');
-        await audit(game.page);
-        await game.click('newgame-next-scenario');
+        assert.equal(await game.page.locator('[data-testid="version-switch"]').count(), 0);
         await audit(game.page);
         if (browserName === 'chromium' && index === 1) await game.page.screenshot({ path: join(proofDir, '03-ruler-select-1280x720.png'), animations: 'disabled' });
         if (browserName === 'chromium' && index === 3) await game.page.screenshot({ path: join(proofDir, '04-ruler-select-390x844.png'), animations: 'disabled' });
@@ -176,7 +173,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
         const start = await game.get('btn-start-game').boundingBox();
         if (viewport.width === 1280 && viewport.height === 720) assert.ok(start && start.y + start.height <= 720, `start button clipped: ${JSON.stringify(start)}`);
         await game.page.reload();
-        await game.start('modernized', 21, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
+        await game.start('modernized', 21, { playerFactionId: 'faction-003', autoAi: true });
         await audit(game.page);
         const atlas = game.get('atlas');
         assert.equal(await atlas.isVisible(), true);
@@ -187,7 +184,8 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
           const hudBox = await game.get('hud-bar').boundingBox();
           const hudWidths = await game.get('hud-bar').evaluate((element) => [element.scrollWidth, element.clientWidth]);
           assert.ok(hudBox && hudBox.height <= 54 && hudWidths[0] <= hudWidths[1], `mobile HUD overflow: ${JSON.stringify({ hudBox, hudWidths })}`);
-          assert.equal(await game.page.locator('.inspector').evaluate((element) => element.scrollHeight <= element.clientHeight + 2), true);
+          const cityCardMetrics = await game.page.locator('.inspector').evaluate((element) => ({ scroll: element.scrollHeight, client: element.clientHeight, open: element.getAttribute('data-open'), collapsed: element.getAttribute('data-city-collapsed'), children: [...element.children].map((child) => [child.className, getComputedStyle(child).display, child.getBoundingClientRect().height]) }));
+          assert.ok(cityCardMetrics.scroll <= cityCardMetrics.client + 2, `mobile city card overflow: ${JSON.stringify(cityCardMetrics)}`);
           const cityCard = await game.page.locator('.inspector').boundingBox();
           assert.ok(cityCard && cityCard.height <= 110, `mobile city card too tall: ${JSON.stringify(cityCard)}`);
           const controlBoxes = await game.page.locator('.atlas-controls button:visible').evaluateAll((buttons) => buttons.map((button) => ({ text: button.textContent, rect: (() => { const box = button.getBoundingClientRect(); return { left: box.left, right: box.right, width: box.width }; })() })));
@@ -298,7 +296,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
     }
     await harness.run(t, { width: 390, height: 844 }, async (game) => {
       await game.click('btn-title-new-game');
-      await game.click('newgame-next-scenario');
+      assert.equal(await game.page.locator('[data-testid="version-switch"]').count(), 0);
       await game.click('newgame-next-ruler');
       await game.click('btn-back-title');
       await game.click('btn-open-codex');
@@ -311,16 +309,35 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
     });
     await harness.run(t, { width: 1280, height: 720 }, async (game) => {
       await game.start('modernized', 8);
-      await game.expedition('city-002', 'city-003', 'officer-004');
+      const edge = game.state.edges.find(({ from, to }) => (from === 'city-001' || to === 'city-001') && game.state.cities.find(({ id }) => id === (from === 'city-001' ? to : from))?.factionId !== game.playerFactionId);
+      assert.ok(edge, 'city-001 must have a real adjacent enemy city');
+      const targetCityId = edge.from === 'city-001' ? edge.to : edge.from;
+      const commander = game.state.officers.find(({ cityId, troops }) => cityId === 'city-001' && troops > 0);
+      assert.ok(commander, 'city-001 must have a field commander');
+      await game.click('dock-military');
+      await game.select('input-target-city', targetCityId);
+      await game.select('input-officer', commander.id);
+      await game.fill('input-amount', Math.min(100, commander.troops));
+      await game.command('action-dispatch-expedition', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-001', targetCityId, commanderId: commander.id, troops: Math.min(100, commander.troops) });
       await audit(game.page);
       if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '11-battle-1280x720.png'), animations: 'disabled' });
     });
     await harness.run(t, { width: 390, height: 844 }, async (game) => {
       await game.start('modernized', 2);
-      await game.expedition('city-001', 'city-005', 'officer-001');
-      await game.command('battle-action-duel', { type: 'battleChallengeDuel', challengerUnitId: 'unit-attacker', challengedUnitId: 'unit-defender' });
+      const edge = game.state.edges.find(({ from, to }) => (from === 'city-001' || to === 'city-001') && game.state.cities.find(({ id }) => id === (from === 'city-001' ? to : from))?.factionId !== game.playerFactionId);
+      assert.ok(edge, 'city-001 must have a real adjacent enemy city');
+      const targetCityId = edge.from === 'city-001' ? edge.to : edge.from;
+      const commander = game.state.officers.find(({ cityId, troops }) => cityId === 'city-001' && troops > 0);
+      assert.ok(commander, 'city-001 must have a field commander');
+      await game.click('dock-military');
+      await game.select('input-target-city', targetCityId);
+      await game.select('input-officer', commander.id);
+      await game.fill('input-amount', Math.min(100, commander.troops));
+      await game.command('action-dispatch-expedition', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-001', targetCityId, commanderId: commander.id, troops: Math.min(100, commander.troops) });
+      assert.equal(await game.get('battle-input-target').count(), 0);
+      assert.equal(await game.get('battle-input-tactic').count(), 0);
       await audit(game.page);
-      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '12-duel-390x844.png'), animations: 'disabled' });
+      if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '12-battle-390x844.png'), animations: 'disabled' });
     });
     await harness.run(t, { width: 360, height: 780 }, async (game) => {
       await startV3Siege(game);
@@ -342,7 +359,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
       assert.ok(hud.scrollWidth <= 844 && hud.height <= 44, `landscape battle HUD overflow: ${JSON.stringify(hud)}`);
     });
     await harness.run(t, { width: 1280, height: 720 }, async (game) => {
-      await game.start('modernized', 14, { scenarioId: 'national-campaign', ruleset: 'v3-p2', playerFactionId: 'faction-003', autoAi: true });
+      await game.start('modernized', 14, { playerFactionId: 'faction-003', autoAi: true });
       await game.city('city-009');
       await game.click('dock-military');
       await game.select('input-target-city', 'city-012');

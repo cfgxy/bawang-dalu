@@ -1,6 +1,5 @@
 import { drawUint32, seedPrng } from './prng.js';
 import type { Command, RuleMode, State, Transition, CommandPreview, SimEvent } from './types.js';
-import { createSliceScenario } from './scenario.js';
 import { cloneState, dispatchStrategicCommand, previewStrategicCommand } from './strategic.js';
 import { dispatchBattleCommand, previewBattleCommand, computeReachableTiles, settleBattle } from './battle.js';
 
@@ -36,7 +35,7 @@ export function createState(ruleMode: RuleMode, seed: number): State {
   return {
     version: 1,
     ruleMode,
-    scenarioId: 'five-city',
+    scenarioId: 'national-campaign',
     aiDifficulty: 'standard',
     diplomacy: [],
     undoAudit: [],
@@ -58,6 +57,7 @@ export function createState(ruleMode: RuleMode, seed: number): State {
     lastRestorePoint: { kind: 'month-start', month: 0, step: 0 },
     undoState: null,
     awards: [],
+    gameRules: { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' },
   };
 }
 
@@ -77,16 +77,6 @@ export function dispatchCommand(state: State, command: Command): Transition {
   if (command.type === 'undoLastCommand') return dispatchStrategicCommand(state, command);
   const result = state.phase === 'battle' || command.type.startsWith('battle') ? dispatchBattleCommand(state, command)
     : command.type === 'sample' ? transition(state, command) : dispatchStrategicCommand(state, command);
-  if (result.outcome === 'applied' && state.scenarioId === 'five-city') {
-    // M2 callers could construct captured records without a captor. Repair those
-    // detached records in the new snapshot only; validation/load stay strict.
-    for (const officer of result.state.officers) {
-      if (officer.status !== 'captured' || officer.captorFactionId || officer.cityId !== null || officer.expeditionUnitId !== null) continue;
-      const rival = officer.factionId && result.state.factions.find((faction) => faction.id !== officer.factionId && !faction.ended);
-      if (rival) officer.captorFactionId = rival.id;
-      else { officer.status = 'inactive'; officer.factionId = null; }
-    }
-  }
   return result;
 }
 

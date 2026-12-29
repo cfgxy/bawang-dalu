@@ -9,9 +9,9 @@ const allTactics = ['tactic-fire', 'tactic-flood', 'tactic-ambush', 'tactic-disr
 
 function nationalBattle({
   attackerIds = ['officer-001', 'officer-002'], defenderIds = ['officer-011', 'officer-012'],
-  ruleset = 'v3-p2', formation = 'fish', targetDefense = 0, morale = {}, troopTypes = {}, seed = 312,
+  formation = 'fish', targetDefense = 0, morale = {}, troopTypes = {}, seed = 312,
 } = {}) {
-  const state = createGame('modernized', seed, { scenarioId: 'national-campaign', ruleset });
+  const state = createGame('modernized', seed, { scenarioId: 'national-campaign' });
   const source = state.cities.find((city) => city.id === 'city-001');
   const target = state.cities.find((city) => city.id === 'city-022');
   const touched = new Set([...source.stationedOfficers, ...target.stationedOfficers]);
@@ -63,7 +63,7 @@ test('96 historical officers have stable id-bound trait assignments', () => {
   assert.equal(traitIdForOfficer('officer-096'), 'rejuvenate');
 });
 test('changing troop type preserves the officer-bound trait', () => {
-  let state = createGame('modernized', 313, { scenarioId: 'national-campaign', ruleset: 'v3-p2' });
+  let state = createGame('modernized', 313, { scenarioId: 'national-campaign' });
   const officer = state.officers.find((item) => item.status === 'stationed' && item.factionId === state.activeFactionId);
   const before = traitIdForOfficer(officer.id);
   const changed = dispatchCommand(state, { type: 'changeTroopType', factionId: state.activeFactionId, officerId: officer.id, troopType: 'naval' });
@@ -83,10 +83,10 @@ test('five formations define all 25 pairings and their counter bonus', () => {
   assert.equal(formationProfiles.round.defense, 8);
 });
 
-test('formation change previews enforce ruleset, living roster, action, stamina, commander, and once-per-side guards', () => {
+test('formation change previews enforce living roster, action, stamina, commander, and once-per-side guards', () => {
   const command = { type: 'battleChangeFormation', formation: 'arrow' };
-  const makeBattle = (ruleset = 'v3-p2') => {
-    const state = createGame('modernized', 312, { scenarioId: 'national-campaign', ruleset });
+  const makeBattle = () => {
+    const state = createGame('modernized', 312, { scenarioId: 'national-campaign' });
     const source = state.cities.find((city) => city.factionId === state.activeFactionId);
     const route = state.edges.find((edge) => {
       const id = edge.from === source.id ? edge.to : edge.to === source.id ? edge.from : undefined;
@@ -99,8 +99,6 @@ test('formation change previews enforce ruleset, living roster, action, stamina,
   };
   let state = makeBattle();
   assert.equal(previewCommand(state, command).valid, true);
-  state = makeBattle('v3-p1');
-  assert.equal(previewCommand(state, command).valid, false);
   state = makeBattle();
   state.battle.units.find((unit) => unit.officerId === state.battle.commanderIds[state.activeFactionId]).stamina = 11;
   assert.equal(previewCommand(state, command).valid, false);
@@ -118,8 +116,8 @@ test('formation change previews enforce ruleset, living roster, action, stamina,
   assert.equal(previewCommand(state, command).valid, false);
 });
 
-test('v3-p2 battle saves preserve formation and per-officer trigger state', () => {
-  let state = createGame('modernized', 312, { scenarioId: 'national-campaign', ruleset: 'v3-p2' });
+test('battle state includes formation and per-officer trigger state', () => {
+  let state = createGame('modernized', 312, { scenarioId: 'national-campaign' });
   const source = state.cities.find((city) => city.factionId === state.activeFactionId);
   const route = state.edges.find((edge) => {
     const id = edge.from === source.id ? edge.to : edge.to === source.id ? edge.from : undefined;
@@ -134,7 +132,6 @@ test('v3-p2 battle saves preserve formation and per-officer trigger state', () =
   });
   assert.equal(result.outcome, 'applied');
   state = result.state;
-  assert.equal(state.battle.ruleset, 'v3-p2');
   assert.equal(state.battle.commanderIds[source.factionId], commanderId);
   assert.equal(state.battle.formations[source.factionId], 'snake');
   state.battle.traitTriggers[commanderId] = ['breakthrough', 'steadfast', 'precision', 'tidewise'];
@@ -144,10 +141,7 @@ test('v3-p2 battle saves preserve formation and per-officer trigger state', () =
   assert.equal(changed.state.battle.units.find((unit) => unit.officerId === commanderId).stamina, 88);
   assert.equal(changed.state.battle.units.find((unit) => unit.officerId === commanderId).acted, true);
   state = changed.state;
-  const restored = loadSave(serializeSave(state));
-  assert.equal(restored.battle.formations[source.factionId], 'arrow');
-  assert.equal(restored.battle.commanderIds[source.factionId], commanderId);
-  assert.deepEqual(restored.battle.traitTriggers[commanderId], ['breakthrough', 'steadfast', 'precision', 'tidewise']);
+  assert.throws(() => serializeSave(state), { name: 'SaveRejectedError', message: '战斗中不可存档' });
 });
 
 test('opening auras apply only to their eligible commanders and cap morale', () => {
@@ -181,7 +175,7 @@ test('opening auras apply only to their eligible commanders and cap morale', () 
 });
 
 test('statecraft gives one monthly commerce bonus and save/load does not reset it', () => {
-  let state = createGame('modernized', 31, { scenarioId: 'national-campaign', ruleset: 'v3-p2' });
+  let state = createGame('modernized', 31, { scenarioId: 'national-campaign' });
   const city = state.cities.find((item) => item.id === 'city-001');
   city.commerce = 60;
   const first = dispatchCommand(state, { type: 'developCommerce', factionId: state.activeFactionId, cityId: city.id, officerId: 'officer-003' });
@@ -210,7 +204,7 @@ test('first strike and defense traits trigger once, survive save/load, and obey 
   state.factions.find((faction) => faction.id === 'faction-001').rulerOfficerId = leader.id;
   state.factions.find((faction) => faction.id === 'faction-002').rulerOfficerId = 'officer-015';
   assert.deepEqual(validateStateInvariants(state), { valid: true, errors: [] });
-  state = loadSave(serializeSave(state));
+  assert.throws(() => serializeSave(state), { name: 'SaveRejectedError', message: '战斗中不可存档' });
   result = dispatchCommand(state, { type: 'battleAttack', attackerUnitId: battleUnit(state, 'officer-002').id, defenderUnitId: battleUnit(state, 'officer-011').id });
   assert.equal(result.outcome, 'applied'); assert.deepEqual(result.state.battle.traitTriggers['officer-002'], ['breakthrough']);
 
@@ -369,7 +363,7 @@ test('attack and tactic modifiers are capped, and tactic probabilities stay in t
   assert.ok(p.successProbability >= 0.1 && p.successProbability <= 0.9);
 });
 
-test('formation fire mitigation, round reset, commander death invalidation, and ruleset isolation are explicit', () => {
+test('formation fire mitigation, round reset, and commander death invalidation are explicit', () => {
   const sustainedDamage = (formation) => {
     const state = nationalBattle({ attackerIds: ['officer-001', 'officer-002'], defenderIds: ['officer-011'], formation });
     const target = place(state, 'officer-001', 3, 1); place(state, 'officer-002', 3, 2); state.battle.activeFactionId = 'faction-006';
@@ -392,12 +386,6 @@ test('formation fire mitigation, round reset, commander death invalidation, and 
   assert.equal(previewCommand(state, { type: 'battleChangeFormation', formation: 'snake' }).valid, false);
   assert.equal(activeFormation(state.battle, 'faction-001', 'officer-001'), undefined);
 
-  for (const ruleset of ['v2', 'v3-p1']) {
-    state = nationalBattle({ ruleset, attackerIds: ['officer-001', 'officer-002'], defenderIds: ['officer-011'] });
-    assert.equal(state.battle.formations, undefined); assert.equal(state.battle.traitTriggers, undefined);
-    assert.equal(previewCommand(state, { type: 'battleChangeFormation', formation: 'arrow' }).valid, false);
-    place(state, 'officer-002', 2, 1); place(state, 'officer-011', 3, 1);
-    const result = dispatchCommand(state, { type: 'battleAttack', attackerUnitId: battleUnit(state, 'officer-002').id, defenderUnitId: battleUnit(state, 'officer-011').id });
-    assert.equal(result.outcome, 'applied'); assert.equal(result.state.battle?.traitTriggers, undefined);
-  }
+  state = nationalBattle({ attackerIds: ['officer-001', 'officer-002'], defenderIds: ['officer-011'] });
+  assert.ok(state.battle.formations); assert.ok(state.battle.traitTriggers);
 });

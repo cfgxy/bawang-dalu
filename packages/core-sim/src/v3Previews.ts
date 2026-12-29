@@ -61,7 +61,7 @@ export function previewWindAndFire(state: State) {
   for (const candidate of candidates.values()) threatened.add(candidate.targetTileId);
   const attackerUnitIds = battle?.units.filter((unit) => unit.troops > 0 && unit.factionId === battle.attackerFactionId && threatened.has(tileId(unit))).map((unit) => unit.id).sort() ?? [];
   const defenderUnitIds = battle?.units.filter((unit) => unit.troops > 0 && unit.factionId !== battle.attackerFactionId && threatened.has(tileId(unit))).map((unit) => unit.id).sort() ?? [];
-  const projectedNextSupplyCost = battle ? expeditionSupplyCostPerRound(battle.units.filter((unit) => unit.factionId === battle.attackerFactionId && unit.troops > 0 && !unit.eliminated).reduce((sum, unit) => sum + unit.troops, 0), battle.ruleset) : 0;
+  const projectedNextSupplyCost = battle ? expeditionSupplyCostPerRound(battle.units.filter((unit) => unit.factionId === battle.attackerFactionId && unit.troops > 0 && !unit.eliminated).reduce((sum, unit) => sum + unit.troops, 0)) : 0;
   const spreadCandidates = [...candidates.values()].sort((a, b) => Number(a.diagonal) - Number(b.diagonal) || b.probability - a.probability || a.targetTileId.localeCompare(b.targetTileId))
     .map((candidate) => state.ruleMode === 'modernized' ? candidate : { sourceTileId: candidate.sourceTileId, targetTileId: candidate.targetTileId, diagonal: candidate.diagonal });
   return {

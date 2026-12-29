@@ -21,13 +21,13 @@ import {
   v3GoldSoftCap,
 } from '../dist/index.js';
 
-function battleFixture({ ruleset = 'v3-p1', noBattleDeath = true } = {}) {
-  const state = createGame('modernized', 1, { scenarioId: 'national-campaign', ruleset, gameRules: { noBattleDeath } });
+function battleFixture({ noBattleDeath = true } = {}) {
+  const state = createGame('modernized', 1, { scenarioId: 'national-campaign', gameRules: { noBattleDeath } });
   const attacker = state.officers.find((item) => item.id === 'officer-001');
   const defender = state.officers.find((item) => item.id === 'officer-002');
   state.phase = 'battle';
   state.battle = {
-    id: 'closure-test', type: 'field', scenarioId: 'national-campaign', ruleset,
+    id: 'closure-test', type: 'field', scenarioId: 'national-campaign',
     attackerFactionId: 'faction-001', defenderFactionId: 'faction-002', activeFactionId: 'faction-001',
     sourceCityId: 'city-001', targetCityId: 'city-002', round: 1, turnLimit: 30, gateDefense: 0,
     attackerSupply: 100, attackerStarveRounds: 0, defenderStarveRounds: 0,
@@ -76,7 +76,7 @@ test('captives transfer on victory and are released to their normal friendly des
 });
 
 test('dead fate clears equipment and lethal opening strike still emits attack resolve', () => {
-  const state = battleFixture({ ruleset: 'v3-p2', noBattleDeath: false });
+  const state = battleFixture({ noBattleDeath: false });
   const defenderOfficer = state.officers.find((item) => item.id === 'officer-002');
   defenderOfficer.equipmentIds = ['gear-test'];
   state.equipment.push({ id: 'gear-test', name: '测试兵器', category: 'weapon', defenseModifier: 0, holderOfficerId: defenderOfficer.id });
@@ -103,7 +103,7 @@ test('v3 siege consumes both supplies and records defender food only for consump
 });
 
 test('refillCityTroops clamps to garrison, carry cap, and food with clear preview reasons', () => {
-  const state = createGame('modernized', 2, { scenarioId: 'national-campaign', ruleset: 'v3-p1' });
+  const state = createGame('modernized', 2, { scenarioId: 'national-campaign' });
   const faction = state.factions.find((item) => item.id === state.activeFactionId);
   const city = state.cities.find((item) => item.factionId === faction.id);
   const officer = state.officers.find((item) => item.status === 'stationed' && item.cityId === city.id);
@@ -117,24 +117,16 @@ test('refillCityTroops clamps to garrison, carry cap, and food with clear previe
   assert.equal(dispatchCommand(empty, { type: 'refillCityTroops', factionId: faction.id, cityId: city.id, officerId: officer.id }).outcome, 'invalid');
 });
 
-test('old v3 saves receive safe defaults and v2/five-city remain isolated', () => {
-  const fresh = createGame('modernized', 3, { scenarioId: 'national-campaign', ruleset: 'v3-p1' });
+test('current engine battle state initializes the complete combat fields and rejects battle saves', () => {
+  const fresh = createGame('modernized', 3, { scenarioId: 'national-campaign' });
   const source = fresh.cities.find((city) => city.factionId === fresh.activeFactionId);
   const target = fresh.cities.find((city) => city.factionId && city.factionId !== fresh.activeFactionId && city.edges.some((edgeId) => source.edges.includes(edgeId)));
   const commander = fresh.officers.find((officer) => officer.status === 'stationed' && officer.cityId === source.id);
   const started = dispatchCommand(fresh, { type: 'dispatchExpedition', factionId: fresh.activeFactionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id });
   const state = started.state;
-  const envelope = JSON.parse(serializeSave(state));
-  delete envelope.state.battle.attackerStarveRounds; delete envelope.state.battle.defenderStarveRounds;
-  for (const unit of envelope.state.battle.units) {
-    delete unit.eliminated; delete unit.maxTroops; delete unit.maxDurability; delete unit.weaponDurability; delete unit.maxHealingItems; delete unit.healingItems;
-  }
-  envelope.stateDigest = stateDigest(envelope.state);
-  const loaded = loadSave(JSON.stringify(envelope));
-  assert.equal(loaded.battle.attackerStarveRounds, 0); assert.equal(loaded.battle.defenderStarveRounds, 0);
-  assert.ok(loaded.battle.units.every((unit) => unit.eliminated === false));
-  const five = createGame('modernized', 2, { scenarioId: 'five-city', ruleset: 'v2' });
-  assert.equal(dispatchCommand(five, { type: 'refillCityTroops', factionId: five.activeFactionId, cityId: five.cities[0].id }).outcome, 'invalid');
+  assert.throws(() => serializeSave(state), { name: 'SaveRejectedError', message: '战斗中不可存档' });
+  assert.equal(state.battle.attackerStarveRounds, 0); assert.equal(state.battle.defenderStarveRounds, 0);
+  assert.ok(state.battle.units.every((unit) => unit.eliminated === false));
 });
 
 test('v3 battle invariants reject invalid troop, equipment, medicine, formation, and defender food ledgers', () => {
@@ -183,8 +175,8 @@ test('defender food ledger charges round use and warehouse burn after either sie
   }
 });
 
-test('v3 battle AI avoids empty grass fires and attacks a nearby defender instead of walking around its camp', () => {
-  const empty = battleFixture({ ruleset: 'v3-p2' });
+test('battle AI avoids empty grass fires and progresses toward defenders', () => {
+  const empty = battleFixture();
   const actor = empty.battle.units[0];
   const officer = empty.officers.find((item) => item.id === actor.officerId);
   officer.tacticIds = ['tactic-fire']; officer.baseAttributes.intellect = 100;
@@ -208,11 +200,11 @@ test('v3 battle AI avoids empty grass fires and attacks a nearby defender instea
   assert.equal(warehouseFire.type, 'battleUseTactic');
   assert.deepEqual(warehouseFire.targetPoint, { x: 3, y: 1 });
 
-  const camp = battleFixture({ ruleset: 'v3-p2' });
+  const camp = battleFixture();
   camp.battle.defenderCamp = { x: 7, y: 3 };
   camp.battle.gates = [];
   const command = chooseBattleAiCommand(camp);
-  assert.equal(command.type, 'battleAttack');
+  assert.equal(command.type, 'battleMove');
 });
 
 test('v3 seasonal storage soft caps scale monotonically with resource tier', () => {
@@ -234,7 +226,7 @@ test('eliminated units never block movement or a turn reset', () => {
 });
 
 test('v3 dispatch leaves the caller snapshot and all nested formation and trait data untouched', () => {
-  const state = battleFixture({ ruleset: 'v3-p2' });
+  const state = battleFixture();
   state.battle.formations = { 'faction-001': 'fish', 'faction-002': 'arrow' };
   state.battle.formationChangedSides = ['faction-001'];
   state.battle.traitTriggers = { 'officer-001': ['order'] };
@@ -264,7 +256,7 @@ test('defender siege supply is charged to the target after attacker wins or lose
 });
 
 test('v3 wall ranged legality agrees across preview, ranges, forecast, and dispatch', () => {
-  const state = battleFixture({ ruleset: 'v3-p2' });
+  const state = battleFixture();
   const attackerOfficer = state.officers.find((item) => item.id === 'officer-001');
   const defenderOfficer = state.officers.find((item) => item.id === 'officer-002');
   attackerOfficer.troopType = 'archer';

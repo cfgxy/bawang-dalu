@@ -6,13 +6,12 @@ export type CityRank = 'capital' | 'commandery' | 'pass' | 'neutral';
 export type RouteKind = 'road' | 'water' | 'mountain';
 export type TroopType = 'mobile' | 'guard' | 'naval' | 'archer';
 export type AiDifficulty = 'classic' | 'standard' | 'advanced';
-export type ScenarioId = 'five-city' | 'national-campaign';
-export type Ruleset = 'v2' | 'v3-p1' | 'v3-p2';
+export type ScenarioId = 'national-campaign';
 export type FormationId = 'fish' | 'arrow' | 'snake' | 'crane' | 'round';
 export type WindDir = 'n' | 'e' | 's' | 'w';
 export type ResourceTier = 'tight' | 'standard' | 'abundant';
 export interface GameRules { noAgingDeath: boolean; noBattleDeath: boolean; resourceTier: ResourceTier; }
-export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; ruleset?: Ruleset; mapRevision?: string; gameRules?: Partial<GameRules>; customFaction?: import('./v3CustomFaction.js').CustomFactionConfig; }
+export interface GameOptions { scenarioId?: ScenarioId; playerFactionId?: string; aiDifficulty?: AiDifficulty; gameRules?: Partial<GameRules>; customFaction?: import('./v3CustomFaction.js').CustomFactionConfig; }
 export type DelegationPolicy = 'balanced' | 'farm' | 'commerce' | 'defense' | 'pacify';
 export type RearDelegationPolicy = 'grain' | 'levy' | 'balanced';
 export interface RearDelegationEntry { policy: RearDelegationPolicy; paused?: boolean; pausedReason?: string; }
@@ -55,7 +54,7 @@ export interface ActiveDuel {
   winnerUnitId?: string | null; reason?: string;
 }
 export interface FireRoot { id: string; createdRound: number; createdOrder: number; tileIds: string[]; rallyTriggered: boolean; }
-export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; commanderIds?: Partial<Record<string, string>>; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; scenarioId?: ScenarioId; ruleset?: Ruleset; mapRevision?: string; formations?: Partial<Record<string, FormationId>>; formationChangedSides?: string[]; traitTriggers?: Record<string, string[]>; traitMonthlyCommerce?: Record<string, string>; naturalWind?: WindDir; plannedNaturalWind?: WindDir; plannedWindRound?: number; windCursor?: number; fireCursor?: number; windOverride?: { dir: WindDir; remainingEnvSteps: number; lockedRound: number } | null; windUsedSides?: Array<'attacker' | 'defender'>; fireAttempts?: Array<'attacker' | 'defender'>; fireRoots?: FireRoot[]; fireRootSequence?: number; fireRound?: number; fireRoundStartTroops?: Record<string, number>; fireDamageByUnit?: Record<string, number>; fireMoraleByUnit?: Record<string, number>; fireChain?: number; sourceCityId: string; targetCityId: string; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; defenderSupply?: number; defenderSupplyInitial?: number; defenderFoodConsumed?: number; attackerStarveRounds?: number; defenderStarveRounds?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
+export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; commanderIds?: Partial<Record<string, string>>; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; formations?: Partial<Record<string, FormationId>>; formationChangedSides?: string[]; traitTriggers?: Record<string, string[]>; traitMonthlyCommerce?: Record<string, string>; naturalWind?: WindDir; plannedNaturalWind?: WindDir; plannedWindRound?: number; windCursor?: number; fireCursor?: number; windOverride?: { dir: WindDir; remainingEnvSteps: number; lockedRound: number } | null; windUsedSides?: Array<'attacker' | 'defender'>; fireAttempts?: Array<'attacker' | 'defender'>; fireRoots?: FireRoot[]; fireRootSequence?: number; fireRound?: number; fireRoundStartTroops?: Record<string, number>; fireDamageByUnit?: Record<string, number>; fireMoraleByUnit?: Record<string, number>; fireChain?: number; sourceCityId: string; targetCityId: string; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; defenderSupply?: number; defenderSupplyInitial?: number; defenderFoodConsumed?: number; attackerStarveRounds?: number; defenderStarveRounds?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
 export interface RestorePoint { kind: 'month-start' | 'pre-dispatch' | 'post-battle'; month: number; step: number; }
 export interface SimEvent { type: string; step: number; [key: string]: unknown; }
 export interface EventLog { readonly events: readonly SimEvent[]; }
@@ -65,7 +64,6 @@ export interface State {
   tactics: Tactic[]; edges: Edge[]; battle: Battle | null; prng: PrngSnapshot; events: SimEvent[];
   scenarioId: ScenarioId; aiDifficulty: AiDifficulty; diplomacy: DiplomaticRelation[];
   lastRestorePoint: RestorePoint; undoState: State | null; undoAudit: UndoAuditEntry[]; awards: string[];
-  economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b'; ruleset?: Ruleset; mapRevision?: string;
   traitMonthlyCommerce?: Record<string, string>;
   searchMissStreaks?: Record<string, number>; searchClues?: Record<string, string[]>;
   rearDelegation?: Record<string, RearDelegationEntry>; rearDelegationCursor?: Record<string, string>;
@@ -104,14 +102,15 @@ export type Command =
   | { type: 'batchDomestic'; factionId: string; commands: DomesticCommand[] }
   | { type: 'undoLastCommand' }
   | { type: 'battleMove'; unitId: string; x: number; y: number }
-  | { type: 'battleAttack'; attackerUnitId: string; defenderUnitId: string }
-  | { type: 'battleUseTactic'; unitId: string; targetUnitId?: string; targetPoint?: { x: number; y: number }; tacticId: string }
-  | { type: 'battleUseItem'; unitId: string; itemKind?: 'medicine' }
-  | { type: 'battleBorrowWind'; unitId: string; direction: WindDir }
-  | { type: 'battleQuenchWater'; unitId: string; x: number; y: number }
-  | { type: 'battleDouseFire'; unitId: string; x: number; y: number }
+  | { type: 'battleWait'; unitId: string }
+  | { type: 'battleAttack'; attackerUnitId: string; defenderUnitId: string; moveTo?: { x: number; y: number } }
+  | { type: 'battleUseTactic'; unitId: string; targetUnitId?: string; targetPoint?: { x: number; y: number }; tacticId: string; moveTo?: { x: number; y: number } }
+  | { type: 'battleUseItem'; unitId: string; itemKind?: 'medicine'; moveTo?: { x: number; y: number } }
+  | { type: 'battleBorrowWind'; unitId: string; direction: WindDir; moveTo?: { x: number; y: number } }
+  | { type: 'battleQuenchWater'; unitId: string; x: number; y: number; moveTo?: { x: number; y: number } }
+  | { type: 'battleDouseFire'; unitId: string; x: number; y: number; moveTo?: { x: number; y: number } }
   | { type: 'battleChangeFormation'; formation: FormationId }
-  | { type: 'battleChallengeDuel'; challengerUnitId: string; challengedUnitId: string }
+  | { type: 'battleChallengeDuel'; challengerUnitId: string; challengedUnitId: string; moveTo?: { x: number; y: number } }
   | { type: 'battleRespondDuel'; response: 'accept' | 'decline' }
   | { type: 'duelAction'; factionId: string; action: 'steady' | 'strike' | 'guard' | 'retreat'; skipToEnd?: boolean }
   | { type: 'battleRetreat'; unitId?: string }
@@ -119,6 +118,6 @@ export type Command =
 export interface Transition { outcome: 'applied' | 'invalid' | 'cancelled'; state: State; eventLog: SimEvent[]; reason?: string; }
 export interface CommandPreview { valid: boolean; reason?: string; damageBounds?: { min: number; max: number }; successProbability?: number; reachable?: Array<{ x: number; y: number }>; chainAssists?: string[]; }
 export interface ValidationResult { valid: boolean; errors: string[]; }
-export interface SaveEnvelope { saveVersion: 1 | 2 | 3; ruleMode: RuleMode; state: Omit<State, 'undoState'>; prng: PrngSnapshot; stateDigest: string; economyModel?: 'seasonal-v2'; contentRevision?: 'v2.0-a' | 'v2.0-b'; }
+export interface SaveEnvelope { saveVersion: 3; contentVersion: string; ruleMode: RuleMode; state: Omit<State, 'undoState'>; prng: PrngSnapshot; stateDigest: string; }
 export class SaveRejectedError extends Error { readonly eventType: 'event-save-rejected' | 'event-load-rejected'; constructor(message: string, eventType: 'event-save-rejected' | 'event-load-rejected') { super(message); this.name = 'SaveRejectedError'; this.eventType = eventType; } }
 export interface DerivedAttributes { martial: number; intellect: number; command: number; defense: number; troopLimit: number; stamina: number; }

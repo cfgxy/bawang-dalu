@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
-import { createBattlePreview, isV3Ruleset, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
+import { createBattlePreview, marketFoodPrices, monthlyCityConsumption } from '@bawang-dalu/core-sim';
 import type { City, Command, DelegationPolicy, DomesticCommand, FormationId, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
@@ -143,13 +143,13 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     commanderId: formationLeader,
     officerIds: formationIds,
     supplyFood: quantity,
-    ...(state.ruleset === 'v3-p2' ? { formation: pickedFormation } : {}),
+    formation: pickedFormation,
   };
   const formationPreview = playerPreview(session, formationCommand);
   const formationTroops = formationIds.reduce((sum, id) => sum + (state.officers.find((item) => item.id === id)?.troops ?? 0), 0);
   const formationTarget = state.cities.find((item) => item.id === toCityId);
   // One core preview supplies map geometry and both force estimates for the drawer.
-  const battlePreview = formationTarget && state.scenarioId === 'national-campaign' && isV3Ruleset(state.ruleset)
+  const battlePreview = formationTarget
     ? createBattlePreview(state, formationTarget.id, formationIds, toCityId)
     : undefined;
   const discovered = state.officers.filter(({ discoveryCityId, discovered: isDiscovered, status }) => discoveryCityId === city.id && isDiscovered && status === 'inactive');
@@ -176,7 +176,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     })}</div>
     {detail && <OfficerDetail state={state} officer={detail} onClose={closeDetail} />}
     <div className="city-facts-detail" aria-label="城池指标"><span data-testid="city-population">人口 {city.population}</span><span data-testid="city-loyalty">秩序 {city.order ?? 50}</span><span data-testid="city-reserve-troops">守军 {city.garrison}</span><span data-testid="city-monthly-food-cost">月耗粮 {consumption}{cityFoodShort && <b className="error"> · 预计不足</b>}</span></div>
-    {state.scenarioId === 'national-campaign' && <>
+    <>
       <div className={`actions ${modernized ? 'three' : 'two'} national-quick-dispatch`}>
         {['action-dispatch-expedition', 'action-cancel', ...(modernized ? ['action-undo'] : [])].map((id) => {
           const item = actions.find((entry) => entry.id === id)!;
@@ -193,7 +193,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
             leaderId={formationLeader} onLeader={setFormationCommander} picked={pickedFormation} onPicked={setPickedFormation}
             troops={formationTroops} supply={quantity} onSupply={setAmount} command={formationCommand}
             commandValid={formationPreview.valid} onCommand={onCommand} onClose={() => setFormationOpen(false)} /></>} />
-    </>}
+    </>
     <AiControls session={session} onAi={onAi} />
     <fieldset className="command-fields strategic-fields" disabled={ai || Boolean(session.ending)} aria-label="战略命令参数">
       <SelectField id="input-target-city" label="行军目标" value={toCityId} change={setTarget}>{targetGroups.map(([label, group]) => <optgroup label={label} key={label}>
@@ -228,11 +228,6 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
       }}>{Object.entries(troopLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </SelectField>
     </fieldset>
-    {state.scenarioId !== 'national-campaign' && <div className="orders-grid">{groups.map(([key, label, types]) => <section className="order-group" data-order={key} key={key}>
-      <h3>{label}</h3><div className="actions two">
-        {actions.filter(({ command }) => (types as readonly string[]).includes(command.type)).map((item) => <CommandButton key={item.id} {...item} run={() => item.command.type === 'cancel' ? cancel() : onCommand(item.command)} />)}
-      </div>
-    </section>)}</div>}
     {briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}
     {modernized && <section className="batch" data-testid="panel-batch-domestic" aria-label="批量内政">
       <div className="batch-title"><h3>批量内政</h3><span>按当前城市加入</span></div>

@@ -13,13 +13,13 @@ after(async () => { await harness?.close(); });
 
 async function withProofDir(run) {
   const configured = process.env.V3_P2_PROOF_DIR;
-  const proofDir = configured ? resolve(configured) : await mkdtemp(join(tmpdir(), 'v3-p2-proof-'));
+  const proofDir = configured ? resolve(configured) : await mkdtemp(join(tmpdir(), 'codex-proof-'));
   await mkdir(proofDir, { recursive: true });
   try { await run(proofDir); }
   finally { if (!configured) await rm(proofDir, { recursive: true, force: true }); }
 }
 
-test(`v3-p2 new game rules and archive codex (${browser})`, async (t) => {
+test(`new game and archive codex (${browser})`, async (t) => {
   await withProofDir(async (proofDir) => harness.run(t, SMALL, async (game) => {
     await game.openConfirm();
     assert.equal(await game.get('newgame-step-confirm').isVisible(), true);
@@ -56,13 +56,13 @@ test(`v3-p2 new game rules and archive codex (${browser})`, async (t) => {
     await game.fill('codex-search', 'zz-no-officer-match');
     assert.match(await game.page.locator('.codex-empty').innerText(), /没有匹配人物/);
     await game.click('codex-clear');
-    if (browser === 'chromium') await game.page.screenshot({ path: join(proofDir, '06-v3-p2-codex-1280.png'), animations: 'disabled' });
+    if (browser === 'chromium') await game.page.screenshot({ path: join(proofDir, '06-codex-1280.png'), animations: 'disabled' });
   }));
 });
 
-test(`v3-p2 ingame codex secrecy and formation controls (${browser})`, async (t) => {
+test(`ingame codex secrecy and formation controls (${browser})`, async (t) => {
   await withProofDir(async (proofDir) => harness.run(t, SMALL, async (game) => {
-    await game.start('modernized', 2, { scenarioId: 'national-campaign', playerFactionId: 'faction-003', ruleset: 'v3-p2', autoAi: true });
+    await game.start('modernized', 2, { scenarioId: 'national-campaign', playerFactionId: 'faction-003', autoAi: true });
     const digest = await game.digest();
     await game.click('btn-open-codex-session');
     assert.equal(await game.get('modal-codex').isVisible(), true);
@@ -94,15 +94,17 @@ test(`v3-p2 ingame codex secrecy and formation controls (${browser})`, async (t)
     const expedition = { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100, formation: 'snake' };
     await game.command('formation-confirm', expedition);
     assert.ok(game.state.battle, 'expedition should enter a battle');
+    await game.click('battle-formation-toggle');
     for (const id of ['formation-fish', 'formation-arrow', 'formation-snake', 'formation-crane', 'formation-round']) assert.equal(await game.get(id).isVisible(), true, id);
     const commanderUnit = game.state.battle.units.find((unit) => unit.officerId === game.state.battle.commanderIds?.[game.playerFactionId]);
     assert.ok(commanderUnit);
     const before = commanderUnit.stamina;
     await game.command('formation-arrow', { type: 'battleChangeFormation', formation: 'arrow' });
+    await game.click('battle-formation-toggle');
     assert.equal(await game.attr('formation-arrow', 'aria-pressed'), 'true');
     assert.equal(game.state.battle.units.find((unit) => unit.id === commanderUnit.id).stamina, before - 12);
-    const unitBox = await game.page.locator('.unit-list').boundingBox();
-    assert.ok(unitBox && unitBox.height >= 80, `unit list height: ${JSON.stringify(unitBox)}`);
-    if (browser === 'chromium') await game.page.screenshot({ path: join(proofDir, '07-v3-p2-battle-formations-1280.png'), animations: 'disabled' });
+    const unitBox = await game.page.locator('.battle-unit-strip').boundingBox();
+    assert.ok(unitBox && unitBox.height >= 27, `unit strip height: ${JSON.stringify(unitBox)}`);
+    if (browser === 'chromium') await game.page.screenshot({ path: join(proofDir, '07-battle-formations-1280.png'), animations: 'disabled' });
   }));
 });

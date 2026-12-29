@@ -14,13 +14,13 @@ after(async () => { await harness?.close(); });
 
 async function withProofDir(run) {
   const configured = process.env.V3_P2_PROOF_DIR;
-  const proofDir = configured ? resolve(configured) : await mkdtemp(join(tmpdir(), 'v3-p2-proof-'));
+  const proofDir = configured ? resolve(configured) : await mkdtemp(join(tmpdir(), 'custom-proof-'));
   await mkdir(proofDir, { recursive: true });
   try { await run(proofDir); }
   finally { if (!configured) await rm(proofDir, { recursive: true, force: true }); }
 }
 
-test(`v3-p2 custom faction wizard and rear delegation (${browser})`, async (t) => {
+test(`custom faction wizard and rear delegation (${browser})`, async (t) => {
   await withProofDir(async (proofDir) => harness.run(t, SMALL, async (game) => {
     await game.click('btn-open-custom-faction');
     await game.fill('custom-name-input', '穿越者');
@@ -41,9 +41,9 @@ test(`v3-p2 custom faction wizard and rear delegation (${browser})`, async (t) =
     assert.match(preview, /标准 100%/);
     const colors = await game.page.locator('.custom-wizard').evaluate((root) => ({ heading: getComputedStyle(root.querySelector('h2')).color, background: getComputedStyle(root).backgroundColor }));
     assert.notEqual(colors.heading, colors.background);
-    if (browser === 'chromium') await game.page.screenshot({ path: join(proofDir, '08-v3-p2-custom-wizard-1280.png'), animations: 'disabled' });
+    if (browser === 'chromium') await game.page.screenshot({ path: join(proofDir, '08-custom-wizard-1280.png'), animations: 'disabled' });
     await game.click('btn-custom-start');
-    game.state = createGame('modernized', 1, { scenarioId: 'national-campaign', ruleset: 'v3-p2', customFaction: { name: '穿越者', flagColor: 2, flagPattern: 5, attributes: { martial: 70, intellect: 70, command: 70, defense: 70, politics: 70, charisma: 70 }, siteCityId: 'city-012', retainers: ['cavalry', 'civil'] } });
+    game.state = createGame('modernized', 1, { scenarioId: 'national-campaign', customFaction: { name: '穿越者', flagColor: 2, flagPattern: 5, attributes: { martial: 70, intellect: 70, command: 70, defense: 70, politics: 70, charisma: 70 }, siteCityId: 'city-012', retainers: ['cavalry', 'civil'] } });
     game.playerFactionId = game.state.factions.find(({ player }) => player).id;
     game.eventLog = [...game.state.events];
     assert.equal(game.state.factions.length, 7);
@@ -86,7 +86,7 @@ test(`v3-p2 custom faction wizard and rear delegation (${browser})`, async (t) =
     assert.equal(await game.page.locator('[data-testid="rear-set-city-012"]').count(), 0);
     assert.equal(await game.get('rear-recall-all').isVisible(), true);
     if (browser === 'chromium') {
-      const path = join(proofDir, '09-v3-p2-rear-delegation-1280.png');
+      const path = join(proofDir, '09-rear-delegation-1280.png');
       await game.page.screenshot({ path, animations: 'disabled' });
       const bytes = await readFile(path);
       t.diagnostic(JSON.stringify({ file: path, bytes: (await stat(path)).size, sha256: createHash('sha256').update(bytes).digest('hex') }));

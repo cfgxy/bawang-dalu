@@ -27,8 +27,7 @@ export const mapTemplateLabel = {
   'northern-plains': '河朔平原',
 } as const;
 export const restoreLabel = { 'month-start': '月初', 'pre-dispatch': '出征前', 'post-battle': '战后' } as const;
-export const scenarioTitle = { 'five-city': '中原初战', 'national-campaign': '汉末群雄' } as const;
-export const scenarioLabel = { 'five-city': '中原初战 · 五城教学剧本', 'national-campaign': '汉末群雄 · 200年官渡风云' } as const;
+export const scenarioTitle = { 'national-campaign': '汉末群雄' } as const;
 export const aiDifficultyLabel = { classic: '经典 AI', standard: '标准 AI', advanced: '进阶 AI' } as const;
 export const delegationLabel = { balanced: '均衡发展', farm: '优先农田', commerce: '优先商贸', defense: '优先城防', pacify: '优先安民' } as const;
 export const delegationDisclaimer = '委任仅限内政与城防，不自动出征、卖装备或处置俘虏。';
@@ -51,7 +50,7 @@ const commandLabels: Record<Command['type'], string> = {
   changeTroopType: '更换兵种', refillCityTroops: '补充兵力', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任', setRearDelegation: '设定后方委任', clearRearDelegation: '解除后方委任',
   proposeTruce: '提议停战', demandSurrender: '劝降势力', persuadePrisoner: '说服俘虏', releasePrisoner: '释放俘虏', dismissPrisoner: '遣散俘虏',
   dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
-  battleMove: '移动', battleAttack: '攻击', battleUseTactic: '施计', battleUseItem: '使用药物', battleChallengeDuel: '发起单挑',
+  battleMove: '移动', battleWait: '待机', battleAttack: '攻击', battleUseTactic: '施计', battleUseItem: '使用药物', battleChallengeDuel: '发起单挑',
   battleRespondDuel: '回应单挑', duelAction: '单挑招式', battleRetreat: '撤退', battleEndTurn: '结束战术回合',
   battleBorrowWind: '借风', battleQuenchWater: '水计灭火', battleDouseFire: '扑火', battleChangeFormation: '更换阵型',
 };
@@ -61,7 +60,7 @@ export function commandLabel(type: string) {
 export function percentage(value: number) {
   return new Intl.NumberFormat('zh-CN', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
-export function regionName(region?: string) { return region ?? '中原五城'; }
+export function regionName(region?: string) { return region ?? '天下'; }
 export function equipmentSummary(state: State, ids: readonly string[]) {
   return state.equipment.filter(({ id }) => ids.includes(id)).map((item) => `${equipmentLabel[item.category]}·${item.name}`).join('、') || '无装备';
 }
@@ -93,7 +92,13 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'no battle': '当前不在战斗中。', 'unit acted': '这支部队本轮已行动。', 'unreachable tile': '这个格子不可达。',
   'invalid attack': '攻击需要尚未行动的本方部队和相邻敌方目标。',
   'invalid tactic': '请检查计谋目标、距离、体力和行动资格。', 'invalid tactic target': '计谋与所选目标不匹配。',
+  'missing tactic target': '请选择计谋目标。',
+  'invalid item use': '当前部队无法使用敷药。', 'unit already at full strength': '部队兵力、体力和状态均无需恢复。',
   'invalid duel': '单挑需要相邻的敌方将领，且发起方尚未行动。',
+  'invalid formation': '请选择有效阵型。', 'formation change unavailable': '当前回合无法更换阵型。',
+  'invalid wait': '当前部队无法待机。',
+  'no qualified stationed officer': '没有符合条件的驻守将领。', 'city starving': '城池缺粮，无法执行此操作。',
+  'pacify unavailable': '金粮不足，无法安抚民心。',
   'no attacking unit': '没有可撤退的进攻部队。', 'no retreat route': '没有相邻的己方城市可供撤退。',
   'invalid retreat unit': '只能指挥当前行动方的部队撤退。', 'defense unavailable': '金钱不足或城防已达上限。',
   'equipment slot occupied': '该类装备栏已被占用。', 'active truce': '双方仍处于停战期。',
@@ -109,11 +114,19 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'insufficient supply': '出征军粮不足，或携粮不符合最低需求。',
   'insufficient tactic tier': '将领智略尚不足以施展此计。',
   'invalid duel faction': '当前单挑行动方不正确。',
+  'unknown duel action': '请选择有效的单挑招式。', 'no active duel': '当前没有进行中的单挑。',
   'invalid gate attack': '所选部队无法攻击这座城门。',
+  'invalid fire target': '请选择可施展火计的目标。', 'invalid water quench': '当前没有可用水计的目标。',
+  'invalid fire douse': '当前没有可扑灭的邻近火势。', 'invalid borrow wind': '当前无法借风。',
+  'invalid item': '当前无法使用此物品。', 'no healing items': '没有可用的敷药。',
+  'invalid attack target': '请选择射程内的敌方目标。', 'invalid move actor': '请选择当前可行动的己方部队。',
+  'out of turn': '当前未轮到己方行动。', 'not enough stamina': '体力不足。', 'target out of range': '目标超出行动范围。',
+  'already at full troops': '部队兵力已满。', 'fire-resisted': '目标抵御了火计。',
   'invalid market city': '只有己方城池可以进行米市交易。',
   'invalid market trade': '米市交易数量或方向无效。',
   'invalid officer group': '出征编队须有一至五名将领，且包含主将。',
   'invalid officer movement': '将领必须驻守己方城池，目标城还需有空位。',
+  'invalid refill city': '请选择本方城池。', 'invalid refill officer': '请选择本城驻守且可补兵的将领。',
   'invalid reward': '请选择己方驻守将领及有效赏赐数量。',
   'invalid search': '寻访需要合资格的驻将及足够金粮。',
   'invalid tactic terrain': '当前地形不适合施展此计。',
@@ -128,9 +141,12 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'invalid duel state': '待单挑的部队已不在当前战场。', 'missing unit': '未找到该部队。',
   'unsupported battle command': '战术阶段不能执行此命令。', 'unsupported strategic command': '战略阶段不能执行此命令。',
   'illegal command': '此命令不符合当前规则。',
+  'invalid wind command': '当前无法借风。', 'wind unavailable': '当前风向或行动条件不允许借风。',
+  'friendly occupied tile': '不能对己方部队所在格施放火计。', 'fire attempt already used': '本方本轮已施放过火计。',
+  'fire cap reached': '战场火势已达上限。', 'command is outside the repeatable whitelist': '此命令不能重复执行。',
 };
 export function reasonLabel(reason?: string): string {
-  return reason ? (Object.hasOwn(reasonLabels, reason) ? reasonLabels[reason]! : '此命令不符合当前规则。') : '可执行。';
+  return reason ? (/[\u4e00-\u9fff]/.test(reason) ? reason : Object.hasOwn(reasonLabels, reason) ? reasonLabels[reason]! : '此命令不符合当前规则。') : '可执行。';
 }
 export function factionName(state: State, id: string | null) {
   return state.factions.find((faction) => faction.id === id)?.name ?? '中立';
@@ -180,6 +196,7 @@ export function narrate(entry: SimEvent, state: State): string {
       ? `${attacker}与${defender}在${target}交兵，${entry.battleType === 'siege' ? '攻城战' : '野战'}开始。`
       : entry.battleType === 'siege' ? '城头旌旗相望，攻城战开始。' : '两军阵列相接，野战开始。';
     case 'event-move-commit': return '号旗一展，部队已移动。';
+    case 'event-wait-commit': return '部队原地待命，结束本轮行动。';
     case 'event-attack-resolve': return metric('damage') === undefined
       ? `${actor}冲阵，交锋已结束。`
       : text('gate')

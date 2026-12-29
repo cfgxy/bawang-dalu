@@ -12,7 +12,7 @@ test('custom faction config validates range, sum, site and unique retainers', ()
 });
 
 test('v3-p2 custom faction adds three officers without changing historical roster', () => {
-  const state = createGame('classic', 7, { scenarioId: 'national-campaign', ruleset: 'v3-p2', customFaction: config() });
+  const state = createGame('classic', 7, { scenarioId: 'national-campaign', customFaction: config() });
   assert.equal(state.cities.length, 24); assert.equal(state.factions.length, 7); assert.equal(state.officers.length, 99);
   assert.deepEqual(state.officers.filter((officer) => officer.id.startsWith('custom-')).map((officer) => officer.troops), [150, 150, 150]);
   assert.equal(validateStateInvariants(state).valid, true);
@@ -21,15 +21,15 @@ test('v3-p2 custom faction adds three officers without changing historical roste
 });
 
 test('custom random site is deterministic and codex is read-only', () => {
-  const a = createGame('classic', 8, { scenarioId: 'national-campaign', ruleset: 'v3-p2', customFaction: { ...config(), siteCityId: 'random' } });
-  const b = createGame('classic', 8, { scenarioId: 'national-campaign', ruleset: 'v3-p2', customFaction: { ...config(), siteCityId: 'random' } });
+  const a = createGame('classic', 8, { scenarioId: 'national-campaign', customFaction: { ...config(), siteCityId: 'random' } });
+  const b = createGame('classic', 8, { scenarioId: 'national-campaign', customFaction: { ...config(), siteCityId: 'random' } });
   assert.equal(a.customFactionMeta?.siteCityId, b.customFactionMeta?.siteCityId); assert.equal(a.prng.cursor, 0);
   const before = JSON.stringify(a); const archive = queryOfficerCodex({ mode: 'archive' }); assert.equal(archive.entries.length, 96); assert.equal(JSON.stringify(a), before);
   const ingame = queryOfficerCodex({ mode: 'ingame', state: a, viewerFactionId: a.activeFactionId }); assert.deepEqual(ingame.knownClueCities, []);
 });
 
 test('ingame codex conceals unseen and unappeared officers without query side channels', () => {
-  const state = createGame('classic', 11, { scenarioId: 'national-campaign', ruleset: 'v3-p2' });
+  const state = createGame('classic', 11, { scenarioId: 'national-campaign' });
   const hiddenOfficer = state.officers.find((officer) => officer.status === 'inactive' && !officer.discovered);
   assert.ok(hiddenOfficer, 'fixture needs an undiscovered inactive officer');
   const hidden = queryOfficerCodex({ mode: 'ingame', state, viewerFactionId: state.activeFactionId })

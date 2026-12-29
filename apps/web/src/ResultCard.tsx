@@ -52,7 +52,7 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss }: {
   const factionId = 'factionId' in command ? command.factionId : before.activeFactionId;
   const remainingBefore = before.factions.find((item) => item.id === factionId)?.commandsRemaining ?? 0;
   const remainingAfter = after.factions.find((item) => item.id === factionId)?.commandsRemaining ?? 0;
-  const searchEvent = command.type === 'searchCity' && after.ruleset === 'v3-p2'
+  const searchEvent = command.type === 'searchCity'
     ? [...after.events].reverse().find((event) => event.type === 'event-search-empty' && event.step === step)
     : undefined;
   const searchCityName = typeof searchEvent?.clueCityId === 'string' ? after.cities.find(({ id }) => id === searchEvent.clueCityId)?.name : undefined;

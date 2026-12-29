@@ -6,7 +6,7 @@ import {
 } from '../dist/index.js';
 
 function openV3(seed = 7) {
-  const state = createGame('classic', seed, { scenarioId: 'national-campaign', ruleset: 'v3-p1' });
+  const state = createGame('classic', seed, { scenarioId: 'national-campaign' });
   const factionId = state.activeFactionId;
   const source = state.cities.find((city) => city.factionId === factionId);
   const target = state.cities.find((city) => city.factionId !== factionId && source.edges.some((edgeId) => {
@@ -73,25 +73,8 @@ test('forecast includes matchup, terrain, starvation, durability and gate fields
   assert.equal(previewCommand(state, { type: 'battleUseItem', unitId: attacker.id }).valid, false);
 });
 
-test('loadSave supplies optional FE fields while v2 remains isolated', () => {
+test('battle saves are rejected by the current save format', () => {
   const state = openV3();
-  const envelope = JSON.parse(serializeSave(state));
-  for (const unit of envelope.state.battle.units) {
-    delete unit.weaponDurability;
-    delete unit.maxDurability;
-    delete unit.healingItems;
-    delete unit.maxHealingItems;
-    delete unit.maxTroops;
-  }
-  envelope.stateDigest = stateDigest(envelope.state);
-  const loaded = loadSave(JSON.stringify(envelope));
-  for (const unit of loaded.battle.units) {
-    assert.equal(typeof unit.weaponDurability, 'number');
-    assert.equal(typeof unit.maxDurability, 'number');
-    assert.equal(unit.healingItems, 2);
-    assert.equal(unit.maxHealingItems, 2);
-    assert.equal(typeof unit.maxTroops, 'number');
-  }
-  const v2 = createGame('classic', 11, { scenarioId: 'national-campaign', ruleset: 'v2' });
-  assert.equal(v2.ruleset, 'v2');
+  assert.throws(() => serializeSave(state), { name: 'SaveRejectedError', message: '战斗中不可存档' });
+  assert.equal(createGame('classic', 11).cities.length, 24);
 });

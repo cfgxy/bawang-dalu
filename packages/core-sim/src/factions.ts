@@ -1,9 +1,8 @@
 import { drawUint32 } from './prng.js';
-import { calculateCityOutput } from './m1Formulas.js';
 import { seasonalFoodIncome, seasonalGoldIncome, monthlyFoodUse, commandQuotaForCityCount } from './nationalEconomy.js';
 import type { City, DiplomaticRelation, Officer, SimEvent, State } from './types.js';
 import { officerBirthYears } from './historicalOfficers.js';
-import { isV3State, V3_SEASONAL_OVERFLOW_TRIM, v3FoodSoftCap, v3GoldSoftCap } from './v3Rules.js';
+import { V3_SEASONAL_OVERFLOW_TRIM, v3FoodSoftCap, v3GoldSoftCap } from './v3Rules.js';
 
 export function activeOfficer(officer: Officer) {
   return officer.status === 'stationed' || officer.status === 'on-expedition';
@@ -16,14 +15,12 @@ export function factionTurnOrder(state: State) {
 
 export function monthlyCityConsumption(state: State, city: City): number {
   const stationed = state.officers.reduce((sum, officer) => officer.status === 'stationed' && officer.cityId === city.id ? sum + officer.troops : sum, 0);
-  if (state.scenarioId === 'national-campaign' && state.economyModel === 'seasonal-v2') return monthlyFoodUse(city, stationed);
-  return state.officers.reduce((sum, officer) => officer.status === 'stationed' && officer.cityId === city.id
-    ? sum + Math.max(1, Math.floor(officer.troops / 50)) : sum, city.garrison);
+  return monthlyFoodUse(city, stationed);
 }
 
 export function rollOverMonth(state: State): SimEvent[] {
   const events: SimEvent[] = [];
-  if (state.scenarioId === 'national-campaign' && state.economyModel === 'seasonal-v2') {
+  {
     const nextMonth = (state.month + 1) % 12;
     const harvestCities: string[] = []; let harvestTotal = 0; const harvestKind = nextMonth === 3 ? 'gold' : nextMonth === 9 ? 'food' : undefined;
     for (const city of state.cities) {
@@ -45,36 +42,26 @@ export function rollOverMonth(state: State): SimEvent[] {
       for (const officer of stationed) officer.stamina = Math.min(100, officer.stamina + (shortage ? 10 : 22));
       if (city.order !== undefined && nextMonth === 3) { const gain = seasonalGoldIncome(city.population, city.commerce, city.order, city.cityMultiplier ?? 1); city.gold = Math.min(999999, city.gold + gain); harvestCities.push(city.id); harvestTotal += gain; }
       if (city.order !== undefined && nextMonth === 9) { const gain = seasonalFoodIncome(city.population, city.farm, city.order, city.cityMultiplier ?? 1); city.food = Math.min(999999, city.food + gain); harvestCities.push(city.id); harvestTotal += gain; }
-      if (isV3State(state) && nextMonth === 3) {
+      if (nextMonth === 3) {
         const excess = Math.max(0, city.gold - v3GoldSoftCap(city, state.gameRules?.resourceTier));
         const trimmed = Math.floor(excess * V3_SEASONAL_OVERFLOW_TRIM);
         if (trimmed) { city.gold -= trimmed; events.push({ type: 'event-storage-maintenance', step: state.step + 1, cityId: city.id, resource: 'gold', amount: trimmed }); }
       }
-      if (isV3State(state) && nextMonth === 9) {
+      if (nextMonth === 9) {
         const excess = Math.max(0, city.food - v3FoodSoftCap(city, state.gameRules?.resourceTier));
         const trimmed = Math.floor(excess * V3_SEASONAL_OVERFLOW_TRIM);
         if (trimmed) { city.food -= trimmed; events.push({ type: 'event-storage-maintenance', step: state.step + 1, cityId: city.id, resource: 'food', amount: trimmed }); }
       }
     }
     if (harvestKind) events.push({ type: 'event-seasonal-harvest', step: state.step + 1, kind: harvestKind, month: nextMonth, totalGain: harvestTotal, cities: harvestCities });
-  } else {
-    for (const city of state.cities) {
-      const consumption = monthlyCityConsumption(state, city);
-      const shortFood = city.food < consumption;
-      city.food -= Math.min(city.food, consumption);
-      if (shortFood) city.garrison = Math.max(0, city.garrison - 20);
-      // The five-city slice retains its original rolling output model.
-      city.food = calculateCityOutput(city.population, city.farm, city.commerce, city.food, 'food', 0, state.ruleMode);
-      city.gold = calculateCityOutput(city.population, city.commerce, city.farm, city.gold, 'gold', 0, state.ruleMode);
-    }
   }
-  if (state.scenarioId === 'national-campaign' && state.economyModel === 'seasonal-v2') for (const officer of state.officers.filter((item) => item.loyalty < 25)) {
+  for (const officer of state.officers.filter((item) => item.loyalty < 25)) {
     const draw = drawUint32(state.prng); state.prng = draw.next;
     if (draw.value % 100 < 5) { officer.shakenMonths = Math.max(1, officer.shakenMonths ?? 0); events.push({ type: 'event-loyalty-unrest', step: state.step + 1, officerId: officer.id, factionId: officer.factionId }); }
   }
   state.month += 1;
   if (state.month >= 12) { state.month = 0; state.year += 1; }
-  if (state.ruleset === 'v3-p2' && state.gameRules?.noAgingDeath === false && state.month === 0) {
+  if (state.gameRules?.noAgingDeath === false && state.month === 0) {
     let died = false;
     for (const officer of state.officers) {
       const birth = officerBirthYears[officer.id]; if (birth === undefined || officer.status === 'dead' || officer.status === 'captured') continue;
@@ -95,7 +82,7 @@ export function rollOverMonth(state: State): SimEvent[] {
     if (died) events.push(...settleFactions(state));
   }
   const living = factionTurnOrder(state);
-  for (const faction of living) { faction.endedTurn = false; faction.commandsRemaining = state.scenarioId === 'national-campaign' ? commandQuotaForCityCount(state.cities.filter((city) => city.factionId === faction.id).length) : 4; }
+  for (const faction of living) { faction.endedTurn = false; faction.commandsRemaining = commandQuotaForCityCount(state.cities.filter((city) => city.factionId === faction.id).length); }
   state.activeFactionId = living[0]?.id ?? state.activeFactionId;
   const step = state.step + 1;
   state.lastRestorePoint = { kind: 'month-start', month: state.month, step };
@@ -181,9 +168,7 @@ export function settleFactions(state: State): SimEvent[] {
   const player = state.factions.find((faction) => faction.player);
   if (!player || state.ended) return events;
   const defeated = !state.cities.some((city) => city.factionId === player.id);
-  const unified = state.scenarioId === 'national-campaign'
-    ? state.cities.length === 24 && state.cities.every((city) => city.factionId === player.id)
-    : state.cities.every((city) => city.factionId === null || city.factionId === player.id);
+  const unified = state.cities.length === 24 && state.cities.every((city) => city.factionId === player.id);
   if (defeated || unified) {
     state.ended = true; state.phase = 'ended';
     record(defeated ? 'event-defeat-ending' : 'event-unification-ending', { factionId: player.id });

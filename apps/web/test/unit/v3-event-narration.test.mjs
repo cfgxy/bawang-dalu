@@ -11,6 +11,7 @@ const events = [
   { type: 'event-item-use', unitId: 'unit-attacker', item: 'medicine' },
   { type: 'event-garrison-mobilized', cityId: 'city-001', amount: 300 },
   { type: 'event-gate-defense-counter', damage: 8 },
+  { type: 'event-wait-commit', unitId: 'unit-attacker' },
   { type: 'event-unit-captured', unitId: 'unit-attacker', officerId: 'officer-001' },
   { type: 'event-unit-killed', unitId: 'unit-attacker', officerId: 'officer-001' },
   { type: 'event-unit-routed', unitId: 'unit-attacker', officerId: 'officer-001' },
@@ -33,7 +34,7 @@ const events = [
 
 test('all v3 strategic, formation, and fire events have localized narration', () => {
   const output = events.map((event) => narrate(event, state));
-  assert.equal(output.length, 24);
+  assert.equal(output.length, 25);
   for (const line of output) {
     assert.notEqual(line, '战局记录已更新。');
     assert.doesNotMatch(line, /event-|officer-\d+|city-\d+|faction-\d+|tactic-/);

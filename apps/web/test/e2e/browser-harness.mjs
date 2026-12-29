@@ -11,7 +11,7 @@ export const HUMAN = 'faction-001';
 export const AI = 'faction-002';
 export const SMALL = { width: 1280, height: 720 };
 export const LARGE = { width: 1920, height: 1080 };
-const SAVE_SLOT = 'bawang-dalu:five-city:save';
+const SAVE_SLOT = 'bawang-dalu:save';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 
@@ -23,7 +23,7 @@ export function threatenedCapitalSave() {
   const source = state.cities.find(({ id }) => id === 'city-022');
   Object.assign(capital, { garrison: 10, defense: 12, food: 15 });
   Object.assign(source, { garrison: 290, food: 999, defense: 60, order: 80, cooldownMonths: 0, starving: false });
-  for (const [index, officer] of state.officers.filter(({ cityId }) => cityId === capital.id).entries()) officer.troops = index === 0 ? 85 : 0;
+  for (const [index, officer] of state.officers.filter(({ cityId }) => cityId === capital.id).entries()) officer.troops = index === 0 ? 85 : index === 1 ? 45 : 0;
   for (const officer of state.officers.filter(({ cityId }) => cityId === source.id)) officer.troops = 230;
   for (const city of state.cities.filter(({ factionId, id }) => factionId === 'faction-006' && id !== source.id)) {
     Object.assign(city, { garrison: 0, food: 900, defense: 55, gold: 0, cooldownMonths: 1 });
@@ -111,22 +111,16 @@ class Game {
   events(type) { return this.page.locator(`#event-log li[data-event-type="${type}"]`); }
   get activeFaction() { return this.state.battle?.activeFactionId ?? this.state.activeFactionId; }
 
-  async openConfirm({ scenarioId = 'national-campaign', ruleset = 'v3-p2', playerFactionId = 'faction-001' } = {}) {
+  async openConfirm({ playerFactionId = 'faction-001' } = {}) {
     await this.click('btn-title-new-game');
-    await this.click(`scenario-${scenarioId}`);
-    if (scenarioId === 'national-campaign') await this.click(`ruleset-${ruleset}`);
-    await this.click('newgame-next-scenario');
-    if (scenarioId === 'national-campaign') {
-      await this.click(`faction-choice-${playerFactionId}`);
-      await this.click('newgame-next-ruler');
-    }
+    await this.click(`faction-choice-${playerFactionId}`);
+    await this.click('newgame-next-ruler');
+    assert.equal(await this.page.locator('[data-testid="version-switch"]').count(), 0, 'single-engine setup must not expose a version switch');
   }
 
   async start(mode, seed, { autoAi = false, defaultMode = false, ...options } = {}) {
-    const scenarioId = options.scenarioId ?? 'five-city';
-    const ruleset = scenarioId === 'national-campaign' ? options.ruleset ?? 'v2' : 'v2';
-    this.options = { scenarioId: 'five-city', ...options, ruleset };
-    if (await this.get('screen-title').count()) await this.openConfirm({ scenarioId, ruleset, playerFactionId: options.playerFactionId ?? 'faction-001' });
+    this.options = { playerFactionId: options.playerFactionId ?? 'faction-001', ...(options.aiDifficulty ? { aiDifficulty: options.aiDifficulty } : {}) };
+    if (await this.get('screen-title').count()) await this.openConfirm({ playerFactionId: options.playerFactionId ?? 'faction-001' });
     if (defaultMode) assert.equal(await this.attr(`mode-${mode}`, 'aria-pressed'), 'true');
     else await this.click(`mode-${mode}`);
     if (options.aiDifficulty && mode === 'modernized') await this.click(`ai-diff-${options.aiDifficulty}`);
@@ -137,8 +131,13 @@ class Game {
     this.state = createGame(mode, seed, this.options);
     this.playerFactionId = this.state.factions.find((faction) => faction.player)?.id ?? HUMAN;
     this.eventLog = [...this.state.events];
-    this.autoAi = this.state.scenarioId === 'national-campaign' && autoAi;
-    if (this.state.scenarioId === 'national-campaign' && !this.autoAi) await this.get('toggle-manual-ai').check();
+    this.autoAi = autoAi;
+    if (!this.autoAi) {
+      await this.click('dock-intel');
+      await this.click('dock-toggle-manual-ai');
+      assert.equal(await this.attr('dock-toggle-manual-ai', 'aria-pressed'), 'true', 'manual AI mode must be enabled');
+      await this.click('dock-intel');
+    }
     assert.equal(await this.attr('hud-mode', 'data-mode'), mode);
     await this.checkpoint();
   }
@@ -168,7 +167,7 @@ class Game {
   }
 
   hiddenBattle() {
-    return this.state.scenarioId === 'national-campaign' && this.state.battle &&
+    return this.state.battle &&
       ![this.state.battle.attackerFactionId, this.state.battle.defenderFactionId].includes(this.playerFactionId);
   }
 

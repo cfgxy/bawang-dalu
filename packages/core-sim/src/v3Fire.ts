@@ -76,7 +76,7 @@ function applyFireDamage(state: State, unit: BattleUnit, requested: number, mora
   const battle = state.battle!; ensureRoundLedgers(battle);
   let damageRequest = requested;
   if (tileAt(battle, unit)?.terrain === 'forest') damageRequest = Math.floor(damageRequest * 1.3);
-  if (battle.ruleset === 'v3-p2' && reason === 'sustain') {
+  if (reason === 'sustain') {
     const formation = activeFormation(battle, unit.factionId, battle.commanderIds?.[unit.factionId ?? '']);
     if (formation) damageRequest = Math.max(0, Math.floor(damageRequest * (1 + formationProfiles[formation].fire / 100)));
     const protectors = battle.units.filter((ally) => ally.troops > 0 && ally.factionId === unit.factionId && ally.officerId
@@ -131,8 +131,8 @@ export function initializeV3FireBattle(battle: Battle, firstRoll: number) {
 
 export function validateBorrowWind(state: State, unitId: string, direction: WindDir) {
   const battle = state.battle!; const unit = unitById(state, unitId); const officer = unit && officerFor(state, unit);
-  const skyBonus = battle.ruleset === 'v3-p2' && officer && traitIdForOfficer(officer.id) === 'observe-sky' && !hasTriggeredTrait(battle.traitTriggers, officer.id, 'observe-sky');
-  if ((battle.ruleset !== 'v3-p1' && battle.ruleset !== 'v3-p2') || !canAct(state, unit) || !officer || officer.baseAttributes.intellect < 90 || !officer.tacticIds.some((id) => id === 'tactic-fire' || id === 'tactic-flood') || unit.stamina < (skyBonus ? 18 : 24)) return 'invalid wind command';
+  const skyBonus = officer && traitIdForOfficer(officer.id) === 'observe-sky' && !hasTriggeredTrait(battle.traitTriggers, officer.id, 'observe-sky');
+  if (!canAct(state, unit) || !officer || officer.baseAttributes.intellect < 90 || !officer.tacticIds.some((id) => id === 'tactic-fire' || id === 'tactic-flood') || unit.stamina < (skyBonus ? 18 : 24)) return 'invalid wind command';
   const current = battle.windOverride?.dir ?? battle.naturalWind;
   if (!current || direction === current || (battle.windUsedSides ?? []).includes(sideOf(battle, unit)) || battle.windOverride?.lockedRound === battle.round) return 'wind unavailable';
   return null;
@@ -140,7 +140,7 @@ export function validateBorrowWind(state: State, unitId: string, direction: Wind
 export function borrowWind(state: State, unitId: string, direction: WindDir) {
   const battle = state.battle!; const unit = unitById(state, unitId)!; const side = sideOf(battle, unit);
   const before = { wind: battle.windOverride?.dir ?? battle.naturalWind, stamina: unit.stamina, acted: unit.acted };
-  const officer = officerFor(state, unit); const skyBonus = battle.ruleset === 'v3-p2' && officer && traitIdForOfficer(officer.id) === 'observe-sky' && !hasTriggeredTrait(battle.traitTriggers, officer.id, 'observe-sky');
+  const officer = officerFor(state, unit); const skyBonus = officer && traitIdForOfficer(officer.id) === 'observe-sky' && !hasTriggeredTrait(battle.traitTriggers, officer.id, 'observe-sky');
   unit.stamina -= skyBonus ? 18 : 24; unit.acted = true; if (officer) { officer.stamina = unit.stamina; if (skyBonus) battle.traitTriggers = markTraitTriggered(battle.traitTriggers, officer.id, 'observe-sky'); }
   battle.windUsedSides ??= []; if (!battle.windUsedSides.includes(side)) battle.windUsedSides.push(side);
   battle.windOverride = { dir: direction, remainingEnvSteps: 2, lockedRound: battle.round };
@@ -149,7 +149,7 @@ export function borrowWind(state: State, unitId: string, direction: WindDir) {
 
 export function validateFireAttempt(state: State, unitId: string, point: Point) {
   const battle = state.battle!; const unit = unitById(state, unitId); const officer = unit && officerFor(state, unit); const tile = tileAt(battle, point);
-  if ((battle.ruleset !== 'v3-p1' && battle.ruleset !== 'v3-p2') || !canAct(state, unit) || !officer || !hasTactic(state, unit, 'tactic-fire', 1) || unit.stamina < 15 || !tile || !burnable(state, point) || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) < 1 || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) > 3 || !lineClear(battle, unit, point)) return 'invalid fire target';
+  if (!canAct(state, unit) || !officer || !hasTactic(state, unit, 'tactic-fire', 1) || unit.stamina < 15 || !tile || !burnable(state, point) || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) < 1 || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) > 3 || !lineClear(battle, unit, point)) return 'invalid fire target';
   const occupant = unitAt(state, point);
   if (occupant && occupant.factionId === unit.factionId) return 'friendly occupied tile';
   if ((battle.fireAttempts ?? []).includes(sideOf(battle, unit))) return 'fire attempt already used';
@@ -165,8 +165,8 @@ export function useFireTactic(state: State, unitId: string, point: Point) {
   const rootDraw = streamNext(battle.fireCursor ?? 1); battle.fireCursor = rootDraw.cursor;
   const occupant = unitAt(state, point); const defender = occupant && occupant.factionId !== unit.factionId ? officerFor(state, occupant) : undefined;
   const specialist = Math.min(12, (officer.equipmentIds.some((id) => (state.equipment.find((item) => item.id === id)?.intellectModifier ?? 0) !== 0) ? 8 : 0) + (officer.archetype === 'strategist' ? 4 : 0));
-  const redFlame = battle.ruleset === 'v3-p2' && traitIdForOfficer(officer.id) === 'red-flame' && (tile.terrain === 'forest' || tile.surface === 'grass' || (tile.fuel ?? 0) === 3) && !hasTriggeredTrait(battle.traitTriggers, officer.id, 'red-flame');
-  const foresight = battle.ruleset === 'v3-p2' && occupant?.officerId && traitIdForOfficer(occupant.officerId) === 'foresight' && !hasTriggeredTrait(battle.traitTriggers, occupant.officerId, 'foresight');
+  const redFlame = traitIdForOfficer(officer.id) === 'red-flame' && (tile.terrain === 'forest' || tile.surface === 'grass' || (tile.fuel ?? 0) === 3) && !hasTriggeredTrait(battle.traitTriggers, officer.id, 'red-flame');
+  const foresight = occupant?.officerId && traitIdForOfficer(occupant.officerId) === 'foresight' && !hasTriggeredTrait(battle.traitTriggers, occupant.officerId, 'foresight');
   const traitDelta = Math.max(-10, Math.min(10, (redFlame ? 8 : 0) - (foresight ? 8 : 0)));
   const p = Math.max(10, Math.min(90, 50 + Math.floor((officer.baseAttributes.intellect - (defender?.baseAttributes.intellect ?? 60)) / 2) + 3 * (officer.level - (defender?.level ?? officer.level)) + ((tile.fuel ?? 0) === 1 ? 0 : (tile.fuel ?? 0) === 2 ? 10 : 15) + specialist - 4 * (Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y)) + traitDelta));
   if (redFlame) battle.traitTriggers = markTraitTriggered(battle.traitTriggers, officer.id, 'red-flame');
@@ -190,7 +190,7 @@ export function useFireTactic(state: State, unitId: string, point: Point) {
 
 export function validateWaterQuench(state: State, unitId: string, point: Point) {
   const battle = state.battle!; const unit = unitById(state, unitId);
-  if ((battle.ruleset !== 'v3-p1' && battle.ruleset !== 'v3-p2') || !canAct(state, unit) || !unit || !hasTactic(state, unit, 'tactic-flood', 2) || unit.stamina < 18 || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) > 2 || !tileAt(battle,point) || !lineClear(battle,unit,point,true)) return 'invalid water quench';
+  if (!canAct(state, unit) || !unit || !hasTactic(state, unit, 'tactic-flood', 2) || unit.stamina < 18 || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) > 2 || !tileAt(battle,point) || !lineClear(battle,unit,point,true)) return 'invalid water quench';
   return null;
 }
 function quenchTile(state: State, point: Point, sourceId: string, reason: string) {
@@ -216,7 +216,7 @@ export function useWaterQuench(state: State, unitId: string, point: Point) {
 }
 export function validateDouse(state: State, unitId: string, point: Point) {
   const battle = state.battle!; const unit = unitById(state,unitId); const tile = tileAt(battle,point);
-  if ((battle.ruleset !== 'v3-p1' && battle.ruleset !== 'v3-p2') || !canAct(state,unit) || !unit || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y)>1 || tile?.burnState !== 'burning') return 'invalid fire douse';
+  if (!canAct(state,unit) || !unit || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y)>1 || tile?.burnState !== 'burning') return 'invalid fire douse';
   return null;
 }
 export function douseFire(state: State, unitId: string, point: Point) {
@@ -315,7 +315,7 @@ export function advanceV3Environment(state: State) {
   }
   if(battle.windOverride){battle.windOverride.remainingEnvSteps-=1;if(battle.windOverride.remainingEnvSteps<=0)battle.windOverride=null;}
   for(const unit of battle.units){if(unit.eliminated){unit.acted=true;continue;}unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);const tile=tileAt(battle,unit);const ownCamp=unit.factionId===battle.attackerFactionId&&battle.attackerCamp||unit.factionId===battle.defenderFactionId&&battle.defenderCamp;if(tile?.terrain==='camp'&&ownCamp&&tile.x===ownCamp.x&&tile.y===ownCamp.y)unit.morale=Math.min(100,(unit.morale??80)+5);}
-  if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=expeditionSupplyCostPerRound(alive,battle.ruleset);battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
+  if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=expeditionSupplyCostPerRound(alive);battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
   if(battle.defenderSupply!==undefined&&battle.type==='siege'){const alive=battle.units.filter((unit)=>unit.factionId===battle.defenderFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=defenderSupplyCostPerRound(alive);const consumed=Math.min(use,battle.defenderSupply);battle.defenderSupply=Math.max(0,battle.defenderSupply-use);battle.defenderFoodConsumed=(battle.defenderFoodConsumed??0)+consumed;events.push({type:'event-defender-supply-consumed',step:state.step+1,amount:consumed,remaining:battle.defenderSupply});}
   const starve=(side:'attacker'|'defender')=>{
     const supply=side==='attacker'?battle.attackerSupply:battle.defenderSupply;

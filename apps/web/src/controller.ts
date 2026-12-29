@@ -4,7 +4,7 @@ import {
 } from '@bawang-dalu/core-sim';
 import type { Command, CommandPreview, GameOptions, RestorePoint, RuleMode, SimEvent, State, Transition } from '@bawang-dalu/core-sim';
 
-export const SAVE_SLOT = 'bawang-dalu:five-city:save';
+export const SAVE_SLOT = 'bawang-dalu:save';
 export const AUTO_SAVE_SLOTS = ['bawang-dalu:autosave:slot-1', 'bawang-dalu:autosave:slot-2', 'bawang-dalu:autosave:slot-3'] as const;
 export const AUTO_SAVE_CURSOR_KEY = 'bawang-dalu:autosave:cursor';
 export const MANUAL_AI_KEY = 'bawang-dalu:manual-ai';
@@ -91,7 +91,7 @@ export function isPlayerBattle(state: State): boolean {
 }
 
 function backgroundBattle(state: State): boolean {
-  return state.scenarioId === 'national-campaign' && state.battle !== null && !isPlayerBattle(state);
+  return state.battle !== null && !isPlayerBattle(state);
 }
 
 export function canRunAi(session: Session): boolean {

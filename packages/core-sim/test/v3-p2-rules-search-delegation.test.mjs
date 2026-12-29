@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, dispatchCommand, evaluateRearCities, loadSave, serializeSave, seedPrng, settleBattle } from '../dist/index.js';
 
 function p2(seed = 1, gameRules = {}) {
-  return createGame('modernized', seed, { scenarioId: 'national-campaign', ruleset: 'v3-p2', gameRules });
+  return createGame('modernized', seed, { scenarioId: 'national-campaign', gameRules });
 }
 
 function prepareSearch(state) {
@@ -41,11 +41,10 @@ test('v3-p2 rear delegation is free to configure, executes seasonally, and pause
   const paused = dispatchCommand(ended.state, { type: 'endFactionTurn', factionId: 'faction-001' }); assert.equal(paused.outcome, 'applied'); assert.equal(paused.state.rearDelegation[city.id].paused, true);
 });
 
-test('resource tiers scale national v3-p2 starts and stay isolated from v2 and v3-p1', () => {
+test('resource tiers scale national starts in the single engine', () => {
   const tight = p2(1, { resourceTier: 'tight' }); const standard = p2(1); const abundant = p2(1, { resourceTier: 'abundant' });
   assert.equal(tight.cities[0].gold, Math.floor(standard.cities[0].gold * .9)); assert.equal(abundant.cities[0].gold, Math.floor(standard.cities[0].gold * 1.1));
-  assert.equal(tight.cities[0].food, Math.floor(standard.cities[0].food * .9)); assert.equal(createGame('modernized', 1, { scenarioId: 'national-campaign', ruleset: 'v3-p1', gameRules: { resourceTier: 'tight' } }).cities[0].food, standard.cities[0].food);
-  assert.equal(createGame('modernized', 1, { scenarioId: 'five-city', ruleset: 'v2', gameRules: { resourceTier: 'tight' } }).cities[0].food, 700);
+  assert.equal(tight.cities[0].food, Math.floor(standard.cities[0].food * .9));
 });
 
 test('tight resources sustain 24 and 60 peaceful months without starvation collapse', () => {
@@ -75,9 +74,7 @@ test('battle death only applies with the switch off, clears zero troop officers,
   const settledState = settleBattle(started.state, false); const officer = settledState.officers.find((item) => item.id === 'officer-001'); assert.equal(officer.status, 'dead'); assert.equal(officer.troops, 0); assert.equal(officer.cityId, null); assert.ok(settledState.events.some((event) => event.type === 'event-officer-died' && event.cause === 'battle'));
 });
 
-test('rules and save fields are isolated outside v3-p2', () => {
-  for (const ruleset of ['v2', 'v3-p1']) {
-    const state = createGame('modernized', 1, { scenarioId: 'national-campaign', ruleset });
-    assert.equal(dispatchCommand(state, { type: 'setRearDelegation', factionId: state.activeFactionId, cityId: state.cities[0].id, policy: 'grain' }).outcome, 'invalid');
-  }
+test('game rules are initialized in the current engine', () => {
+  const state = createGame('modernized', 1);
+  assert.deepEqual(state.gameRules, { noAgingDeath: true, noBattleDeath: true, resourceTier: 'standard' });
 });

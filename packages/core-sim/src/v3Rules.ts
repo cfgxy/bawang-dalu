@@ -1,7 +1,7 @@
-import type { Battle, BattleUnit, City, Officer, ResourceTier, Ruleset, State, TroopType } from './types.js';
+import type { Battle, BattleUnit, City, Officer, ResourceTier, State, TroopType } from './types.js';
 import { createV3CityBattleMap } from './battleMaps.js';
 
-export const CONTENT_VERSION = 'v3.3.1' as const;
+export const CONTENT_VERSION = 'v3.4.0' as const;
 
 // Supply is charged once per completed battle round; ceil keeps small forces from being free.
 export const V3_ATTACKER_SUPPLY_DIVISOR = 100;
@@ -21,9 +21,8 @@ export const V3_GATE_COUNTER_MULTIPLIER = 1.1;
 export const V3_GATE_SPLASH_MULTIPLIER = 0.3;
 export const V3_UNMANNED_GATE_VOLLEY_MULTIPLIER = 0.3;
 
-export function expeditionSupplyCostPerRound(aliveTroops: number, ruleset?: Ruleset): number {
+export function expeditionSupplyCostPerRound(aliveTroops: number): number {
   const alive = Math.max(0, aliveTroops);
-  if (!isV3Ruleset(ruleset)) return Math.ceil(alive / 50);
   return Math.max(1, Math.ceil(alive / V3_ATTACKER_SUPPLY_DIVISOR));
 }
 
@@ -58,12 +57,9 @@ export function wallFireExempt(battle: Battle, unit: RangedUnit, troopType: Troo
   return unit.factionId === battle.defenderFactionId && Boolean(gateSource || adjacentInterior);
 }
 
-export function canRangedFireThroughWall(battle: Battle, unit: RangedUnit, target: Point): boolean {
-  return manhattan(unit, target) <= 1
-    || unit.troopType !== 'archer' && unit.troopType !== 'naval'
-    || !hasWallBetween(battle, unit, target)
-    // V3 permits ranged fire across the wall; the strike plan applies cover to attackers.
-    || isV3Ruleset(battle.ruleset);
+export function canRangedFireThroughWall(_battle: Battle, _unit: RangedUnit, _target: Point): boolean {
+  // Ranged fire can cross the wall; the strike plan applies cover to attackers.
+  return true;
 }
 
 export function createBattlePreview(state: State, cityId: string, officerIds: string[], targetCityId?: string) {
@@ -79,9 +75,6 @@ export function createBattlePreview(state: State, cityId: string, officerIds: st
   const targetPower = target ? target.stationedOfficers.reduce((sum, id) => sum + (state.officers.find((item) => item.id === id)?.troops ?? 0), 0) + target.garrison : 0;
   return { map, gateCount, warehouseCount, highFuelCount, formationPower, targetPower };
 }
-
-export function isV3Ruleset(ruleset: Ruleset | undefined): boolean { return ruleset === 'v3-p1' || ruleset === 'v3-p2'; }
-export function isV3State(state: Pick<State, 'scenarioId' | 'ruleset'>): boolean { return state.scenarioId === 'national-campaign' && isV3Ruleset(state.ruleset); }
 
 const resourceTierMultiplier: Record<ResourceTier, number> = { tight: 0.9, standard: 1, abundant: 1.1 };
 
