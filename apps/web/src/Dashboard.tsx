@@ -54,7 +54,7 @@ function PrisonerCard({ session, onCommand, player, officer, cities }: CommandPr
     <strong className="emblem-label"><OfficerPortrait officer={officer} size={36} />{officer.name}</strong>
     <SelectField id={`prisoner-city-${officer.id}`} label="安置城市" value={cityId} change={setCity}>
       {!cities.length && <option value="">无己方城市</option>}
-      {cities.map((city) => <option key={city.id} value={city.id}>{city.name}{city.stationedOfficers.length >= 4 ? '（已满）' : ''}</option>)}
+      {cities.map((city) => <option key={city.id} value={city.id}>{city.name}{city.stationedOfficers.length >= 4 ? ' · 已满' : ''}</option>)}
     </SelectField>
     <ForecastAction session={session} onCommand={onCommand} id={`action-persuade-prisoner-${officer.id}`} label="说服" command={{ type: 'persuadePrisoner', ...shared, cityId }} />
     <ForecastAction session={session} onCommand={onCommand} id={`action-release-prisoner-${officer.id}`} label="释放" command={{ type: 'releasePrisoner', ...shared }} />

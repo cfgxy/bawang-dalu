@@ -12,7 +12,7 @@ test('briefing hides undiscovered and future officers and uses actual recruitmen
   for (const [index, officer] of people.entries()) { officer.discovered = index === 0; officer.availableFromYear = index === 1 ? state.year + 1 : state.year; }
   const eventLog = [{ type: 'event-officer-recruited', step: 1, factionId: own.id, cityId: state.cities.find((city) => city.factionId === own.id).id }];
   const briefing = buildMonthlyBriefing(state, eventLog);
-  assert.match(briefing.risks.find((line) => line.includes('驻将空位')), /常规登庸上限六位，劝降俘虏上限四位/);
+  assert.match(briefing.risks.find((line) => line.includes('空位招贤')), /≤6／劝降≤4/);
   assert.ok(briefing.suggestions.some((item) => item.text.includes('招募') && item.status === '已达成'));
 });
 

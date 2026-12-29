@@ -184,6 +184,7 @@ export function BattleStage({ session, view, onCommand, onAi, speed, feedback, s
       else if (view.uiPhase === 'target_confirm') { event.preventDefault(); event.stopImmediatePropagation(); view.setPhase('target_select'); }
       else if (view.submenu) { event.preventDefault(); event.stopImmediatePropagation(); view.setSubmenu(null); }
       else if (view.uiPhase === 'action_menu') { event.preventDefault(); event.stopImmediatePropagation(); view.reset(); }
+      else if (view.uiPhase === 'target_select') { event.preventDefault(); event.stopImmediatePropagation(); view.reset(); }
       else if (view.inspectedId) { event.preventDefault(); event.stopImmediatePropagation(); view.setInspected(''); }
     };
     document.addEventListener('keydown', closeTop, true);

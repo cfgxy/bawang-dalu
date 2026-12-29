@@ -8,7 +8,7 @@ export const traitLabel = {
   order: '整军', statecraft: '经国', foresight: '先识', 'tiger-guard': '虎卫', stratagem: '奇策', 'hold-city': '据城', 'popular-will': '众望', 'river-lord': '镇江', 'red-flame': '赤焰', 'strong-bow': '劲弓', pacify: '安众', awe: '威震', 'rear-guard': '断后', 'protect-army': '护军', 'observe-sky': '观天', rejuvenate: '回春', breakthrough: '破阵', steadfast: '持重', precision: '校射', tidewise: '识潮',
 } as const;
 export const traitDescription = {
-  order: '主将开战时，己方各队士气 +4（上限 100）。', statecraft: '每月首次亲自发展商贸，额外 +2（封顶 100）。', foresight: '每战首次受敌控制计，敌方命中率 −8pp。', 'tiger-guard': '相邻己方主将每战首次受普击，承伤 −10%。', stratagem: '每战首次施放伏兵，命中率 +8pp。', 'hold-city': '守方每战首次固守修门，额外修复城门耐久 +6。', 'popular-will': '开战参战部队 ≥4 队时，非主将友军士气 +5。', 'river-lord': '守方主将开战时，己方水师士气 +6（上限 100）。', 'red-flame': '每战首次对林地或干草施放火计，命中率 +8pp。', 'strong-bow': '弓兵每战首次距离 3 主动普击伤害 +10%（不穿墙）。', pacify: '每战首次鼓舞成功，邻接友军士气 +4。', awe: '每战首次单挑获胜，敌方全军额外士气 −4。', 'rear-guard': '每战首次反击，反击伤害 +10%。', 'protect-army': '相邻友军每战首次受持续火伤，火伤 −20%。', 'observe-sky': '每战首次施放借风，体力消耗由 24 降至 18。', rejuvenate: '每战首次施放急救，额外清除目标混乱状态。', breakthrough: '每战首次主动普击，伤害 +6%。', steadfast: '每战首次受到普击，承伤 −6%。', precision: '每战首次距离 ≥2 主动普击，伤害 +6%。', tidewise: '每战首次在水域格受到普击，承伤 −8%。',
+  order: '主将开战时，己方各队士气 +4，至多100。', statecraft: '每月首次亲自发展商贸，额外 +2，至多100。', foresight: '每战首次受敌控制计，敌方命中率 −8pp。', 'tiger-guard': '相邻己方主将每战首次受普击，承伤 −10%。', stratagem: '每战首次施放伏兵，命中率 +8pp。', 'hold-city': '守方每战首次固守修门，额外修复城门耐久 +6。', 'popular-will': '开战参战部队 ≥4 队时，非主将友军士气 +5。', 'river-lord': '守方主将开战时，己方水师士气 +6，至多100。', 'red-flame': '每战首次对林地或干草施放火计，命中率 +8pp。', 'strong-bow': '弓兵每战首次距离 3 主动普击伤害 +10%。', pacify: '每战首次鼓舞成功，邻接友军士气 +4。', awe: '每战首次单挑获胜，敌方全军额外士气 −4。', 'rear-guard': '每战首次反击，反击伤害 +10%。', 'protect-army': '相邻友军每战首次受持续火伤，火伤 −20%。', 'observe-sky': '每战首次施放借风，体力消耗由 24 降至 18。', rejuvenate: '每战首次施放急救，额外清除目标混乱状态。', breakthrough: '每战首次主动普击，伤害 +6%。', steadfast: '每战首次受到普击，承伤 −6%。', precision: '每战首次距离 ≥2 主动普击，伤害 +6%。', tidewise: '每战首次在水域格受到普击，承伤 −8%。',
 } as const;
 export const tacticNameLabel: Readonly<Record<string, string>> = {
   'tactic-fire': '火计', 'tactic-flood': '水计', 'tactic-ambush': '伏兵', 'tactic-rockfall': '落石',
@@ -170,13 +170,13 @@ export function narrate(entry: SimEvent, state: State): string {
   const attacker = text('attackerFactionId') ? factionName(state, text('attackerFactionId')!) : undefined;
   const defender = entry.defenderFactionId === null ? '中立守军' : text('defenderFactionId') ? factionName(state, text('defenderFactionId')!) : undefined;
   const actor = text('officerId') ? officerName(state, text('officerId')!) : '阵前将士';
-  const tactic = state.tactics.find(({ id }) => id === text('tacticId'))?.name ?? '此计';
+  const tactic = state.tactics.find(({ id }) => id === text('tacticId'))?.name ?? '计谋';
   const equipmentName = state.equipment.find(({ id }) => id === text('equipmentId'))?.name ?? '名器';
   switch (entry.type) {
     case 'sampled': return '已完成随机抽取。';
     case 'event-command-commit': {
       const prefix = [text('factionId') ? factionName(state, text('factionId')!) : '', city].filter(Boolean).join(' · ');
-      return `${prefix ? `${prefix}：` : ''}已执行${commandLabel(text('command') ?? '')}${text('officerId') ? `（${actor}）` : ''}${target ? `，目的地${target}` : ''}。`;
+      return `${prefix ? `${prefix}：` : ''}${text('officerId') ? `${actor}已行` : '已执行'}${commandLabel(text('command') ?? '')}${target ? `，目的地${target}` : ''}。`;
     }
     case 'event-illegal-command': return `命令未执行：${reasonLabel(text('reason'))}`;
     case 'event-command-cancelled': return '已取消选择。';
@@ -190,7 +190,7 @@ export function narrate(entry: SimEvent, state: State): string {
     }
     case 'event-food-shortage': return `${city ?? '一座城池'}粮草短缺 ${metric('shortage') ?? 0}，守军、秩序与将领体力受到影响。`;
     case 'event-loyalty-unrest': return `${actor}忠心动摇，本月需留意安抚与赏赐。`;
-    case 'event-save-migrated': return `旧版全国战役存档已迁移至新版规则（版本 ${metric('fromVersion') ?? 1} → ${metric('toVersion') ?? 2}）。`;
+    case 'event-save-migrated': return `旧版全国战役存档已迁移：版本 ${metric('fromVersion') ?? 1}→${metric('toVersion') ?? 2}。`;
     case 'event-month-open': return metric('month') === undefined ? '月度结算完成。' : `月度结算完成，${metric('month')! + 1}月开始。`;
     case 'event-dispatch-departure': return attacker && target
       ? `${attacker}${text('commanderId') ? `遣${officerName(state, text('commanderId')!)}` : ''}自${city ?? '本阵'}出征${target}，带兵 ${metric('troops') ?? '若干'} 人。`
@@ -206,7 +206,7 @@ export function narrate(entry: SimEvent, state: State): string {
         ? `${actor}猛攻城门，削减 ${metric('damage')} 点耐久。`
         : `${actor}奋勇突进；交锋结束，敌军损兵 ${metric('damage')} 人。`;
     case 'event-legal-attempt-failed': return '军令已发，虚耗一番行动，未能得手。';
-    case 'event-tactic-resolve': return entry.success ? `计谋成功，${tactic}奏效${metric('damage') ? `，敌阵损兵 ${metric('damage')} 人` : ''}。` : `阵前虚实难测，计谋未能奏效。`;
+    case 'event-tactic-resolve': return entry.success ? `${tactic}成功${metric('damage') ? `，敌阵损兵 ${metric('damage')} 人` : ''}。` : `阵前虚实难测，计谋未能奏效。`;
     case 'event-duel-offer': return '一将驰出阵前搦战，双方暂且收兵，等待回应。';
     case 'event-duel-start': return '两将策马出阵，逐轮单挑开始！';
     case 'event-market-trade': return `${city ?? '城池'}米市：${entry.direction === 'buy' ? '买入' : '卖出'}粮草 ${metric('amount') ?? 0}。`;
@@ -277,7 +277,7 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-ruler-succession': return `${officerName(state, text('officerId') ?? null)}继任领袖。`;
     case 'event-battle-settlement': {
       const verdict = entry.attackerWon ? '进攻方获胜' : '守城方获胜';
-      if (!target || !attacker || !defender) return entry.attackerWon ? '战斗结算：尘埃落定，进攻方占领目标。' : '战斗结算：守方击退来军，保住城市。';
+      if (!target || !attacker || !defender) return entry.attackerWon ? '战斗结算：进攻方占领目标。' : '战斗结算：守方击退来军，保住城市。';
       const losses = (key: string) => metric(key) === undefined ? '未记载' : `${metric(key)} 人`;
       return `${target}战斗结算：${attacker}对${defender}，${verdict}。攻方损兵 ${losses('attackerLosses')}，守方损兵 ${losses('defenderLosses')}，剩余城防 ${metric('gateDefenseRemaining') ?? '未记载'}。`;
     }

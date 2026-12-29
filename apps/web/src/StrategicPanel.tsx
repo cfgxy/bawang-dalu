@@ -37,6 +37,15 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const [withTroops, setWithTroops] = useState(true);
   const [transportResource, setTransportResource] = useState<'food' | 'gold'>('food');
   const openingChip = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!formationOpen) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); event.stopImmediatePropagation(); setFormationOpen(false);
+    };
+    document.addEventListener('keydown', escape, true);
+    return () => document.removeEventListener('keydown', escape, true);
+  }, [formationOpen]);
   const detail = city.stationedOfficers.includes(detailId) ? state.officers.find(({ id }) => id === detailId) : undefined;
   const closeDetail = () => { setDetail(''); openingChip.current?.focus(); };
   useEffect(() => {
@@ -123,12 +132,12 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-refill-officer', label: selectedOfficer ? `单将补满 · ${selectedOfficer.name} · ${selectedOfficer.troops}/${officerCarryCap(selectedOfficer)}` : '单将补满 · 请选择将领', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
     { id: 'action-move-officer', label: '调动将领', command: { type: 'moveOfficer', factionId, officerId, toCityId, withTroops } },
     { id: 'action-search-city', label: '寻访名士', command: { type: 'searchCity', ...shared, officerId } },
-    { id: 'action-reward-officer', label: rewardOfficer ? `赏赐 · ${rewardOfficer.name}（忠诚 ${rewardOfficer.loyalty}）` : '无可赏赐将领', command: { type: 'rewardOfficer', factionId, officerId: rewardOfficerId, reward: 'gold', amount: quantity } },
+    { id: 'action-reward-officer', label: rewardOfficer ? `赏赐 ${rewardOfficer.name} · 忠${rewardOfficer.loyalty}` : '无可赏赐将领', command: { type: 'rewardOfficer', factionId, officerId: rewardOfficerId, reward: 'gold', amount: quantity } },
     { id: 'action-levy-troops', label: '征募守军', command: { type: 'levyTroops', ...shared, amount: quantity } },
     { id: 'action-transport-supply', label: transportResource === 'food' ? '运输粮草' : '运输金钱', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity, resource: transportResource } },
     { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId: recruitOfficerId } },
     { id: 'action-transfer-equipment', label: '调配装备', command: { type: 'transferEquipment', factionId, officerId, equipmentId } },
-    { id: 'action-change-troop-type', label: selectedOfficer ? `更换兵种 · ${selectedOfficer.name}（${troopLabel[selectedOfficer.troopType]}→${troopLabel[troopType]}）` : '更换兵种 · 请选择将领', command: { type: 'changeTroopType', factionId, officerId, troopType } },
+    { id: 'action-change-troop-type', label: selectedOfficer ? `换兵种 ${selectedOfficer.name} · ${troopLabel[selectedOfficer.troopType]}→${troopLabel[troopType]}` : '换兵种 · 请选择将领', command: { type: 'changeTroopType', factionId, officerId, troopType } },
     { id: 'action-dispatch-expedition', label: '派兵出征', command: { type: 'dispatchExpedition', factionId, sourceCityId: cityId, targetCityId: toCityId, commanderId: officerId, ...(amount === '' ? {} : { troops: quantity }) } },
     { id: 'action-end-turn', label: '结束回合', command: { type: 'endFactionTurn', factionId } },
     { id: 'action-cancel', label: '取消选择', command: { type: 'cancel' } },
