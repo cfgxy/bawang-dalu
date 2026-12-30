@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
 import type { Command, GameOptions, GameRules, RuleMode, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
 import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
-import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayer, runCommand, saveSession, startSession } from './controller.js';
+import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, resolveNextAiHealSummary, runAi, runAiUntilPlayerWithSummary, runCommand, saveSession, startSession, type AiHealSummary } from './controller.js';
 import { buildMonthlyBriefing } from './briefing.js';
 import { buildRecentChronicle, extractTurnWorldNews, type WorldNews } from './worldNews.js';
 import { buildEndingChronicle, formatChronicleText } from './chronicle.js';
@@ -112,9 +112,9 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
   </>} panelOpen={activeDock !== null} activeDock={activeDock} cityCardCollapsed={cityCardCollapsed} />;
 }
 
-function BattleScreen({ speed, feedback, sequence, onDismissFeedback, ...props }: CommandsProps & { speed: ReactNode; feedback: CombatFeedback | null; sequence: CombatSequence | null; onDismissFeedback: () => void }) {
+function BattleScreen({ speed, feedback, sequence, onDismissFeedback, aiHealSummary, onDismissAiHealSummary, ...props }: CommandsProps & { speed: ReactNode; feedback: CombatFeedback | null; sequence: CombatSequence | null; onDismissFeedback: () => void; aiHealSummary: AiHealSummary[]; onDismissAiHealSummary: () => void }) {
   const view = useBattleView(props.session);
-  return <div className="layout battle-fe-layout"><section className="stage" aria-label="战术地图"><BattleStage {...props} view={view} speed={speed} feedback={feedback} sequence={sequence} onDismissFeedback={onDismissFeedback} /></section></div>;
+  return <div className="layout battle-fe-layout"><section className="stage" aria-label="战术地图"><BattleStage {...props} view={view} speed={speed} feedback={feedback} sequence={sequence} onDismissFeedback={onDismissFeedback} aiHealSummary={aiHealSummary} onDismissAiHealSummary={onDismissAiHealSummary} /></section></div>;
 }
 
 function Dialog({ testId, label, children, onDismiss, ending, placement = '', closeTestId }: {
@@ -214,6 +214,7 @@ export function App() {
   const [dismissedSettlement, dismissSettlement] = useState(-1);
   const [speed, setSpeed] = useState<Speed>('1x');
   const [feedback, setFeedback] = useState<CombatFeedback | null>(null);
+  const [aiHealSummary, setAiHealSummary] = useState<AiHealSummary[]>([]);
   const [sequence, setSequence] = useState<CombatSequence | null>(null);
   const [finalBattleHold, setFinalBattleHold] = useState<{ sessionSnapshot: Session; sequence: CombatSequence } | null>(null);
   const [worldNews, setWorldNews] = useState<WorldNews | null>(null);
@@ -270,7 +271,7 @@ export function App() {
 
   function initialize(next: Session | null) {
     if (!next) { setEntryScreen('title'); setNewGameStep(1); }
-    setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCustomFactionOpen(false); setCityId(''); dismissSettlement(-1); setFeedback(null); setStrategicResult(null);
+    setSession(next); setGeneration((id) => id + 1); setDrawer(null); setCustomFactionOpen(false); setCityId(''); dismissSettlement(-1); setFeedback(null); setAiHealSummary([]); setStrategicResult(null);
     if (next) setDraftMode(next.state.ruleMode);
   }
   function start(options: GameOptions) { initialize(startSession(draftMode, Number(seed), options, browserStorage)); }
@@ -289,7 +290,7 @@ export function App() {
     if (result.ok) { setLoadResult(null); initialize(result.session); }
     else { setSession(result.session); setLoadResult(result); sound.play('illegalBuzz'); }
   }
-  function commit(next: Session, cueOverride?: SoundCue) {
+  function commit(next: Session, cueOverride?: SoundCue, heals: AiHealSummary[] = [], options?: { enemyTurnResolved?: boolean }) {
     // Use the last meaningful cue in a burst, rather than overlapping all skipped actions.
     const addedEvents = next.eventLog.slice(session?.eventLog.length ?? 0);
     const cue = addedEvents.reverse().find(({ type }) => Object.hasOwn(eventCues, type));
@@ -301,12 +302,13 @@ export function App() {
     else if (addedEvents.some(({ type }) => type === 'event-legal-attempt-failed') || addedEvents.some(({ type, success }) => type === 'event-tactic-resolve' && success === false)) sound.play('tacticMiss');
     else if (cue) sound.play(eventCues[cue.type]!);
     if (next.ending || next.state.battle?.pendingDuel) closeDrawer();
+    setAiHealSummary(resolveNextAiHealSummary(aiHealSummary, session?.state, next.state, addedEvents, options));
     setSession(next);
   }
   function changeManualAi(enabled: boolean) {
     setManualAi(enabled);
     try { browserStorage.setItem(MANUAL_AI_KEY, String(enabled)); } catch { /* Keep the session preference. */ }
-    if (!enabled && session) commit(runAiUntilPlayer(session, browserStorage));
+    if (!enabled && session) { const result = runAiUntilPlayerWithSummary(session, browserStorage); commit(result.session, undefined, result.heals); }
   }
   function onCommand(command: Command) {
     if (!session) return;
@@ -344,16 +346,18 @@ export function App() {
     const auto = !manualAi
       && (!next.state.battle?.activeDuel || next.state.battle.activeDuel.status !== 'active')
       && (command.type === 'endFactionTurn' || command.type === 'battleEndTurn' || command.type === 'battleRespondDuel');
-    const resolved = auto ? runAiUntilPlayer(next, browserStorage) : next;
+    const resolvedResult = auto ? runAiUntilPlayerWithSummary(next, browserStorage) : { session: next, heals: [] as AiHealSummary[] };
+    const resolved = resolvedResult.session;
     if (command.type === 'endFactionTurn') setWorldNews(extractTurnWorldNews(resolved.state, resolved.eventLog, session.eventLog.length));
-    commit(resolved, cue);
+    commit(resolved, cue, resolvedResult.heals, { enemyTurnResolved: auto && (command.type === 'battleEndTurn' || command.type === 'endFactionTurn') });
   }
   function onAi(scope: AiScope) {
     if (!session) return;
     setFeedback(null);
     setSequence(null);
     setFinalBattleHold(null);
-    commit(scope === 'all' ? runAiUntilPlayer(session, browserStorage) : runAi(session, scope, browserStorage));
+    if (scope === 'all') { const result = runAiUntilPlayerWithSummary(session, browserStorage); commit(result.session, undefined, result.heals, { enemyTurnResolved: true }); }
+    else commit(runAi(session, scope, browserStorage), undefined, [], { enemyTurnResolved: true });
   }
   const active = state?.factions.find((item) => item.id === activeFactionId(state));
   let settlementIndex = (session?.eventLog.length ?? 0) - 1;
@@ -422,7 +426,7 @@ export function App() {
           <button data-testid="btn-new-game" disabled={locked} onClick={() => initialize(null)}>新游戏</button>
         </div>
       </header>
-      {(state.battle && isPlayerBattle(state) || finalBattleHold) ? <BattleScreen key={`${generation}-${state.battle?.id ?? finalBattleHold?.sequence.key}`} session={state.battle ? session : finalBattleHold!.sessionSnapshot} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} sequence={sequence} onDismissFeedback={() => { setSequence(null); setFeedback(null); setFinalBattleHold(null); }} />
+      {(state.battle && isPlayerBattle(state) || finalBattleHold) ? <BattleScreen key={`${generation}-${state.battle?.id ?? finalBattleHold?.sequence.key}`} session={state.battle ? session : finalBattleHold!.sessionSnapshot} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} sequence={sequence} aiHealSummary={aiHealSummary} onDismissAiHealSummary={() => setAiHealSummary([])} onDismissFeedback={() => { setSequence(null); setFeedback(null); setFinalBattleHold(null); }} />
         : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={(id) => { sound.play('citySelect'); setCityId(id); }} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} news={worldNews} onDismissNews={() => setWorldNews(null)} overlayOpen={overlayOpen} onOpenChronicle={() => setChronicleOpen(true)} focus={openingFocus?.title ?? ''} onClearFocus={() => setOpeningFocus(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
       <EventLog session={session} />
     </main>}

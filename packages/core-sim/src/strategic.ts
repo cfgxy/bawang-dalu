@@ -156,7 +156,7 @@ function buildExpeditionUnits(next: State, command: Extract<Command, { type: 'di
     officer.status = 'on-expedition'; officer.cityId = null;
     const unitId = index === 0 ? 'unit-attacker' : `unit-attacker-${index + 1}`;
     officer.expeditionUnitId = unitId; officer.troops = carried;
-    units.push({ id: unitId, officerId: officer.id, factionId: command.factionId, x: 0, y: Math.min(5, index + 1), troops: carried, stamina: officer.stamina, acted: false, statusEffects: [] });
+    units.push({ id: unitId, officerId: officer.id, factionId: command.factionId, x: 0, y: Math.min(5, index + 1), troops: carried, woundedTroops: 0, killedTroops: 0, stamina: officer.stamina, acted: false, statusEffects: [] });
   });
   const defenders = target.stationedOfficers.map((id) => next.officers.find((officer) => officer.id === id))
     .filter((officer): officer is NonNullable<typeof officer> => Boolean(officer && officer.troops > 0))
@@ -175,9 +175,9 @@ function buildExpeditionUnits(next: State, command: Extract<Command, { type: 'di
   defenders.forEach((officer, index) => {
     const unitId = index === 0 ? 'unit-defender' : `unit-defender-${index + 1}`;
     officer.status = 'on-expedition'; officer.cityId = null; officer.expeditionUnitId = unitId;
-    units.push({ id: unitId, officerId: officer.id, factionId: officer.factionId, x: 7, y: Math.min(5, index + 1), troops: officer.troops, stamina: officer.stamina, acted: false, statusEffects: [] });
+    units.push({ id: unitId, officerId: officer.id, factionId: officer.factionId, x: 7, y: Math.min(5, index + 1), troops: officer.troops, woundedTroops: 0, killedTroops: 0, stamina: officer.stamina, acted: false, statusEffects: [] });
   });
-  if (!defenders.length && target.garrison > 0) units.push({ id: 'unit-neutral', officerId: null, factionId: target.factionId, x: 7, y: 3, troops: target.garrison, stamina: 100, acted: false, statusEffects: [] });
+  if (!defenders.length && target.garrison > 0) units.push({ id: 'unit-neutral', officerId: null, factionId: target.factionId, x: 7, y: 3, troops: target.garrison, woundedTroops: 0, killedTroops: 0, stamina: 100, acted: false, statusEffects: [] });
   for (const unit of units) {
     unit.initialTroops = unit.troops; unit.maxTroops = unit.troops; unit.eliminated = false;
     unit.morale = unit.officerId ? next.officers.find((officer) => officer.id === unit.officerId)?.morale ?? 80 : 80;

@@ -113,6 +113,16 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
       if (world) world.style.transform = `translate3d(${live.x}px, ${live.y}px, 0) scale(${liveZoomRef.current})`;
     });
   };
+  const applyWorldView = (nextPan: { x: number; y: number }, nextZoom: number) => {
+    if (rafIdRef.current !== null) { cancelAnimationFrame(rafIdRef.current); rafIdRef.current = null; }
+    velocityRef.current = { x: 0, y: 0 };
+    livePanRef.current = nextPan;
+    liveZoomRef.current = nextZoom;
+    committedPanRef.current = nextPan;
+    if (worldRef.current) worldRef.current.style.transform = `translate3d(${nextPan.x}px, ${nextPan.y}px, 0) scale(${nextZoom})`;
+    setZoom(nextZoom);
+    setPan(nextPan);
+  };
   useEffect(() => () => { if (rafIdRef.current !== null) cancelAnimationFrame(rafIdRef.current); }, []);
   useEffect(() => {
     if (!layersOpen) return;
@@ -160,7 +170,7 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
       const point = cityPosition(state, state.cities[index]!, index);
       setWorldSize({ width: worldWidth, height: worldHeight });
       const nextPan = landscape ? { x: 0, y: -Math.min(22, Math.max(0, height * .03)) } : clampAtlasPan({ x: worldWidth / 2 - point[0] * worldWidth, y: worldHeight / 2 - point[1] * worldHeight }, { width, height }, { width: worldWidth, height: worldHeight }, 1);
-      livePanRef.current = nextPan; committedPanRef.current = nextPan; setPan(nextPan);
+      applyWorldView(nextPan, landscape ? 1 : zoom);
     };
     resize();
     const observer = new ResizeObserver(resize); observer.observe(element);
@@ -262,10 +272,10 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
         {(['factions', 'supply', 'forces', 'roads'] as const).map((key) => <button key={key} type="button" data-testid={`layer-${key}`} aria-pressed={layers[key]} onClick={() => toggleLayer(key)}>{({ factions: '势力', supply: '补给', forces: '军势', roads: '道路' })[key]}</button>)}
       </div>
       <span className="atlas-spacer" />
-      <button type="button" data-testid="atlas-zoom-out" aria-label="缩小地图" onClick={() => setZoom((value) => Math.max(1, value - .12))}>−</button>
-      <button type="button" data-testid="atlas-zoom-in" aria-label="放大地图" onClick={() => setZoom((value) => Math.min(2.2, value + .12))}>＋</button>
-      <button type="button" data-testid="atlas-fit" onClick={() => { const box = surface.current?.getBoundingClientRect(); const portrait = box ? box.height > box.width : false; setZoom(portrait ? 1 : box && worldSize.width ? Math.min(box.width / worldSize.width, box.height / worldSize.height) : 1); setPan({ x: 0, y: 0 }); }}>全图</button>
-      <button type="button" data-testid="atlas-locate" onClick={() => { const box = surface.current?.getBoundingClientRect(); const index = state.cities.findIndex((item) => item.id === selectedCity); const point = cityPosition(state, state.cities[index] ?? state.cities[0]!, index); setZoom(1); setPan(box ? clampAtlasPan({ x: worldSize.width / 2 - point[0] * worldSize.width, y: worldSize.height / 2 - point[1] * worldSize.height }, box, worldSize) : { x: 0, y: 0 }); }}>定位</button>
+      <button type="button" data-testid="atlas-zoom-out" aria-label="缩小地图" onClick={() => { const nextZoom = Math.max(1, liveZoomRef.current - .12); applyWorldView(livePanRef.current, nextZoom); }}>−</button>
+      <button type="button" data-testid="atlas-zoom-in" aria-label="放大地图" onClick={() => { const nextZoom = Math.min(2.2, liveZoomRef.current + .12); applyWorldView(livePanRef.current, nextZoom); }}>＋</button>
+      <button type="button" data-testid="atlas-fit" onClick={() => { const box = surface.current?.getBoundingClientRect(); const portrait = box ? box.height > box.width : false; const nextZoom = portrait ? 1 : box && worldSize.width ? Math.min(box.width / worldSize.width, box.height / worldSize.height) : 1; applyWorldView({ x: 0, y: 0 }, nextZoom); }}>全图</button>
+      <button type="button" data-testid="atlas-locate" onClick={() => { const box = surface.current?.getBoundingClientRect(); const index = state.cities.findIndex((item) => item.id === selectedCity); const point = cityPosition(state, state.cities[index] ?? state.cities[0]!, index); const nextPan = box ? clampAtlasPan({ x: worldSize.width / 2 - point[0] * worldSize.width, y: worldSize.height / 2 - point[1] * worldSize.height }, box, worldSize) : { x: 0, y: 0 }; applyWorldView(nextPan, 1); }}>定位</button>
     </nav>}
     <div className={`map-art${v3Atlas ? ' atlas-art' : ''}`} ref={surface} data-testid={v3Atlas ? 'atlas' : undefined} data-font-ready={fontReady} data-world-width={v3Atlas ? worldSize.width : undefined} data-world-height={v3Atlas ? worldSize.height : undefined} data-season={season} onPointerLeave={() => setHovered('')}
       onPointerDown={v3Atlas ? handlePointerDown : undefined}
@@ -273,7 +283,7 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
       onPointerUp={v3Atlas ? (event) => handlePointerUp(event) : undefined}
       onPointerCancel={v3Atlas ? (event) => handlePointerUp(event, true) : undefined}
       onLostPointerCapture={undefined}
-      onWheel={v3Atlas ? (event) => { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); const next = Math.max(.72, Math.min(1.8, zoom + (event.deltaY < 0 ? .08 : -.08))); const ax = event.clientX - box.left - box.width / 2; const ay = event.clientY - box.top - box.height / 2; setPan({ x: ax - (ax - pan.x) * next / zoom, y: ay - (ay - pan.y) * next / zoom }); setZoom(next); } : undefined}>
+      onWheel={v3Atlas ? (event) => { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); const currentZoom = liveZoomRef.current; const currentPan = livePanRef.current; const next = Math.max(.72, Math.min(1.8, currentZoom + (event.deltaY < 0 ? .08 : -.08))); const ax = event.clientX - box.left - box.width / 2; const ay = event.clientY - box.top - box.height / 2; applyWorldView({ x: ax - (ax - currentPan.x) * next / currentZoom, y: ay - (ay - currentPan.y) * next / currentZoom }, next); } : undefined}>
       <div ref={worldRef} className="atlas-world" style={v3Atlas ? { width: worldSize.width || '100%', height: worldSize.height || '100%', left: worldSize.width ? `calc((100% - ${worldSize.width}px) / 2)` : 0, top: worldSize.height ? `calc((100% - ${worldSize.height}px) / 2)` : 0, transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` } : undefined}>
       <GameCanvas state={state} selectedCity={selectedCity} {...(v3Atlas ? { layers, season } : {})} />
       {news && newsVisible && <svg className="world-news-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="news-arrow" markerWidth="5" markerHeight="5" refX="3" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5Z" /></marker></defs>{news.arrows.map((arrow) => { const from = state.cities.find((item) => item.id === arrow.fromCityId), to = state.cities.find((item) => item.id === arrow.toCityId); if (!from || !to) return null; const a = cityPosition(state, from, state.cities.indexOf(from)), b = cityPosition(state, to, state.cities.indexOf(to)); return <line key={`${arrow.fromCityId}-${arrow.toCityId}`} x1={a[0] * 100} y1={a[1] * 100} x2={b[0] * 100} y2={b[1] * 100} />; })}{news.pulse && (() => { const city = state.cities.find((item) => item.id === news.pulse!.cityId); if (!city) return null; const point = cityPosition(state, city, state.cities.indexOf(city)); return <circle cx={point[0] * 100} cy={point[1] * 100} r="2.4" />; })()}</svg>}

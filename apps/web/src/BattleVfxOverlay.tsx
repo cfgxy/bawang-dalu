@@ -35,6 +35,11 @@ export function BattleVfxOverlay({ sequence }: { sequence: CombatSequence }) {
       } else if (tactic === 'battleBorrowWind') {
         ctx.globalAlpha = fade; ctx.strokeStyle = ink.water; ctx.lineWidth = 3;
         for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(tx - 48 + p * 18, ty - 18 + i * 12); ctx.bezierCurveTo(tx - 20, ty - 26 + i * 12, tx + 12, ty + 4 + i * 12, tx + 44 - p * 12, ty - 12 + i * 12); ctx.stroke(); }
+      } else if (sequence.recovered > 0 && (tactic === 'tactic-heal' || tactic === 'battleUseItem')) {
+        ctx.globalAlpha = fade; ctx.strokeStyle = ink.jade; ctx.fillStyle = ink.jade; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(tx, ty, 18 + p * 34, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(tx - 14, ty); ctx.lineTo(tx + 14, ty); ctx.moveTo(tx, ty - 14); ctx.lineTo(tx, ty + 14); ctx.stroke();
+        ctx.font = `700 16px ${FONT_STACK}`; ctx.fillText(`+${sequence.recovered} 伤兵归队`, Math.min(bounds.width - 170, tx + 12), Math.max(24, ty - 28 - p * 18));
       } else if (tactic) {
         const color = tactic === 'tactic-fire' ? ink.ember : tactic === 'tactic-flood' || tactic === 'battleQuenchWater' || tactic === 'battleDouseFire' ? ink.water : tactic === 'tactic-rally' ? ink.gold : tactic === 'tactic-heal' || tactic === 'battleUseItem' ? ink.jade : tactic === 'tactic-repair' ? ink.white : tactic === 'tactic-disrupt' || tactic === 'tactic-feint' ? ink.violet : ink.ember;
         ctx.globalAlpha = fade; ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 3;

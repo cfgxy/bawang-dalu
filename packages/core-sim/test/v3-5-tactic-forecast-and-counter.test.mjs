@@ -19,9 +19,9 @@ function battleFixture() {
     round: 1, turnLimit: 20, gateDefense: 30, naturalWind: 'n', gates: [{ x: 4, y: 3, gateHp: 30, maxGateHp: 50 }],
     tiles: Array.from({ length: 81 }, (_, index) => ({ x: index % 9, y: Math.floor(index / 9), terrain: index === 30 ? 'mountain' : 'plain', fuel: index === 30 ? 2 : 1 })),
     units: [
-      { id: 'caster', officerId: caster.id, factionId: caster.factionId, x: 2, y: 3, troops: 400, initialTroops: 500, maxTroops: 500, stamina: 80, morale: 80, acted: false, statusEffects: [] },
-      { id: 'enemy', officerId: targetOfficer.id, factionId: targetOfficer.factionId, x: 3, y: 3, troops: 300, initialTroops: 500, maxTroops: 500, stamina: 80, morale: 80, acted: false, statusEffects: [] },
-      { id: 'ally', officerId: caster.id, factionId: caster.factionId, x: 2, y: 4, troops: 300, initialTroops: 500, maxTroops: 500, stamina: 50, morale: 70, acted: false, statusEffects: [] },
+      { id: 'caster', officerId: caster.id, factionId: caster.factionId, x: 2, y: 3, troops: 400, initialTroops: 500, maxTroops: 500, woundedTroops: 0, killedTroops: 100, stamina: 80, morale: 80, acted: false, statusEffects: [] },
+      { id: 'enemy', officerId: targetOfficer.id, factionId: targetOfficer.factionId, x: 3, y: 3, troops: 300, initialTroops: 500, maxTroops: 500, woundedTroops: 0, killedTroops: 200, stamina: 80, morale: 80, acted: false, statusEffects: [] },
+      { id: 'ally', officerId: caster.id, factionId: caster.factionId, x: 2, y: 4, troops: 300, initialTroops: 500, maxTroops: 500, woundedTroops: 200, killedTroops: 0, stamina: 50, morale: 70, acted: false, statusEffects: [] },
     ], pendingDuel: null, traitTriggers: {},
   };
   return state;
@@ -52,7 +52,7 @@ test('support tactics are deterministic on useful targets and reject no-op targe
   }
   const ally = state.battle.units.find((item) => item.id === 'ally');
   ally.troops = 500;
-  assert.equal(previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'ally', tacticId: 'tactic-heal' }).reason, 'unit already at full strength');
+  assert.equal(previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'ally', tacticId: 'tactic-heal' }).reason, 'no wounded troops');
   ally.stamina = 100; ally.morale = 100; ally.statusEffects = [{ kind: 'rallied', remainingRounds: 1 }];
   assert.equal(previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'ally', tacticId: 'tactic-rally' }).reason, 'target already rallied');
   ally.statusEffects = [{ kind: 'fortified', remainingRounds: 1 }]; state.battle.gates[0].gateHp = state.battle.gates[0].maxGateHp;

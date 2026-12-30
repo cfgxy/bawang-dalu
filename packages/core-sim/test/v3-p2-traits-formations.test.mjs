@@ -342,7 +342,7 @@ test('awe, protect army, observe sky, and rejuvenate consume their one-shot stat
   assert.equal(result.outcome, 'applied'); assert.equal(battleUnit(result.state, 'officer-061').stamina, 82); assert.ok(hasTrigger(result.state, 'officer-061', 'observe-sky')); assert.equal(result.state.battle.windOverride.remainingEnvSteps, 2);
 
   state = nationalBattle({ attackerIds: ['officer-096', 'officer-001'], defenderIds: ['officer-011'] });
-  const healer = place(state, 'officer-096', 1, 1); const patient = place(state, 'officer-001', 2, 1); patient.troops = 400; patient.statusEffects = [{ kind: 'disrupted', remainingRounds: 2 }];
+  const healer = place(state, 'officer-096', 1, 1); const patient = place(state, 'officer-001', 2, 1); patient.troops = 400; patient.woundedTroops = 100; patient.killedTroops = 0; patient.statusEffects = [{ kind: 'disrupted', remainingRounds: 2 }];
   result = dispatchCommand(state, { type: 'battleUseTactic', unitId: healer.id, targetUnitId: patient.id, tacticId: 'tactic-heal' });
   assert.equal(result.outcome, 'applied'); assert.equal(battleUnit(result.state, 'officer-001').statusEffects.some((effect) => effect.kind === 'disrupted'), false); assert.ok(hasTrigger(result.state, 'officer-096', 'rejuvenate'));
 });
