@@ -134,19 +134,17 @@ const lesson = [
   ['派兵交锋', '选择驻将与直连城池发起远征。火焰纹章式战术浮层支持移动后攻击、施计、单挑、灭火与待机；选择目标后查看战前预测并确认。单挑时须回应。'],
   ['谋划长局', '总览可定位城池和将领、查看停战及俘虏。月初自动轮存三份；手动存档请在战斗外进行。'],
 ] as const;
-export function Tutorial({ onClose }: { onClose: () => void }) {
+export function Tutorial() {
   const [page, setPage] = useState(0);
   const [title, text] = lesson[page]!;
   return <>
-    <div className="panel-heading"><h2>入门教学</h2><button data-testid="btn-close-tutorial" onClick={onClose}>关闭</button></div>
     <article className="guide-step" aria-live="polite"><span className="eyebrow">建安行军简 · 第 {page + 1}／{lesson.length} 步</span><h3>{title}</h3><p>{text}</p></article>
     <div className="actions two"><button data-testid="tutorial-prev" disabled={page === 0} onClick={() => setPage(page - 1)}>上一步</button><button data-testid="tutorial-next" disabled={page === lesson.length - 1} onClick={() => setPage(page + 1)}>下一步</button></div>
   </>;
 }
 
-export function Help({ onClose }: { onClose: () => void }) {
+export function Help() {
   return <>
-    <div className="panel-heading"><h2>规则速查</h2><button data-testid="btn-close-help" onClick={onClose}>关闭</button></div>
     <div className="guide-step"><h3>兵种与计谋</h3><p>{troopLabel.mobile}善于行军；{troopLabel.guard}擅长守备；{troopLabel.naval}适合水域。</p>
       <ul>{lineup.tactics.map((tactic) => <li key={tactic.id}><strong>{tactic.name}</strong> · {tacticEffect[tactic.id as keyof typeof tacticEffect]}</li>)}</ul><p>施计须满足将领习得、目标、距离和体力条件。</p></div>
     <div className="guide-step"><h3>战场指挥</h3><p>二十四城战役使用火焰纹章式地图浮层多级菜单。先选己方部队，再选择移动、攻击、计谋、单挑、灭火或待机；目标确认卡会展示伤害、反击和地形信息。结束回合后可手动步进电脑行动。</p></div>
