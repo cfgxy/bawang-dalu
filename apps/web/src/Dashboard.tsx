@@ -54,7 +54,7 @@ function PrisonerCard({ session, onCommand, player, officer, cities }: CommandPr
     <strong className="emblem-label"><OfficerPortrait officer={officer} size={36} />{officer.name}</strong>
     <SelectField id={`prisoner-city-${officer.id}`} label="安置城市" value={cityId} change={setCity}>
       {!cities.length && <option value="">无己方城市</option>}
-      {cities.map((city) => <option key={city.id} value={city.id}>{city.name}{city.stationedOfficers.length >= 4 ? '（已满）' : ''}</option>)}
+      {cities.map((city) => <option key={city.id} value={city.id}>{city.name}{city.stationedOfficers.length >= 4 ? ' · 已满' : ''}</option>)}
     </SelectField>
     <ForecastAction session={session} onCommand={onCommand} id={`action-persuade-prisoner-${officer.id}`} label="说服" command={{ type: 'persuadePrisoner', ...shared, cityId }} />
     <ForecastAction session={session} onCommand={onCommand} id={`action-release-prisoner-${officer.id}`} label="释放" command={{ type: 'releasePrisoner', ...shared }} />
@@ -62,8 +62,8 @@ function PrisonerCard({ session, onCommand, player, officer, cities }: CommandPr
   </article>;
 }
 
-export function Dashboard({ session, onCommand, onClose, onJump, onReject }: CommandProps & {
-  onClose: () => void; onJump: (id: string) => void; onReject: () => void;
+export function Dashboard({ session, onCommand, onJump, onReject }: CommandProps & {
+  onJump: (id: string) => void; onReject: () => void;
 }) {
   const { state } = session;
   const [tab, setTab] = useState<Tab>('cities');
@@ -112,7 +112,7 @@ export function Dashboard({ session, onCommand, onClose, onJump, onReject }: Com
 
   return <>
     <RearDelegationPanel session={session} onCommand={onCommand} />
-    <div className="panel-heading"><div><span className="eyebrow">全局情报</span><h2>行军总览</h2></div><button data-testid="btn-close-dashboard" onClick={onClose}>关闭</button></div>
+    <div className="panel-heading"><div><span className="eyebrow">全局情报</span><h2>行军总览</h2></div></div>
     <div className="actions three dashboard-tabs" role="group" aria-label="总览分区">{(Object.keys(tabs) as Tab[]).map((key) => <button type="button" key={key}
       data-testid={`dashboard-tab-${key}`} aria-pressed={tab === key} onClick={() => setTab(key)}>{tabs[key]}</button>)}</div>
     {modernized && <div className="dashboard-alerts" data-testid="dashboard-alerts" aria-label="己方预警">{alertIds.map((key) => {

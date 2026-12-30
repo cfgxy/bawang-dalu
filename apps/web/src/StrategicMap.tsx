@@ -154,8 +154,8 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
     const resize = () => {
       const { width, height } = element.getBoundingClientRect();
       const landscape = width / Math.max(1, height) >= 1.25;
-      const worldWidth = landscape ? Math.min(width, Math.max(0, height - 32) * 8 / 5) : Math.round(Math.max(height, 540) * 8 / 5);
-      const worldHeight = landscape ? Math.round(worldWidth * 5 / 8) : Math.max(height, 540);
+      const worldWidth = landscape ? Math.min(width, Math.max(0, height - 32) * 8 / 5) : Math.round(Math.max(height * 1.45, 960) * 8 / 5);
+      const worldHeight = landscape ? Math.round(worldWidth * 5 / 8) : Math.round(Math.max(height * 1.45, 960));
       const index = Math.max(0, state.cities.findIndex((item) => item.id === selectedCity));
       const point = cityPosition(state, state.cities[index]!, index);
       setWorldSize({ width: worldWidth, height: worldHeight });

@@ -22,7 +22,7 @@ export function buildEndingChronicle(state: State, eventLog: readonly SimEvent[]
       const officer = state.officers.find(({ id: officerId }) => officerId === id(event, 'officerId'));
       if (officer) take(`${officer.name}归心，加入麾下。`);
     }
-    if (event.type === 'event-faction-eliminated' && event.factionId !== factionId) take(`${factionName(state, typeof event.factionId === 'string' ? event.factionId : null)}败亡，群雄格局再变。`);
+    if (event.type === 'event-faction-eliminated' && event.factionId !== factionId) take(`${factionName(state, typeof event.factionId === 'string' ? event.factionId : null)}败亡。`);
     if (event.type === 'event-battle-settlement' && event.attackerFactionId === factionId && event.attackerWon === true && event !== first) take(narrate(event, state));
     if (event.type === 'event-faction-surrendered' && event.toFactionId === factionId) take('一方归降，天下版图归于一统。');
   }
@@ -31,12 +31,12 @@ export function buildEndingChronicle(state: State, eventLog: readonly SimEvent[]
     const empty = ownCities.find(({ garrison, stationedOfficers }) => garrison < 80 || !stationedOfficers.length);
     const hungry = ownCities.find(({ food }) => food < 60);
     if (hungry) take(`${hungry.name}粮草见底，补给线未能续上。`);
-    else if (empty) take(`${empty.name}守备薄弱，空城与兵力不足留下破绽。`);
-    else if (state.factions.find(({ id: faction }) => faction === factionId)?.commandsRemaining === 0) take('余令耗尽，错失了调整防线的时机。');
+    else if (empty) take(`${empty.name}守备薄弱。`);
+    else if (state.factions.find(({ id: faction }) => faction === factionId)?.commandsRemaining === 0) take('余令耗尽，未能调整防线。');
   }
   if (milestones.length >= 5) milestones.pop();
   take(ending === 'unification' ? '终局：一统九州，战事告终。' : '终局：最后的城池失守，霸业中断。');
-  while (milestones.length < 3) milestones.splice(milestones.length - 1, 0, milestones.length === 1 ? '经营城池与调度将领，天下局势逐步改变。' : '诸侯并起，战与和交织推进。');
+  while (milestones.length < 3) milestones.splice(milestones.length - 1, 0, milestones.length === 1 ? '城池与将领调度影响战局。' : '诸侯并起，战和交替。');
   return { title: ending === 'unification' ? '一统九州' : wins.length ? '威震中原' : '群雄饮恨', milestones, ending };
 }
 

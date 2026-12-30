@@ -10,16 +10,17 @@ export function CommandButton({ id, label, preview, run }: Issue & { id: string;
   </span>;
 }
 
-export function PreviewReason({ issues, hint }: { issues: Issue[]; hint: string }) {
+export function PreviewReason({ issues }: { issues: Issue[] }) {
   const grouped = new Map<string, string[]>();
   for (const { label, preview } of issues) {
     if (preview.valid) continue;
     const message = reasonLabel(preview.reason);
     grouped.set(message, [...(grouped.get(message) ?? []), label]);
   }
+  const first = [...grouped][0];
+  if (!first) return null;
   return <div className="preview-reason" id="preview-reason" data-testid="preview-reason" aria-live="polite">
-    <span>{hint}</span>
-    {[...grouped].map(([reason, labels]) => <div key={reason}><strong>{labels.join('、')}：</strong>{reason}</div>)}
+    <span><strong>{first[1][0]}：</strong>{first[0]}</span>
   </div>;
 }
 

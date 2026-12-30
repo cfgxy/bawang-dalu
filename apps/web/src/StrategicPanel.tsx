@@ -37,6 +37,15 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const [withTroops, setWithTroops] = useState(true);
   const [transportResource, setTransportResource] = useState<'food' | 'gold'>('food');
   const openingChip = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!formationOpen) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); event.stopImmediatePropagation(); setFormationOpen(false);
+    };
+    document.addEventListener('keydown', escape, true);
+    return () => document.removeEventListener('keydown', escape, true);
+  }, [formationOpen]);
   const detail = city.stationedOfficers.includes(detailId) ? state.officers.find(({ id }) => id === detailId) : undefined;
   const closeDetail = () => { setDetail(''); openingChip.current?.focus(); };
   useEffect(() => {
@@ -99,6 +108,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const harvestDistance = state.month === 9 ? 0 : (9 - state.month + 12) % 12;
   const foodMonths = consumption > 0 ? Math.floor(city.food / consumption) : null;
   const player = state.factions.find(({ player }) => player);
+  const readOnlyDock = city.factionId !== player?.id && ['domestic', 'personnel', 'military'].includes(activeDock ?? '');
   const rearEligible = player && city.factionId === player.id && evaluateRearCities(state, player.id).some((item) => item.cityId === city.id && (item.status === 'eligible' || city.delegation));
   const cityId = city.id;
   const quantity = amount === '' ? 0 : Number(amount);
@@ -120,15 +130,15 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-sell-food', label: '卖出粮草', command: { type: 'tradeFood', ...shared, amount: quantity, direction: 'sell' } },
     { id: 'action-assign-troops', label: '编兵补兵', command: { type: 'assignTroops', ...shared, officerId, delta: quantity } },
     { id: 'action-refill-all', label: '全城一键补兵', command: { type: 'refillCityTroops', factionId, cityId } },
-    { id: 'action-refill-officer', label: selectedOfficer ? `单将补满 · ${selectedOfficer.name}（${selectedOfficer.troops}/${officerCarryCap(selectedOfficer)}）` : '单将补满 · 请选择将领', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
+    { id: 'action-refill-officer', label: selectedOfficer ? `单将补满 · ${selectedOfficer.name} · ${selectedOfficer.troops}/${officerCarryCap(selectedOfficer)}` : '单将补满 · 请选择将领', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
     { id: 'action-move-officer', label: '调动将领', command: { type: 'moveOfficer', factionId, officerId, toCityId, withTroops } },
     { id: 'action-search-city', label: '寻访名士', command: { type: 'searchCity', ...shared, officerId } },
-    { id: 'action-reward-officer', label: rewardOfficer ? `赏赐 · ${rewardOfficer.name}（忠诚 ${rewardOfficer.loyalty}）` : '无可赏赐将领', command: { type: 'rewardOfficer', factionId, officerId: rewardOfficerId, reward: 'gold', amount: quantity } },
+    { id: 'action-reward-officer', label: rewardOfficer ? `赏赐 ${rewardOfficer.name} · 忠${rewardOfficer.loyalty}` : '无可赏赐将领', command: { type: 'rewardOfficer', factionId, officerId: rewardOfficerId, reward: 'gold', amount: quantity } },
     { id: 'action-levy-troops', label: '征募守军', command: { type: 'levyTroops', ...shared, amount: quantity } },
     { id: 'action-transport-supply', label: transportResource === 'food' ? '运输粮草' : '运输金钱', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity, resource: transportResource } },
     { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId: recruitOfficerId } },
     { id: 'action-transfer-equipment', label: '调配装备', command: { type: 'transferEquipment', factionId, officerId, equipmentId } },
-    { id: 'action-change-troop-type', label: selectedOfficer ? `更换兵种 · ${selectedOfficer.name}（${troopLabel[selectedOfficer.troopType]}→${troopLabel[troopType]}）` : '更换兵种 · 请选择将领', command: { type: 'changeTroopType', factionId, officerId, troopType } },
+    { id: 'action-change-troop-type', label: selectedOfficer ? `换兵种 ${selectedOfficer.name} · ${troopLabel[selectedOfficer.troopType]}→${troopLabel[troopType]}` : '换兵种 · 请选择将领', command: { type: 'changeTroopType', factionId, officerId, troopType } },
     { id: 'action-dispatch-expedition', label: '派兵出征', command: { type: 'dispatchExpedition', factionId, sourceCityId: cityId, targetCityId: toCityId, commanderId: officerId, ...(amount === '' ? {} : { troops: quantity }) } },
     { id: 'action-end-turn', label: '结束回合', command: { type: 'endFactionTurn', factionId } },
     { id: 'action-cancel', label: '取消选择', command: { type: 'cancel' } },
@@ -180,8 +190,8 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   return <>
     <div className="city-overview" data-testid="city-card">
       <div className="city-summary-host" ref={summaryHostRef} />
-      <div className="panel-heading"><div><span className="eyebrow">城池军简 · {rankLabel[cityRank(city)]}</span><h2 data-testid="inspector-city">{city.name}</h2></div><span className="tag emblem-label"><FactionEmblem factionId={city.factionId} name={owner} size={24} />{owner}</span><button className="city-card-collapse" type="button" data-testid="btn-city-card-collapse" disabled={Boolean(session.ending)} onClick={onCollapseCityCard}>×</button></div>
-      <div className="city-facts" data-testid="inspector-city-stats"><div className="city-metrics"><span>粮 <b>{city.food}</b></span><span>金 <b>{city.gold}</b></span><span>守军 <b>{city.garrison}</b></span><span>城防 <b>{city.defense}</b></span></div><small>农田 {city.farm} · 商贸 {city.commerce} · 人口 {city.population}</small><small data-testid="city-food-horizon" className={foodMonths !== null && foodMonths < 2 ? 'food-horizon warning' : 'food-horizon'}>{foodMonths === null ? '粮耗极低' : `按月耗可撑 ${foodMonths} 月`} · {harvestDistance === 0 ? '本月收粮' : `距 10 月收粮 ${harvestDistance} 月`}</small>{rearEligible && <button type="button" data-testid="btn-open-rear-delegation" onClick={onOpenRearDelegation}>查看后方季委任</button>}</div>
+      <div className="panel-heading"><div><span className="eyebrow">城池军简 · {rankLabel[cityRank(city)]}</span><h2 data-testid="inspector-city">{city.name}</h2></div><span className="tag emblem-label"><FactionEmblem factionId={city.factionId} name={owner} size={24} />{owner}</span>{activeDock === null && <button className="city-card-collapse" type="button" data-testid="btn-city-card-collapse" disabled={Boolean(session.ending)} onClick={onCollapseCityCard}>×</button>}</div>
+      <div className="city-facts" data-testid="inspector-city-stats"><div className="city-metrics"><span>粮 <b>{city.food}</b></span><span>金 <b>{city.gold}</b></span><span>守军 <b>{city.garrison}</b></span><span>城防 <b>{city.defense}</b></span></div><small>农田 {city.farm} · 商贸 {city.commerce} · 人口 {city.population}</small><small data-testid="city-food-horizon" className={foodMonths !== null && foodMonths < 2 ? 'food-horizon warning' : 'food-horizon'}>{foodMonths === null ? '粮耗极低' : `可撑 ${foodMonths} 月`} · {harvestDistance === 0 ? '本月收粮' : `距收粮 ${harvestDistance} 月`}</small>{rearEligible && !readOnlyDock && <button type="button" data-testid="btn-open-rear-delegation" onClick={onOpenRearDelegation}>查看后方季委任</button>}</div>
     </div>
     <h3 className="section-caption">驻城将领</h3>
     <div className="city-roster" data-testid="inspector-city-roster" aria-label="驻守将领">{city.stationedOfficers.length === 0 ? '驻将：无' : city.stationedOfficers.map((id) => {
@@ -191,6 +201,8 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
         <span>{item.name}<small>{troopLabel[item.troopType]} · {equipmentSummary(state, item.equipmentIds)}</small></span></button>;
     })}</div>
     {detail && <OfficerDetail state={state} officer={detail} onClose={closeDetail} />}
+    {readOnlyDock && <><p className="preview-status" data-testid="preview-reason">{city.factionId ? '敌城不可施政' : '无主城，可从邻城出征'}</p><section className="city-road-summary" aria-label="相邻道路"><strong>相邻道路</strong><span>{routes.size ? [...routes.keys()].map((id) => state.cities.find((item) => item.id === id)?.name).filter(Boolean).join(' · ') : '暂无相邻城池'}</span></section></>}
+    {!readOnlyDock && <>
     <div className="city-facts-detail" aria-label="城池指标"><span data-testid="city-population">人口 {city.population}</span><span data-testid="city-loyalty">秩序 {city.order ?? 50}</span><span data-testid="city-reserve-troops">守军 {city.garrison}</span><span data-testid="city-monthly-food-cost">月耗粮 {consumption}{cityFoodShort && <b className="error"> · 预计不足</b>}</span></div>
     <fieldset className="command-fields strategic-fields" disabled={ai || Boolean(session.ending)} aria-label="战略命令参数">
       <SelectField id="input-target-city" label="行军目标" value={toCityId} change={setTarget}>{targetGroups.map(([label, group]) => <optgroup label={label} key={label}>
@@ -200,7 +212,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
         <option value="">请选择将领</option>
         {officerGroups.map(([label, group]) => <optgroup key={label} label={label}>{group.map((item) => <option key={item.id} value={item.id}>{item.name}{item.courtesyName && ` 字 ${item.courtesyName}`} · {troopLabel[item.troopType]} · {officerStatusLabel[item.status]}{item.cityId && `／${state.cities.find((place) => place.id === item.cityId)?.name ?? '无驻地'}`}</option>)}</optgroup>)}
       </SelectField>
-      <label className="field">数量（出征可留空）<input type="number" data-testid="input-amount" min={1} step={1} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
+      <label className="field">数量<input type="number" data-testid="input-amount" min={1} step={1} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
       <SelectField id="input-equipment" label="调配装备" value={equipmentId} change={setEquipment}>{equipmentOptions.map((item) => {
         const ownership = item.holderOfficerId ? `随身·${officerName(item.holderOfficerId)}` : item.ownerType === 'cityVault'
           ? `城库·${state.cities.find((place) => place.id === item.ownerCityId)?.name ?? '未知城池'}` : item.ownerType === 'factionVault'
@@ -265,7 +277,10 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
       </section>
       <p className="tag" data-testid="undo-audit-count">撤销审计 {state.undoAudit.length} 次{lastUndo && ` · 最近：${commandLabel(lastUndo.undoneCommandType)}`}</p>
     </>}
-    <PreviewReason issues={modernized ? [...actions, { label: '加入队列', preview: addPreview }, { label: '整体提交', preview: batchPreview }] : actions} hint="军令校验 · 仅可执行的按钮可提交。" />
+    {city.factionId !== player?.id
+      ? <p className="preview-status" data-testid="preview-reason">{city.factionId ? '敌城不可施政' : '无主城，可从邻城出征'}</p>
+      : <PreviewReason issues={modernized ? [...actions, { label: '加入队列', preview: addPreview }, { label: '整体提交', preview: batchPreview }] : actions} />}
     <div className="turn-footer"><span>本月剩余 <strong>{remaining}</strong> 令</span>{briefing && <ManualAiToggle checked={manualAi} disabled={Boolean(session.ending)} onChange={onManualAi} />}{!hideEndTurn && <CommandButton {...endTurn} run={() => onCommand(endTurn.command)} />}</div>
+    </>}
   </>;
 }

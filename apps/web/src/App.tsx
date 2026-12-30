@@ -47,11 +47,11 @@ function Layout({ stage, panel, panelOpen = false, activeDock = null, cityCardCo
     <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} data-city-collapsed={cityCardCollapsed} data-active-dock={activeDock ?? 'none'} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
 }
 
-function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, news, onOpenChronicle, focus, onClearFocus, ...props }: CommandsProps & {
+function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, news, onDismissNews, overlayOpen, onOpenChronicle, focus, onClearFocus, ...props }: CommandsProps & {
   cityId: string; onCity: (id: string) => void; speed: ReactNode; settlement?: SimEvent; onDismissSettlement: () => void;
   manualAi: boolean; onManualAi: (enabled: boolean) => void;
   result: ResultSnapshot | null; onResultDismiss: () => void; onReselect: () => void;
-  news: WorldNews | null; onOpenChronicle: () => void; focus: string; onClearFocus: () => void;
+  news: WorldNews | null; onDismissNews: () => void; overlayOpen: boolean; onOpenChronicle: () => void; focus: string; onClearFocus: () => void;
 }) {
   const { state, ending, eventLog } = props.session;
   const briefingRef = useRef<HTMLDetailsElement>(null);
@@ -69,23 +69,26 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
   const dockButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !activeDock || document.querySelector('dialog[open]')) return;
-      event.preventDefault(); setActiveDock(null); dockButtons.current[activeDock]?.focus();
+      if (event.key !== 'Escape' || overlayOpen) return;
+      if (activeDock) { event.preventDefault(); setActiveDock(null); dockButtons.current[activeDock]?.focus(); }
+      else if (result) { event.preventDefault(); onResultDismiss(); }
+      else if (news) { event.preventDefault(); onDismissNews(); }
     };
     document.addEventListener('keydown', escape); return () => document.removeEventListener('keydown', escape);
-  }, [activeDock]);
+  }, [activeDock, overlayOpen, result, news, onResultDismiss, onDismissNews]);
   useEffect(() => { setActiveDock(null); }, [cityId]);
   const player = state.factions.find(({ player }) => player);
   const city = state.cities.find((item) => item.id === cityId) ?? state.cities.find(({ factionId }) => factionId === player?.id) ?? state.cities[0];
   if (!city) return null;
+  const playerOwnsCity = city.factionId === player?.id;
   return <Layout stage={<>
     <div className="stage-heading"><div><span className="eyebrow">战略地图</span><h2>{scenarioTitle[state.scenarioId]}</h2></div><div className="stage-tools"><span className="tag">{state.cities.length} 座城池</span>{briefing && <button type="button" data-testid="btn-briefing-jump" disabled={Boolean(ending)} onClick={jumpToBriefing}>军情 {briefing.count} 项</button>}{speed}</div></div>
-    {settlement && <div className="settlement-banner" data-testid="battle-settlement-banner" role="status">
+    {settlement && <div className="settlement-banner" data-testid="battle-settlement-banner" data-dock-open={activeDock !== null} data-overlay-open={overlayOpen || Boolean(result)} role="status">
       <span>{narrate(settlement, state)}</span><button data-testid="btn-dismiss-settlement" disabled={Boolean(ending)} onClick={onDismissSettlement}>收起</button>
       {settlement.type === 'event-battle-settlement' && (() => { const recent = props.session.eventLog.filter((entry) => entry.step >= settlement.step); const captives = recent.filter((entry) => entry.type === 'event-unit-captured').length; const fallen = recent.filter((entry) => entry.type === 'event-unit-killed').length; const playerUpgrade = state.events.some((entry) => entry.type === 'event-upgrade-unlock' && entry.step >= settlement.step && state.officers.some((officer) => officer.id === entry.officerId && officer.factionId === player?.id)); return <small data-testid="battle-settlement-highlights">战损：攻方 {typeof settlement.attackerLosses === 'number' ? settlement.attackerLosses : '未记'}、守方 {typeof settlement.defenderLosses === 'number' ? settlement.defenderLosses : '未记'}；本战俘虏 {captives} 名、将领退场 {fallen} 人。{playerUpgrade ? ' 将领升级带兵上限提升，可在城池补兵。' : ''}</small>; })()}
     </div>}
     {focus && <button type="button" className="focus-pill" data-testid="focus-pill" onClick={onClearFocus}>焦点：{focus} · 清除</button>}
-    {news && <aside className="world-news-bar" data-testid="world-news-bar"><span>{news.summary} · {news.impact}</span><button type="button" onClick={() => document.querySelector<HTMLButtonElement>(`[data-testid="city-btn-${news.focusCityId}"]`)?.click()}>定位</button><button type="button" data-testid="btn-recent-chronicle" onClick={onOpenChronicle}>近三月战报</button><button type="button" onClick={() => window.dispatchEvent(new Event('atlas-clear-news'))}>收起</button></aside>}
+    {news && <aside className="world-news-bar" data-testid="world-news-bar" data-dock-open={activeDock !== null} data-overlay-open={overlayOpen || Boolean(result)}><span>{news.summary}{news.impact ? ` · ${news.impact}` : ''}</span><button type="button" onClick={() => document.querySelector<HTMLButtonElement>(`[data-testid="city-btn-${news.focusCityId}"]`)?.click()}>定位</button><button type="button" data-testid="btn-recent-chronicle" onClick={onOpenChronicle}>近三月战报</button><button type="button" data-testid="btn-world-news-dismiss" onClick={onDismissNews}>收起</button></aside>}
     {result && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} onNextStep={(dock) => setActiveDock(dock)} />}
     <StrategicMap state={state} selectedCity={city.id} news={news} onCity={(id) => { setCityCardCollapsed(false); onCity(id); }} onEmptyTap={() => { setActiveDock(null); setCityCardCollapsed(true); }} locked={Boolean(ending)} summaryHost={summaryHost} />
     <div className="stage-key" aria-label="势力图例">
@@ -98,13 +101,13 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
       <div className="dock-end" data-testid="end-turn"><button type="button" data-testid="action-end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button></div>
     </nav>
   </>} panel={<>
-    <button className="city-card-expand" type="button" data-testid="btn-city-card-expand" disabled={Boolean(ending)} onClick={() => setCityCardCollapsed(false)}>{city.name} ▾</button>
-    <button className="drawer-close" type="button" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起命令</button>
+    {!activeDock && <button className="city-card-expand" type="button" data-testid="btn-city-card-expand" disabled={Boolean(ending)} onClick={() => setCityCardCollapsed(false)}>{city.name} ▾</button>}
+    {activeDock && <div className="inspector-sticky-header"><strong>{city.name} · {{ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' }[activeDock]}</strong><button className="drawer-close" type="button" data-testid="btn-dock-close" aria-label="收起指令抽屉" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起 ×</button></div>}
     {activeDock === 'diplomacy' && <section className="dock-content" data-dock-content="diplomacy"><h2>外交与俘虏</h2><p>查看势力关系、停战协定与俘虏处置。</p><button data-testid="dock-open-diplomacy" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览外交</button></section>}
     {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} onOpenChronicle={onOpenChronicle} />}{state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}<RearDelegationPanel session={props.session} onCommand={props.onCommand} /><button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
-    {activeDock === 'domestic' && <section className="dock-content" data-dock-content="domestic"><h2>城池内政与米市</h2><p>发展农田、商贸、安抚、城防、买卖粮草、批量内政与委任。</p></section>}
-    {activeDock === 'personnel' && <section className="dock-content" data-dock-content="personnel"><h2>寻访名士</h2><p>登庸、赏赐、调将与装备调配。</p></section>}
-    {activeDock === 'military' && <section className="dock-content" data-dock-content="military"><h2>征募守军</h2><p>编兵、改兵种、运输补给与多将编队出征。</p></section>}
+    {activeDock === 'domestic' && playerOwnsCity && <section className="dock-content" data-dock-content="domestic"><h2>城池内政与米市</h2><p>发展农田、商贸、安抚、城防、买卖粮草、批量内政与委任。</p></section>}
+    {activeDock === 'personnel' && playerOwnsCity && <section className="dock-content" data-dock-content="personnel"><h2>寻访名士</h2><p>登庸、赏赐、调将与装备调配。</p></section>}
+    {activeDock === 'military' && playerOwnsCity && <section className="dock-content" data-dock-content="military"><h2>征募守军</h2><p>编兵、换兵种、运补给、编队出征</p></section>}
     {activeDock !== 'diplomacy' && activeDock !== 'intel' && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} onCollapseCityCard={() => setCityCardCollapsed(true)} onOpenRearDelegation={() => setActiveDock('intel')} hideEndTurn />}
   </>} panelOpen={activeDock !== null} activeDock={activeDock} cityCardCollapsed={cityCardCollapsed} />;
 }
@@ -114,8 +117,8 @@ function BattleScreen({ speed, feedback, sequence, onDismissFeedback, ...props }
   return <div className="layout battle-fe-layout"><section className="stage" aria-label="战术地图"><BattleStage {...props} view={view} speed={speed} feedback={feedback} sequence={sequence} onDismissFeedback={onDismissFeedback} /></section></div>;
 }
 
-function Dialog({ testId, label, children, onDismiss, ending, placement = '' }: {
-  testId: string; label: string; children: ReactNode; onDismiss?: () => void; ending?: Session['ending']; placement?: string;
+function Dialog({ testId, label, children, onDismiss, ending, placement = '', closeTestId }: {
+  testId: string; label: string; children: ReactNode; onDismiss?: () => void; ending?: Session['ending']; placement?: string; closeTestId?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -125,7 +128,8 @@ function Dialog({ testId, label, children, onDismiss, ending, placement = '' }: 
     return () => dialog.close();
   }, []);
   return <dialog ref={ref} data-testid={testId} data-ending={ending ?? undefined} aria-label={label}
-    className={`dialog ${placement}`} onCancel={(event) => { event.preventDefault(); onDismiss?.(); }}>
+    className={`dialog ${placement}`} onCancel={(event) => { event.preventDefault(); if (!ending) onDismiss?.(); }} onClick={(event) => { if (event.target === event.currentTarget && !ending) onDismiss?.(); }}>
+    <header className="dialog-sticky-header"><strong>{label}</strong>{!ending && <button type="button" data-testid={closeTestId ?? `${testId}-close`} aria-label="收起弹窗" onClick={onDismiss}>关闭 ×</button>}</header>
     {children}
   </dialog>;
 }
@@ -222,12 +226,15 @@ export function App() {
   const [audioOpen, setAudioOpen] = useState(false);
   const [hudCollapsed, setHudCollapsed] = useState(false);
   const [hudMenuOpen, setHudMenuOpen] = useState(false);
+  const overlayOpen = drawer !== null || audioOpen || chronicleOpen || customFactionOpen;
   useEffect(() => {
     const closeMenu = () => setHudMenuOpen(false);
+    const outside = (event: PointerEvent) => { if (event.target instanceof Element && !event.target.closest('[data-testid="hud-menu-popover"], [data-testid="btn-hud-menu"]')) closeMenu(); };
     window.addEventListener('atlas-empty-tap', closeMenu);
+    document.addEventListener('pointerdown', outside);
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setHudMenuOpen(false); };
     document.addEventListener('keydown', escape);
-    return () => { window.removeEventListener('atlas-empty-tap', closeMenu); document.removeEventListener('keydown', escape); };
+    return () => { window.removeEventListener('atlas-empty-tap', closeMenu); document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, []);
   const [saveResult, setSaveResult] = useState<Extract<SaveResult, { ok: false }> | null>(null);
   const [loadResult, setLoadResult] = useState<Extract<LoadResult, { ok: false }> | null>(null);
@@ -363,7 +370,7 @@ export function App() {
   const changeAudio = (change: () => void) => { change(); setAudioSnapshot(sound.getSnapshot()); setMuted(sound.muted); };
   const closeAudio = () => { sound.play('uiCancel'); setAudioOpen(false); };
   const audioControls = <>
-    <div className="panel-heading"><div><span className="eyebrow">离线音频</span><h2>乐律与音效</h2></div><button type="button" data-testid="audio-close" onClick={closeAudio}>关闭</button></div>
+    <div className="panel-heading"><div><span className="eyebrow">离线音频</span><h2>乐律与音效</h2></div></div>
     <p className="audio-status"><strong>{({ silent: '静音场景', title: '标题', strategy: '战略', battle: '战斗', duel: '单挑', victory: '胜利', defeat: '败北' })[audioSnapshot.scene]}</strong><span>{audioSnapshot.unlocked ? '音频已激活' : '轻触任意处开启乐律'}</span></p>
     <label className="check-field"><input type="checkbox" data-testid="audio-master-toggle" checked={audioSnapshot.muted} onChange={(event) => changeAudio(() => sound.setMuted(event.currentTarget.checked))} />主静音</label>
     <label className="check-field"><input type="checkbox" data-testid="audio-bgm-toggle" checked={audioSnapshot.bgmEnabled} onChange={(event) => changeAudio(() => sound.setBgmEnabled(event.currentTarget.checked))} />背景音乐</label>
@@ -416,20 +423,19 @@ export function App() {
         </div>
       </header>
       {(state.battle && isPlayerBattle(state) || finalBattleHold) ? <BattleScreen key={`${generation}-${state.battle?.id ?? finalBattleHold?.sequence.key}`} session={state.battle ? session : finalBattleHold!.sessionSnapshot} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} sequence={sequence} onDismissFeedback={() => { setSequence(null); setFeedback(null); setFinalBattleHold(null); }} />
-        : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={(id) => { sound.play('citySelect'); setCityId(id); }} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} news={worldNews} onOpenChronicle={() => setChronicleOpen(true)} focus={openingFocus?.title ?? ''} onClearFocus={() => setOpeningFocus(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
+        : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={(id) => { sound.play('citySelect'); setCityId(id); }} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} news={worldNews} onDismissNews={() => setWorldNews(null)} overlayOpen={overlayOpen} onOpenChronicle={() => setChronicleOpen(true)} focus={openingFocus?.title ?? ''} onClearFocus={() => setOpeningFocus(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
       <EventLog session={session} />
     </main>}
-    {drawer === 'dashboard' && session && !locked && <Dialog testId="modal-dashboard" label="行军总览" onDismiss={closeDrawer} placement="dashboard-dialog">
-      <Dashboard session={session} onCommand={onCommand} onClose={closeDrawer} onReject={() => sound.play('illegalBuzz')} onJump={(id) => { setCityId(id); closeDrawer(); }} />
+    {drawer === 'dashboard' && session && !locked && <Dialog testId="modal-dashboard" label="行军总览" closeTestId="btn-close-dashboard" onDismiss={closeDrawer} placement="dashboard-dialog">
+      <Dashboard session={session} onCommand={onCommand} onReject={() => sound.play('illegalBuzz')} onJump={(id) => { setCityId(id); closeDrawer(); }} />
     </Dialog>}
-    {drawer === 'tutorial' && !locked && <Dialog testId="modal-tutorial" label="入门教学" onDismiss={closeDrawer}><Tutorial onClose={closeDrawer} /></Dialog>}
-    {drawer === 'help' && !locked && <Dialog testId="modal-help" label="规则速查" onDismiss={closeDrawer}><Help onClose={closeDrawer} /></Dialog>}
-    {drawer === 'codex' && !locked && <Dialog testId="modal-codex" label="群英图鉴" onDismiss={closeDrawer} placement="codex-dialog"><div className="panel-heading"><h2>群英图鉴</h2><button type="button" onClick={closeDrawer}>关闭</button></div><OfficerCodex mode={state ? 'ingame' : 'archive'} {...(state && player ? { state, viewerFactionId: player.id } : {})} /></Dialog>}
+    {drawer === 'tutorial' && !locked && <Dialog testId="modal-tutorial" label="入门教学" closeTestId="btn-close-tutorial" onDismiss={closeDrawer}><Tutorial /></Dialog>}
+    {drawer === 'help' && !locked && <Dialog testId="modal-help" label="规则速查" closeTestId="btn-close-help" onDismiss={closeDrawer}><Help /></Dialog>}
+    {drawer === 'codex' && !locked && <Dialog testId="modal-codex" label="群英图鉴" onDismiss={closeDrawer} placement="codex-dialog"><OfficerCodex mode={state ? 'ingame' : 'archive'} {...(state && player ? { state, viewerFactionId: player.id } : {})} /></Dialog>}
     {customFactionOpen && !session && <CustomFactionWizard gameRules={draftGameRules} onClose={() => setCustomFactionOpen(false)} onStart={(customFaction) => start({ scenarioId: 'national-campaign', gameRules: draftGameRules, customFaction })} />}
-    {audioOpen && <Dialog testId="modal-audio" label="乐律与音效" onDismiss={closeAudio} placement="audio-dialog">{audioControls}</Dialog>}
-    {chronicleOpen && session && <Dialog testId="modal-chronicle" label="近三月天下战报" onDismiss={() => setChronicleOpen(false)}><div className="panel-heading"><h2>近三月天下战报</h2><button type="button" onClick={() => setChronicleOpen(false)}>关闭</button></div>{buildRecentChronicle(session.state, session.eventLog).map((month) => <section className="chronicle-month" key={month.label}><h3>{month.label}</h3>{month.events.length ? <ul>{month.events.map((entry, index) => <li key={index}>{entry}</li>)}</ul> : <p>本月暂无关键变动。</p>}</section>)}</Dialog>}
-    {drawer === 'load' && !locked && <Dialog testId="modal-save-load" label="存档与读档" onDismiss={closeDrawer} placement="save-drawer">
-      <div className="panel-heading"><div><span className="eyebrow">战地档案</span><h2>存档与读档</h2></div><button data-testid="btn-close-save-load" onClick={closeDrawer}>关闭</button></div>
+    {audioOpen && <Dialog testId="modal-audio" label="乐律与音效" closeTestId="audio-close" onDismiss={closeAudio} placement="audio-dialog">{audioControls}</Dialog>}
+    {chronicleOpen && session && <Dialog testId="modal-chronicle" label="近三月天下战报" onDismiss={() => setChronicleOpen(false)}>{buildRecentChronicle(session.state, session.eventLog).map((month) => <section className="chronicle-month" key={month.label}><h3>{month.label}</h3>{month.events.length ? <ul>{month.events.map((entry, index) => <li key={index}>{entry}</li>)}</ul> : <p>本月暂无关键变动。</p>}</section>)}</Dialog>}
+    {drawer === 'load' && !locked && <Dialog testId="modal-save-load" label="存档与读档" closeTestId="btn-close-save-load" onDismiss={closeDrawer} placement="save-drawer">
       <p>手动存档独立于月初轮存。导入或导出 JSON 不会覆盖浏览器存档。</p>
       <div className="actions three">
         <button data-testid="btn-save-local" disabled={!session} onClick={() => save(true)}>保存到浏览器</button>

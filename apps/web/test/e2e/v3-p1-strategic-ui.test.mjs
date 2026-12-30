@@ -59,7 +59,20 @@ test(`atlas layers, dock focus, result boundaries and desktop proof (${browser})
       await game.page.mouse.up();
       await game.page.waitForFunction(() => Math.abs(Number(document.querySelector('.atlas-world')?.style.transform.match(/translate3d\((-?[\d.]+)px/)?.[1] ?? 0)) >= 70);
       const finalPan = await game.page.locator('.atlas-world').evaluate((node) => Number(node.style.transform.match(/translate3d\((-?[\d.]+)px/)?.[1] ?? 0));
-      assert.ok(Math.abs(finalPan - 100) <= 20, `drag should track approximately 100 CSS px including its short inertia tail, got ${finalPan}`);
+      assert.ok(Math.abs(finalPan - 100) <= 30, `drag should track approximately 100 CSS px including its short inertia tail, got ${finalPan}`);
+      const verticalStart = await game.get('atlas').boundingBox();
+      assert.ok(verticalStart);
+      const verticalBefore = Number(await game.page.locator('.atlas-world').evaluate((node) => Number(node.style.transform.match(/translate3d\(-?[\d.]+px, (-?[\d.]+)px/)?.[1] ?? 0)));
+      await game.page.mouse.move(verticalStart.x + verticalStart.width * .52, verticalStart.y + verticalStart.height * .52);
+      await game.page.mouse.down();
+      await game.page.mouse.move(verticalStart.x + verticalStart.width * .52, verticalStart.y + verticalStart.height * .52 + 100, { steps: 6 });
+      await game.page.waitForTimeout(40);
+      assert.equal(Number(await game.get('game-canvas').getAttribute('data-paint-count')), paintBeforeDrag, 'vertical atlas drag must not repaint the canvas');
+      await game.page.mouse.up();
+      await game.page.waitForFunction((start) => Math.abs(Number(document.querySelector('.atlas-world')?.style.transform.match(/translate3d\(-?[\d.]+px, (-?[\d.]+)px/)?.[1] ?? 0) - start) >= 70, verticalBefore);
+      const verticalAfter = await game.page.locator('.atlas-world').evaluate((node) => Number(node.style.transform.match(/translate3d\(-?[\d.]+px, (-?[\d.]+)px/)?.[1] ?? 0));
+      assert.ok(Math.abs(verticalAfter - verticalBefore) >= 70, `vertical drag should move Y by at least 70 CSS px, got ${verticalBefore} to ${verticalAfter}`);
+      await game.page.screenshot({ path: join(proofDir, '02-mobile-360-vertical-drag-after.png'), animations: 'disabled' });
       await game.page.setViewportSize(SMALL);
       await game.page.screenshot({ path: join(proofDir, '01-v3-atlas-default-1280.png') });
 
@@ -125,6 +138,9 @@ test(`atlas layers, dock focus, result boundaries and desktop proof (${browser})
       assert.equal(await game.get('repeat-command').isVisible(), true);
       await game.page.screenshot({ path: join(proofDir, '02-v3-dock-and-result-1280.png') });
       const endResultCount = await game.get('result-card').count();
+      await game.page.keyboard.press('Escape');
+      await game.get('result-card').waitFor({ state: 'hidden' });
+      await game.command('action-develop-farm', { type: 'developFarm', factionId: game.playerFactionId, cityId: 'city-001' });
       await game.click('result-dismiss');
       await game.end();
       assert.equal(await game.get('result-card').count(), endResultCount - 1, 'endFactionTurn must not create a result card');

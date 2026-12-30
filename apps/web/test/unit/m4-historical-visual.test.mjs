@@ -68,7 +68,7 @@ test('portrait signatures stay deterministic and unique, and all twenty named po
 test('campaign reports retain Chinese outcome hooks without emitting raw event fields', () => {
   const outcomes = [
     ['event-dispatch-departure', {}, '鼓角齐鸣'], ['event-battle-encounter', { battleType: 'siege' }, '攻城战开始'],
-    ['event-attack-resolve', { damage: 18 }, '敌军损兵 18 人'], ['event-tactic-resolve', { success: true, tacticId: 'tactic-fire', damage: 8 }, '火计奏效'],
+    ['event-attack-resolve', { damage: 18 }, '敌军损兵 18 人'], ['event-tactic-resolve', { success: true, tacticId: 'tactic-fire', damage: 8 }, '火计成功'],
     ['event-tactic-resolve', { success: false }, '计谋未能奏效'], ['event-duel-offer', {}, '搦战'],
     ['event-duel-outcome', { result: 'declined' }, '已拒绝单挑'], ['event-battle-settlement', { attackerWon: true }, '进攻方占领目标'],
     ['event-truce-agreed', { factionId: 'faction-001', targetFactionId: 'faction-002', durationMonths: 3 }, '停战 3 月'],
@@ -84,7 +84,7 @@ test('battle reports handle engine events that omit target and tactic identifier
   const siege = narrate({ type: 'event-battle-encounter', step: 7, battleType: 'siege' }, national);
   assert.equal(siege, '城头旌旗相望，攻城战开始。');
   assert.doesNotMatch(siege, /城城/);
-  assert.equal(narrate({ type: 'event-tactic-resolve', step: 8, success: true, damage: 8 }, national), '计谋成功，此计奏效，敌阵损兵 8 人。');
+  assert.equal(narrate({ type: 'event-tactic-resolve', step: 8, success: true, damage: 8 }, national), '计谋成功，敌阵损兵 8 人。');
   assert.equal(narrate({ type: 'event-tactic-resolve', step: 8, success: false }, national), '阵前虚实难测，计谋未能奏效。');
 });
 

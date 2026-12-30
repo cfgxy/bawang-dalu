@@ -90,7 +90,7 @@ test(`slice 4 ruler dilemma, random seed and turn news are reachable (${browser}
     await assertNewsClearance(844, 390);
     await game.get('world-news-bar').getByTestId('btn-recent-chronicle').click();
     await game.get('modal-chronicle').waitFor({ state: 'visible' });
-    await game.get('modal-chronicle').getByRole('button', { name: '关闭' }).click();
+    await game.get('modal-chronicle').getByTestId('modal-chronicle-close').click();
     assert.deepEqual(errors, []);
   });
 });

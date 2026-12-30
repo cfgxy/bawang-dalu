@@ -14,6 +14,12 @@ export function FormationDrawer({ open, state, target, preview, officers, select
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
+    if (!open) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); onClose(); } };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [open, onClose]);
+  useEffect(() => {
     if (!open || !target || !preview) return;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');

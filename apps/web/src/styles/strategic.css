@@ -18,12 +18,13 @@
 .stage-heading h2, .panel-heading h2 { font-size: 18px; }
 .map-art { position: relative; flex: 1; min-height: 168px; overflow: hidden; border: 1px solid var(--palette-47); border-radius: 4px; background: var(--palette-39); }
 .map-art canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.atlas-art, .atlas-art .city-button { touch-action: none; }
+.atlas-art, .atlas-world, .city-overlay, .city-button, .atlas-art .city-button { touch-action: none; }
 .atlas-art { overflow: hidden; background: var(--palette-12); border: 0; border-radius: 0; }
 .atlas-art .city-overlay { pointer-events: none; }
 .atlas-art .city-button { pointer-events: auto; }
 .city-overlay, .tile-overlay { position: absolute; inset: 0; }
-.city-button { position: absolute; transform: translate(-50%, 19px); min-width: 76px; background: var(--palette-11); border-color: var(--bronze); }
+.city-overlay { z-index: 2; }
+.city-button { position: absolute; z-index: 2; transform: translate(-50%, 19px); min-width: 76px; background: var(--palette-11); border-color: var(--bronze); }
 .city-button.national { min-width: 44px; min-height: 32px; padding: 0 4px; font-size: 13px; transform: translate(-50%, -50%); white-space: nowrap; }
 .city-button[aria-pressed=true] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 .city-button[data-rank=pass] { border-style: dashed; }
@@ -70,13 +71,18 @@
 .shell:not(:has(.tactical-art)) .stage { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 0; background: var(--lacquer-950); }
 .shell:not(:has(.tactical-art)) .stage-heading, .shell:not(:has(.tactical-art)) .stage-key, .shell:not(:has(.tactical-art)) .map-grammar, .shell:not(:has(.tactical-art)) .settlement-banner { display: none; }
 .shell:not(:has(.tactical-art)) .stage .map-art { position: absolute; inset: 0; min-height: 0; margin: 0; border: 0; border-radius: 0; }
-.shell:not(:has(.tactical-art)) .inspector { position: absolute; z-index: 6; top: 60px; left: 10px; width: min(268px, 25vw); max-height: min(165px, 24vh); padding: 6px; overflow: auto; }
-.shell:not(:has(.tactical-art)) .inspector[data-open=true] { top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); }
+.shell:not(:has(.tactical-art)) .inspector { position: absolute; z-index: 8; top: 60px; left: 10px; width: min(268px, 25vw); max-height: min(165px, 24vh); padding: 6px; overflow: auto; }
+.shell:not(:has(.tactical-art)) .inspector[data-open=true] { z-index: 25; top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); padding: 0 8px 8px; }
+.inspector-sticky-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin: 0 -8px 2px; padding: 4px 8px; border-bottom: 1px solid var(--bronze); background: var(--jade-850); }
+.inspector-sticky-header .drawer-close { flex: 0 0 auto; min-width: 78px; min-height: 36px; }
+.formation-heading, .officer-detail > .panel-heading { position: sticky; top: 0; z-index: 6; background: var(--jade-850); }
+.formation-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px; }
+.formation-heading button, .officer-detail > .panel-heading > button { min-height: 36px; }
 .shell:not(:has(.tactical-art)) .inspector > .turn-footer { display: none; }
 .shell:not(:has(.tactical-art)) > .log-section { display: none; }
 .shell:has(.tactical-art) { grid-template-rows: auto minmax(0, 1fr); }
 .shell:has(.tactical-art) > .log-section { display: none; }
-.shell:not(:has(.tactical-art)) .strategic-dock { position: absolute; z-index: 9; left: 50%; bottom: 10px; transform: translateX(-50%); flex-wrap: nowrap; padding: 4px; }
+.shell:not(:has(.tactical-art)) .strategic-dock { position: absolute; z-index: 20; left: 50%; bottom: 10px; transform: translateX(-50%); flex-wrap: nowrap; padding: 4px; }
 .shell:not(:has(.tactical-art)) .strategic-dock > button { min-width: 78px; min-height: 48px; }
 .shell:not(:has(.tactical-art)) .strategic-dock .dock-end { display: flex; margin-inline-start: 5px; }
 .shell:not(:has(.tactical-art)) .strategic-dock .dock-end button { min-width: 92px; min-height: 48px; }
@@ -97,13 +103,15 @@
 .battle-float-menu { position: absolute; z-index: 7; width: min(230px, calc(100% - 12px)); max-height: calc(100dvh - 12px); overflow: auto; padding: 6px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
 .battle-float-menu header, .battle-float-options { display: grid; gap: 4px; }
 .battle-float-menu header { grid-template-columns: 1fr auto; align-items: center; margin-bottom: 4px; }
+.battle-float-sticky-header { position: sticky; top: 0; z-index: 6; padding: 2px 0 4px; background: var(--jade-850); }
 .battle-float-menu button { display: grid; width: 100%; text-align: left; }
 .battle-float-menu small { color: var(--muted); font-size: 11px; }
-.battle-float-forecast, .battle-unit-inspector { position: absolute; z-index: 8; display: grid; gap: 5px; width: min(280px, calc(100% - 14px)); padding: 8px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
+.battle-float-forecast, .battle-unit-inspector { position: absolute; z-index: 8; display: grid; gap: 5px; width: min(280px, calc(100% - 14px)); max-height: calc(100dvh - 12px); overflow: auto; padding: 8px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
+.battle-float-forecast .battle-float-sticky-header { top: 0; }
 .battle-float-forecast { top: 50%; left: 50%; transform: translate(-50%, -50%); }
 .battle-float-forecast > div { display: flex; gap: 5px; }
 .battle-unit-inspector { right: 6px; bottom: 6px; }
-.battle-formation-menu { position: absolute; z-index: 8; bottom: 42px; display: grid; grid-template-columns: repeat(5, auto); gap: 3px; }
+.battle-formation-menu { position: absolute; z-index: 8; bottom: 42px; display: grid; grid-template-columns: repeat(5, auto); gap: 3px; padding: 5px; border: 1px solid var(--gold); background: var(--jade-850); }
 .duel-inline { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--bronze); border-radius: 5px; background: var(--jade-850); color: var(--ink-light); }
 .duel-matchup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .duel-side { display: grid; justify-items: center; gap: 4px; padding: 6px; border: 1px solid var(--bronze); border-radius: 4px; }

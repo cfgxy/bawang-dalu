@@ -76,7 +76,7 @@ export function buildMonthlyBriefing(state: State, eventLog: readonly SimEvent[]
       hungry.length ? `粮草不足两月：${names(hungry)}。` : '己方暂无缺粮城。',
       threats.length ? `边境相接：${threats.slice(0, 3).map(({ from, to }) => `${from.name}邻接${to.name}`).join('、')}。` : '暂无未停战的邻敌。',
       weak.length ? `空城或守军不足百人：${names(weak)}。` : '暂无空城或守军不足百人的城池。',
-      available.length ? `在野名贤：${names(available)}。招募需己方城池留有驻将空位（常规登庸上限六位，劝降俘虏上限四位），并耗一令。` : '当前无可荐在野名贤。',
+      available.length ? `在野名贤：${names(available)} · 空位招贤≤6／劝降≤4 · 耗1令` : '当前无可荐在野名贤。',
     ],
     suggestions: [
       ...(seat ? [{ text: `整备${seat.name}：留足两月粮草、百名守军与四十城防。`, status: progress(!hungry.includes(seat) && seat.garrison >= 100 && seat.defense >= 40) }] : []),

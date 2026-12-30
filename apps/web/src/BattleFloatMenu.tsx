@@ -9,10 +9,10 @@ export type BattleAction = 'attack' | 'tactic' | 'duel' | 'item' | 'extinguish' 
 export type BattleMenuPhase = 'idle' | 'selected' | 'action_menu' | 'target_select' | 'target_confirm';
 export type BattleSubmenu = 'tactics' | 'wind-directions' | 'extinguish' | null;
 
-export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, submenu, tactics, selectedTactic, onAction, onChooseTactic, onWind, onWindDirection, onClose }: {
+export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, submenu, tactics, selectedTactic, onAction, onChooseTactic, onWind, onWindDirection, onClose, onBack }: {
   state: State; session: Session; actorId: string; moveTo: Point | null; anchor: Point; phase: BattleMenuPhase; submenu: BattleSubmenu;
   tactics: Tactic[]; selectedTactic?: Tactic | undefined; onAction: (action: BattleAction) => void; onChooseTactic: (id: string) => void;
-  onWind: () => void; onWindDirection: (direction: 'n' | 'e' | 's' | 'w') => void; onClose: () => void;
+  onWind: () => void; onWindDirection: (direction: 'n' | 'e' | 's' | 'w') => void; onClose: () => void; onBack: () => void;
 }) {
   const ref = useRef<HTMLElement>(null);
   const [position, setPosition] = useState<{ left?: number; top?: number; maxHeight?: number }>({});
@@ -61,7 +61,7 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
   const actor = state.battle?.units.find((unit) => unit.id === actorId);
   return <section ref={ref} className="battle-float-menu" data-testid="battle-float-menu" style={style} aria-label="战术指令">
     {submenu === 'tactics' ? <>
-      <header><strong>计谋</strong>{button('float-menu-back', '返回', onClose)}</header>
+      <header className="battle-float-sticky-header"><strong>计谋</strong>{button('float-menu-back', '返回', onBack)}</header>
       <div className="battle-float-options">{tactics.map((tactic) => {
         const commands = tactic.id === 'tactic-fire'
           ? (state.battle?.tiles ?? []).map((tile) => ({ type: 'battleUseTactic' as const, unitId: actorId, tacticId: tactic.id, targetPoint: { x: tile.x, y: tile.y }, ...moveOption }))
@@ -76,22 +76,22 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
         const range = minChance === 100 && maxChance === 100 ? '必中 100%'
           : minChance === maxChance ? `命中 ${minChance}%` : `命中 ${minChance}%–${maxChance}%`;
         const reason = valid.length ? '' : forecasts.find((forecast) => forecast.reason)?.reason;
-        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>体力 {tactic.staminaCost} · 射程 {tactic.range} · 合法目标 {valid.length} · {available ? range : reason ? reasonLabel(reason) : disabledLabel}</small></>, () => onChooseTactic(tactic.id), !available, disabledLabel);
+        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>体{tactic.staminaCost} · 射程{tactic.range} · 目标{valid.length} · {available ? range : reason ? reasonLabel(reason) : disabledLabel}</small></>, () => onChooseTactic(tactic.id), !available, disabledLabel);
       })}{button('float-tactic-wind', <><b>借风 ▸</b><small>必成 · 改换风向</small></>, onWind, !windPreview.valid)}</div>
     </> : submenu === 'wind-directions' ? <>
-      <header><strong>借风</strong>{button('float-menu-back', '返回', onClose)}</header>
+      <header className="battle-float-sticky-header"><strong>借风</strong>{button('float-menu-back', '返回', onBack)}</header>
       <div className="battle-float-options">{(['n', 'e', 's', 'w'] as const).map((direction, index) => { const check = playerPreview(session, { type: 'battleBorrowWind', unitId: actorId, direction, ...moveOption }); return <span title={check.valid ? undefined : reasonLabel(check.reason)} key={direction}>{button(`float-wind-${direction}`, ['北 ↑', '东 →', '南 ↓', '西 ←'][index], () => onWindDirection(direction), !check.valid, check.reason)}</span>; })}</div>
     </> : submenu === 'extinguish' ? <>
-      <header><strong>灭火</strong>{button('float-menu-back', '返回', onClose)}</header>
+      <header className="battle-float-sticky-header"><strong>灭火</strong>{button('float-menu-back', '返回', onBack)}</header>
       <div className="battle-float-options">{button('float-extinguish-water', '水计灭火', () => onAction('water-quench'), !waterAvailable)}{button('float-extinguish-douse', '扑灭邻火', () => onAction('douse'), !douseAvailable)}</div>
-    </> : <div className="battle-float-options">
-      {button('float-action-attack', '攻击', () => onAction('attack'), !attackTargets, '当前没有可攻击目标')}
-      {button('float-action-tactic', '计谋 ▸', () => onAction('tactic'), !tactics.some(hasTacticTarget), '当前没有可施计目标')}
-      {button('float-action-duel', '单挑', () => onAction('duel'), !duelTargets, '当前没有可单挑目标')}
+    </> : <><header className="battle-float-sticky-header"><strong>战术指令</strong>{button('float-menu-close', '收起', onClose)}</header><div className="battle-float-options">
+      {button('float-action-attack', '攻击', () => onAction('attack'), !attackTargets, '无可攻击目标')}
+      {button('float-action-tactic', '计谋 ▸', () => onAction('tactic'), !tactics.some(hasTacticTarget), '无可施计目标')}
+      {button('float-action-duel', '单挑', () => onAction('duel'), !duelTargets, '无可单挑目标')}
       {button('float-action-item', `敷药 ×${state.battle?.units.find((unit) => unit.id === actorId)?.healingItems ?? 0}`, () => onAction('item'), !itemPreview.valid, itemPreview.reason)}
-      {button('float-action-extinguish', '灭火', () => onAction('extinguish'), !waterAvailable && !douseAvailable, '附近没有可扑灭的火势')}
+      {button('float-action-extinguish', '灭火', () => onAction('extinguish'), !waterAvailable && !douseAvailable, '附近无可扑灭火势')}
       {button('float-action-wait', '待机', () => onAction('wait'))}
       {button('float-action-cancel', '取消', () => onAction('cancel'))}
-    </div>}
+    </div></>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { previewCommandRepeatability } from '@bawang-dalu/core-sim';
 import type { Command, State } from '@bawang-dalu/core-sim';
 import { commandLabel } from './labels.js';
@@ -41,6 +42,11 @@ function illustration(scene: string) {
 export function ResultCard({ result, onCommand, onReselect, onDismiss, onNextStep }: {
   result: ResultSnapshot; onCommand: (command: Command) => void; onReselect: () => void; onDismiss: () => void; onNextStep: (dock: 'personnel' | 'military') => void;
 }) {
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); onDismiss(); } };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [onDismiss]);
   const { command, before, after, step } = result;
   const category = categories[command.type] ?? { id: 'other', title: '用计' };
   const beforeCity = cityFor(before, command);
@@ -67,7 +73,7 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss, onNextSte
       {searchEvent && <aside className="search-clue" data-testid="search-clue"><strong>寻访回报</strong><span>实付 {typeof searchEvent.paidGold === 'number' ? searchEvent.paidGold : 20} 金</span>{typeof searchEvent.refundGold === 'number' && searchEvent.refundGold > 0 && <span>返还 {searchEvent.refundGold} 金</span>}{searchCityName && <span>情报线索：{searchCityName} 尚有未访名士</span>}{typeof searchEvent.clueMessage === 'string' && <span>当前无可核线索</span>}</aside>}
       {beforeCity && afterCity && <div className="result-values">{fields.map((field) => {
         const oldValue = beforeCity[field] ?? 0; const newValue = afterCity[field] ?? 0; const delta = newValue - oldValue;
-        return <span key={field} data-testid={`result-delta-${field}`}><span>{labels[field]} {oldValue} → {newValue}</span>{' '}<b>({delta > 0 ? '+' : ''}{delta})</b></span>;
+        return <span key={field} data-testid={`result-delta-${field}`}><span>{labels[field]} {oldValue} → {newValue}</span>{' '}<b>{delta > 0 ? `+${delta}` : delta}</b></span>;
       })}</div>}
       <p className="result-costs"><span data-testid="result-command-cost">耗令 {Math.max(0, remainingBefore - remainingAfter)}</span><span data-testid="result-command-remaining">余令 {remainingAfter}</span></p>
       {repeatEligible ? <><button type="button" data-testid="repeat-command" disabled={!repeat.repeatable} onClick={() => onCommand(command)}>再行此令</button>
