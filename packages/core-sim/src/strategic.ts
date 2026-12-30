@@ -689,7 +689,11 @@ function persuasionPlan(state: State, command: PersuasionCommand) {
     const city = own.find(({ id }) => id === command.cityId);
     const prisoner = state.officers.find(({ id }) => id === command.officerId);
     if (!city || city.stationedOfficers.length >= 4 || prisoner?.status !== 'captured' || prisoner.captorFactionId !== command.factionId) return { reason: 'invalid prisoner or city' } as const;
-    return { chance: percent(50 + (charisma - prisoner.loyalty) / 2), treasury: null } as const;
+    const recruiter = state.officers.filter(({ id }) => city.stationedOfficers.includes(id)).sort((a, b) => (b.baseAttributes.charisma ?? 50) - (a.baseAttributes.charisma ?? 50))[0];
+    const rulerPrisoner = state.factions.some((faction) => faction.rulerOfficerId === prisoner.id);
+    const compatibilityGap = Math.abs((recruiter?.compatibility ?? leader?.compatibility ?? 50) - (prisoner.compatibility ?? 50));
+    const chance = Math.max(5, Math.min(90, 38 + ((recruiter?.baseAttributes.charisma ?? charisma) + charisma) / 5 + (city.order ?? 50) / 10 - prisoner.loyalty * .45 - compatibilityGap * .35 - (rulerPrisoner ? 25 : 0)));
+    return { chance: Math.floor(chance), treasury: null } as const;
   }
   const target = factionFor(state, command.targetFactionId);
   const rival = state.cities.filter((city) => city.factionId === command.targetFactionId);

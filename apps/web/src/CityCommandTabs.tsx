@@ -55,6 +55,18 @@ export function CityCommandTabs({ state, session, city, cityTab, setCityTab, act
         ))}
       </p>
       <small>装备归属标记：随身／城库／遗失</small>
+      {state.officers.filter((officer) => officer.status === 'captured' && officer.captorFactionId === factionId).length > 0 && <section className="prisoner-shortcuts" aria-label="己方俘虏">
+        <h4>己方俘虏 <span className="count-badge">{state.officers.filter((officer) => officer.status === 'captured' && officer.captorFactionId === factionId).length}</span></h4>
+        {state.officers.filter((officer) => officer.status === 'captured' && officer.captorFactionId === factionId).map((prisoner) => {
+          const persuade = { type: 'persuadePrisoner' as const, factionId, officerId: prisoner.id, cityId };
+          const preview = playerPreview(session, persuade);
+          return <article key={prisoner.id} className="prisoner-shortcut"><strong>{prisoner.name} · 忠诚 {prisoner.loyalty}</strong>
+            <CommandButton id={`action-persuade-prisoner-${prisoner.id}`} label={`劝降登庸${preview.successProbability === undefined ? '' : ` · 成功率 ${Math.round(preview.successProbability)}%`}`} preview={preview} run={() => onCommand(persuade)} />
+            <CommandButton id={`action-release-prisoner-${prisoner.id}`} label="释放" preview={playerPreview(session, { type: 'releasePrisoner', factionId, officerId: prisoner.id })} run={() => onCommand({ type: 'releasePrisoner', factionId, officerId: prisoner.id })} />
+            <CommandButton id={`action-dismiss-prisoner-${prisoner.id}`} label="遣散" preview={playerPreview(session, { type: 'dismissPrisoner', factionId, officerId: prisoner.id })} run={() => onCommand({ type: 'dismissPrisoner', factionId, officerId: prisoner.id })} />
+          </article>;
+        })}
+      </section>}
     </section>}
   </>;
 }

@@ -119,7 +119,10 @@ export function returnPrisoner(state: State, officer: Officer, exile = false) {
   const home = exile || state.factions.find(({ id }) => id === officer.factionId)?.ended ? undefined
     : state.cities.filter((city) => city.factionId !== null && city.factionId === officer.factionId)
       .sort((a, b) => a.stationedOfficers.length - b.stationedOfficers.length)[0];
+  for (const city of state.cities) city.stationedOfficers = city.stationedOfficers.filter((id) => id !== officer.id);
   officer.captorFactionId = null;
+  officer.expeditionUnitId = null;
+  officer.statusEffects = [];
   officer.status = home ? 'stationed' : 'inactive';
   officer.cityId = home?.id ?? null;
   officer.factionId = home?.factionId ?? null;

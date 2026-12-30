@@ -2,6 +2,7 @@ import { tacticTierForIntellect } from './m1Formulas.js';
 import { officerCarryCap } from './nationalEconomy.js';
 import { hasTriggeredTrait, traitIdForOfficer } from './v3Traits.js';
 import { normalizeUnitCasualties } from './casualtyLedger.js';
+import { activeFormation, formationProfiles } from './v3Formations.js';
 import type { Battle, BattleUnit, Command, State, TacticFactor, TacticForecast, Terrain } from './types.js';
 type Point = { x: number; y: number };
 const tacticIds = ['tactic-fire', 'tactic-flood', 'tactic-ambush', 'tactic-rockfall', 'tactic-disrupt', 'tactic-feint', 'tactic-rally', 'tactic-heal', 'tactic-repair'];
@@ -82,17 +83,45 @@ export function computeTacticOdds(state: State, actorOrId: BattleUnit | string, 
   return { chance: clamp(factors.reduce((sum, factor) => sum + factor.delta, 0), 15, 90), factors, triggeredTraits };
 }
 
-export function previewTacticForecast(state: State, command: Extract<Command, { type: 'battleUseTactic' | 'battleBorrowWind' }>): TacticForecast {
-  if ('moveTo' in command && command.moveTo && state.battle) {
-    const moved = state.battle.units.map((item) => item.id === command.unitId ? { ...item, x: command.moveTo!.x, y: command.moveTo!.y } : item);
-    state = { ...state, battle: { ...state.battle, units: moved } };
+
+function canReachMove(state: State, unitId: string, destination: Point): boolean {
+  const battle = state.battle; const actor = unit(state, unitId); const actorOfficer = officer(state, actor);
+  if (!battle || !actor || !actorOfficer || actor.troops <= 0 || actor.eliminated) return false;
+  if (actor.x === destination.x && actor.y === destination.y) return true;
+  const movement: Record<Terrain, number> = { plain: 1, water: actorOfficer.troopType === 'naval' ? 1 : 3, mountain: actorOfficer.troopType === 'guard' || actorOfficer.troopType === 'archer' ? 2 : 3, forest: actorOfficer.troopType === 'mobile' || actorOfficer.troopType === 'guard' || actorOfficer.troopType === 'archer' ? 2 : 3, wall: 999, gate: actorOfficer.troopType === 'naval' ? 2 : 1, camp: actorOfficer.troopType === 'naval' ? 2 : 1 };
+  const formation = activeFormation(battle, actor.factionId, battle.commanderIds?.[actor.factionId ?? '']);
+  const mount = state.equipment.find((item) => item.category === 'mount' && actorOfficer.equipmentIds.includes(item.id));
+  const budget = Math.max(1, (actorOfficer.troopType === 'mobile' ? 6 : actorOfficer.troopType === 'archer' || actorOfficer.troopType === 'guard' ? actorOfficer.troopType === 'archer' ? 4 : 4 : 5)
+    + (formation ? formationProfiles[formation].movement + (formation === 'arrow' && actorOfficer.troopType === 'mobile' && battle.round === 1 ? 1 : 0) : 0)
+    + (mount?.movementModifier ?? 0) - Number(actor.statusEffects.some(({ kind }) => kind === 'slowed')));
+  const key = (point: Point) => `${point.x},${point.y}`;
+  const distances = new Map<string, number>([[key(actor), 0]]); const queue: Point[] = [actor];
+  while (queue.length) {
+    queue.sort((a, b) => distances.get(key(a))! - distances.get(key(b))!);
+    const point = queue.shift()!; const cost = distances.get(key(point))!;
+    if (point.x === destination.x && point.y === destination.y) return cost <= budget && !battle.units.some((item) => item.troops > 0 && !item.eliminated && item.x === point.x && item.y === point.y);
+    for (const next of [{ x: point.x + 1, y: point.y }, { x: point.x - 1, y: point.y }, { x: point.x, y: point.y + 1 }, { x: point.x, y: point.y - 1 }]) {
+      const nextTile = tile(battle, next); if (!nextTile || nextTile.terrain === 'wall') continue;
+      if (battle.gates?.some((gate) => gate.x === next.x && gate.y === next.y && gate.gateHp > 0) && actor.factionId !== battle.defenderFactionId) continue;
+      if (battle.units.some((item) => item.id !== actor.id && item.troops > 0 && !item.eliminated && item.factionId !== actor.factionId && item.x === next.x && item.y === next.y)) continue;
+      const nextCost = cost + movement[nextTile.terrain]; const nextKey = key(next);
+      if (nextCost <= budget && nextCost < (distances.get(nextKey) ?? Infinity)) { distances.set(nextKey, nextCost); queue.push(next); }
+    }
   }
-  const battle = state.battle; const actor = unit(state, command.unitId); const actorOfficer = officer(state, actor);
+  return false;
+}
+
+export function previewTacticForecast(state: State, command: Extract<Command, { type: 'battleUseTactic' | 'battleBorrowWind' }>): TacticForecast {
+  let battle = state.battle; let actor = unit(state, command.unitId); let actorOfficer = officer(state, actor);
   const isWind = command.type === 'battleBorrowWind';
   const tacticId = isWind ? undefined : command.tacticId;
   const target = !isWind && command.targetUnitId ? unit(state, command.targetUnitId) : undefined;
   const targetPoint = isWind ? undefined : command.targetPoint ?? (target ? { x: target.x, y: target.y } : undefined);
   const fallback = (valid: boolean, reason?: string): TacticForecast => ({ valid, ...(reason ? { reason } : {}), chance: null, factors: [], damageBounds: null, effectSummary: isWind ? '必成 · 改换风向' : '计谋效果', staminaCost: isWind ? 20 : tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0, staminaAfter: actor ? Math.max(0, actor.stamina - (isWind ? 20 : tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0)) : 0, consumesAction: true, triggeredTraits: [] });
+  if ('moveTo' in command && command.moveTo) {
+    if (!canReachMove(state, command.unitId, command.moveTo)) return fallback(false, 'unreachable tile');
+    if (battle) { const moved = battle.units.map((item) => item.id === command.unitId ? { ...item, x: command.moveTo!.x, y: command.moveTo!.y } : item); state = { ...state, battle: { ...battle, units: moved } }; battle = state.battle; actor = unit(state, command.unitId); actorOfficer = officer(state, actor); }
+  }
   if (!battle || !actor || !actorOfficer) return fallback(false, 'invalid tactic');
   if (isWind) {
     const currentWind = battle.windOverride?.dir ?? battle.naturalWind;
