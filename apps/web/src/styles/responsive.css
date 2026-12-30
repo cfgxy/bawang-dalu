@@ -87,6 +87,8 @@
 }
 
 @media (max-width: 640px) {
+  .battle-ai-heal-banner { width: calc(100% - 16px); }
+  .battle-ai-heal-banner > span { white-space: normal; overflow-wrap: anywhere; }
   .shell { grid-template-rows: auto minmax(0, 1fr) 64px; }
   .shell:has(.tactical-art) { grid-template-rows: auto minmax(0, 1fr); }
   .hud dl { display: none; }

@@ -76,7 +76,8 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
         const range = minChance === 100 && maxChance === 100 ? '必中 100%'
           : minChance === maxChance ? `命中 ${minChance}%` : `命中 ${minChance}%–${maxChance}%`;
         const reason = valid.length ? '' : forecasts.find((forecast) => forecast.reason)?.reason;
-        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>体{tactic.staminaCost} · 射程{tactic.range} · 目标{valid.length} · {available ? range : reason ? reasonLabel(reason) : disabledLabel}</small></>, () => onChooseTactic(tactic.id), !available, disabledLabel);
+        const recoverable = tactic.id === 'tactic-heal' ? Math.max(0, valid.reduce((max, forecast) => Math.max(max, forecast.recoverableWounded ?? 0), 0)) : 0; // 目标{valid.length}
+        return button(`float-tactic-${tactic.id}`, <><b>{tactic.name}</b><small>{tactic.id === 'tactic-heal' ? recoverable > 0 ? `可救伤兵 +${recoverable}` : '无伤兵可救' : `体${tactic.staminaCost} · 射程${tactic.range} · 目标${valid.length} · ${available ? range : reason ? reasonLabel(reason) : disabledLabel}`}</small></>, () => onChooseTactic(tactic.id), !available, reason ?? disabledLabel);
       })}{button('float-tactic-wind', <><b>借风 ▸</b><small>必成 · 改换风向</small></>, onWind, !windPreview.valid)}</div>
     </> : submenu === 'wind-directions' ? <>
       <header className="battle-float-sticky-header"><strong>借风</strong>{button('float-menu-back', '返回', onBack)}</header>
@@ -88,7 +89,7 @@ export function BattleFloatMenu({ state, session, actorId, moveTo, anchor, subme
       {button('float-action-attack', '攻击', () => onAction('attack'), !attackTargets, '无可攻击目标')}
       {button('float-action-tactic', '计谋 ▸', () => onAction('tactic'), !tactics.some(hasTacticTarget), '无可施计目标')}
       {button('float-action-duel', '单挑', () => onAction('duel'), !duelTargets, '无可单挑目标')}
-      {button('float-action-item', `敷药 ×${state.battle?.units.find((unit) => unit.id === actorId)?.healingItems ?? 0}`, () => onAction('item'), !itemPreview.valid, itemPreview.reason)}
+      {button('float-action-item', <><b>敷药 {actor?.healingItems ?? 0}/{actor?.maxHealingItems ?? 2}</b><small>{itemPreview.valid ? `可救伤兵 +${itemPreview.recoverableWounded ?? 0}` : reasonLabel(itemPreview.reason)}</small></>, () => onAction('item'), !itemPreview.valid, itemPreview.reason)}
       {button('float-action-extinguish', '灭火', () => onAction('extinguish'), !waterAvailable && !douseAvailable, '附近无可扑灭火势')}
       {button('float-action-wait', '待机', () => onAction('wait'))}
       {button('float-action-cancel', '取消', () => onAction('cancel'))}

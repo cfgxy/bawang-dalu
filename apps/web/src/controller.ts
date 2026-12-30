@@ -123,6 +123,31 @@ export function runAiUntilPlayer(session: Session, storage?: StorageAdapter): Se
   return runAiScope(session, 'all', storage);
 }
 
+export type AiHealSummary = { officerName: string; recovered: number; healingItems: number; maxHealingItems: number; tactic: boolean };
+
+export function runAiUntilPlayerWithSummary(session: Session, storage?: StorageAdapter): { session: Session; heals: AiHealSummary[] } {
+  let next = session;
+  const heals: AiHealSummary[] = [];
+  while (canRunAi(next)) {
+    const result = stepAiOnce(next.state);
+    next = appendTransition(next, result.command, result, storage);
+    const command = result.command;
+    for (const entry of result.eventLog) {
+      const recovered = typeof entry.recovered === 'number' ? entry.recovered : 0;
+      const item = entry.type === 'event-item-use' && recovered > 0;
+      const tactic = entry.type === 'event-tactic-resolve' && command.type === 'battleUseTactic' && command.tacticId === 'tactic-heal' && recovered > 0;
+      if (!item && !tactic) continue;
+      const unitId = command.type === 'battleUseItem' ? command.unitId : command.type === 'battleUseTactic' ? command.targetUnitId : undefined;
+      const unit = unitId ? next.state.battle?.units.find((candidate) => candidate.id === unitId) : undefined;
+      const officer = unit?.officerId ? next.state.officers.find((candidate) => candidate.id === unit.officerId) : undefined;
+      heals.push({ officerName: officer?.name ?? '敌军将领', recovered, healingItems: typeof entry.healingItems === 'number' ? entry.healingItems : unit?.healingItems ?? 0, maxHealingItems: typeof entry.maxHealingItems === 'number' ? entry.maxHealingItems : unit?.maxHealingItems ?? 2, tactic });
+    }
+    if (result.outcome !== 'applied') break;
+    if (backgroundBattle(next.state)) continue;
+  }
+  return { session: next, heals };
+}
+
 export const runAiAll = runAiUntilPlayer;
 
 function storageLocked(session: Session | null): boolean {

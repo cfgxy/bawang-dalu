@@ -147,7 +147,7 @@ export function Help() {
   return <>
     <div className="guide-step"><h3>兵种与计谋</h3><p>{troopLabel.mobile}善于行军；{troopLabel.guard}擅长守备；{troopLabel.naval}适合水域。</p>
       <ul>{lineup.tactics.map((tactic) => <li key={tactic.id}><strong>{tactic.name}</strong> · {tacticEffect[tactic.id as keyof typeof tacticEffect]}</li>)}</ul><p>施计须满足将领习得、目标、距离和体力条件。</p></div>
-    <div className="guide-step"><h3>战场指挥</h3><p>二十四城战役使用火焰纹章式地图浮层多级菜单。先选己方部队，再选择移动、攻击、计谋、单挑、灭火或待机；目标确认卡会展示伤害、反击和地形信息。结束回合后可手动步进电脑行动。</p></div>
+    <div className="guide-step"><h3>战场指挥</h3><p>二十四城战役使用火焰纹章式地图浮层多级菜单。先选己方部队，再选择移动、攻击、计谋、单挑、灭火或待机；目标确认卡会展示伤害、反击和地形信息。普通战损中四成转为伤兵，火烧战损中两成五转为伤兵，其余为阵亡。敷药与急救只让伤兵归队，阵亡不可恢复，每支部队每战最多敷药两次。结束回合后可手动步进电脑行动。</p></div>
     <div className="guide-step"><h3>外交、委任与存档</h3><p>向存续势力提议停战，或劝降明显弱小的邻敌。俘虏可安置说服、释放或遣散。委任只执行内政和城防。月初轮存三份，不覆盖手动档。</p></div>
   </>;
 }

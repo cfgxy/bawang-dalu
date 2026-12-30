@@ -75,6 +75,7 @@ export const loadIssueLabel = {
 } as const;
 
 const reasonLabels: Readonly<Record<string, string>> = {
+  'no wounded troops': '无伤兵可救',
   'not strategic phase': '当前不是战略阶段。', 'out-of-turn faction': '未轮到该势力行动。',
   'no commands remaining': '本月命令已用完，可结束回合。', 'faction turn ended': '本回合已结束。',
   'invalid source': '请选择己方出发城市。', 'friendly target': '不能向己方城市出征。',
@@ -206,7 +207,9 @@ export function narrate(entry: SimEvent, state: State): string {
         ? `${actor}猛攻城门，削减 ${metric('damage')} 点耐久。`
         : `${actor}奋勇突进；交锋结束，敌军损兵 ${metric('damage')} 人。`;
     case 'event-legal-attempt-failed': return '军令已发，虚耗一番行动，未能得手。';
-    case 'event-tactic-resolve': return entry.success ? `${tactic}成功${metric('damage') ? `，敌阵损兵 ${metric('damage')} 人` : ''}。` : `阵前虚实难测，计谋未能奏效。`;
+    case 'event-tactic-resolve': return entry.success
+      ? tactic === '急救' && (metric('recovered') ?? 0) > 0 ? `${tactic}救回 ${metric('recovered')} 伤兵，余伤兵 ${metric('woundedTroops') ?? 0}。` : `${tactic}成功${metric('damage') ? `，敌阵损兵 ${metric('damage')} 人` : ''}。`
+      : `阵前虚实难测，计谋未能奏效。`;
     case 'event-duel-offer': return '一将驰出阵前搦战，双方暂且收兵，等待回应。';
     case 'event-duel-start': return '两将策马出阵，逐轮单挑开始！';
     case 'event-market-trade': return `${city ?? '城池'}米市：${entry.direction === 'buy' ? '买入' : '卖出'}粮草 ${metric('amount') ?? 0}。`;
@@ -254,7 +257,7 @@ export function narrate(entry: SimEvent, state: State): string {
     case 'event-defender-supply-consumed': return `守城粮仓消耗 ${metric('amount') ?? 0}，尚余 ${metric('remaining') ?? 0}。`;
     case 'event-defender-supply-burn': return `粮仓遭焚，守城军粮减少 ${metric('amount') ?? 0}。`;
     case 'event-gate-defense-counter': return `城门守军放箭反击，攻军损兵 ${metric('damage') ?? 0}。`;
-    case 'event-item-use': return `${actor}取出军中药物，补回兵力并恢复体力。`;
+    case 'event-item-use': return `${actor}敷药救回 ${metric('recovered') ?? metric('amount') ?? 0} 伤兵，余药 ${metric('healingItems') ?? 0}/${metric('maxHealingItems') ?? 2}。`;
     case 'event-garrison-mobilized': return `${city ?? '城池'}紧急动员预备守军，补入守将麾下。`;
     case 'event-formation-change': return `${factionName(state, text('factionId') ?? null)}变换为${formationLabel[text('formation') as keyof typeof formationLabel] ?? '新阵型'}，各队依阵列整备。`;
     case 'event-rear-delegation-set': return `${city ?? '后方城池'}已设后方委任，方针为${delegationLabel[text('policy') as keyof typeof delegationLabel] ?? '均衡发展'}。`;
