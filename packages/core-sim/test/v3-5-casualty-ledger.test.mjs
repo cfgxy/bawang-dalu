@@ -5,6 +5,8 @@ import {
   createGame,
   dispatchCommand,
   normalizeBattleUnitCasualties,
+  previewCommand,
+  previewTacticForecast,
   validateStateInvariants,
 } from '../dist/index.js';
 
@@ -117,4 +119,31 @@ test('legacy battle units migrate missing casualty fields in memory', () => {
   normalizeBattleUnitCasualties(state);
   assert.equal(unit.woundedTroops, 0);
   assert.equal(unit.killedTroops, 37);
+});
+
+test('legacy units with missing casualty fields never produce NaN or recover killed deficits', () => {
+  const state = openBattle();
+  const caster = state.battle.units[0];
+  const target = state.battle.units[1];
+  const officer = state.officers.find((entry) => entry.id === caster.officerId);
+  officer.tacticIds = [...new Set([...officer.tacticIds, 'tactic-heal'])];
+  officer.baseAttributes.intellect = 100;
+  caster.acted = false;
+  target.factionId = caster.factionId;
+  target.x = caster.x + 1;
+  target.y = caster.y;
+  target.troops = target.initialTroops - 30;
+  delete target.woundedTroops;
+  delete target.killedTroops;
+  const forecast = previewTacticForecast(state, { type: 'battleUseTactic', unitId: caster.id, targetUnitId: target.id, tacticId: 'tactic-heal' });
+  assert.equal(forecast.valid, false);
+  assert.equal(forecast.reason, 'no wounded troops');
+  assert.equal(Number.isNaN(forecast.recoverableWounded ?? 0), false);
+  const item = previewCommand(state, { type: 'battleUseItem', unitId: target.id, itemKind: 'medicine' });
+  assert.equal(item.valid, false);
+  assert.equal(item.reason, 'no wounded troops');
+  const tactic = dispatchCommand(state, { type: 'battleUseTactic', unitId: caster.id, targetUnitId: target.id, tacticId: 'tactic-heal' });
+  assert.equal(tactic.outcome, 'invalid');
+  assert.equal(tactic.reason, 'no wounded troops');
+  assert.equal(Number.isNaN(tactic.state.battle.units.find((unit) => unit.id === target.id).troops), false);
 });

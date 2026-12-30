@@ -42,6 +42,18 @@ const eventCues: Record<string, SoundCue> = {
 type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: AiScope) => void };
 type Drawer = 'load' | 'dashboard' | 'tutorial' | 'help' | 'codex';
 
+function battleIdentity(state: Session['state'] | undefined): string | null {
+  const battle = state?.phase === 'battle' ? state.battle : null;
+  if (!battle) return null;
+  return JSON.stringify({
+    id: battle.id,
+    targetCityId: battle.targetCityId,
+    attackerFactionId: battle.attackerFactionId,
+    defenderFactionId: battle.defenderFactionId,
+    units: battle.units.map(({ id, initialTroops, factionId, officerId }) => [id, initialTroops, factionId, officerId]),
+  });
+}
+
 function Layout({ stage, panel, panelOpen = false, activeDock = null, cityCardCollapsed = false }: { stage: ReactNode; panel: ReactNode; panelOpen?: boolean; activeDock?: string | null; cityCardCollapsed?: boolean }) {
   return <div className="layout"><section className="stage" aria-label="地图">{stage}</section>
     <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} data-city-collapsed={cityCardCollapsed} data-active-dock={activeDock ?? 'none'} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
@@ -302,7 +314,11 @@ export function App() {
     else if (addedEvents.some(({ type }) => type === 'event-legal-attempt-failed') || addedEvents.some(({ type, success }) => type === 'event-tactic-resolve' && success === false)) sound.play('tacticMiss');
     else if (cue) sound.play(eventCues[cue.type]!);
     if (next.ending || next.state.battle?.pendingDuel) closeDrawer();
-    if (heals.length) setAiHealSummary(heals);
+    const previousBattle = battleIdentity(session?.state);
+    const nextBattle = battleIdentity(next.state);
+    if (!nextBattle) setAiHealSummary([]);
+    else if (previousBattle !== nextBattle) setAiHealSummary(heals);
+    else if (heals.length) setAiHealSummary(heals);
     setSession(next);
   }
   function changeManualAi(enabled: boolean) {

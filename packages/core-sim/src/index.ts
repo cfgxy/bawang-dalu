@@ -13,6 +13,7 @@ export { officerBirthYears } from './historicalOfficers.js';
 export * from './invariants.js';
 export * from './strategic.js';
 export * from './battle.js';
+export * from './casualtyLedger.js';
 export * from './battleMaps.js';
 export * from './v3Fire.js';
 export * from './v3TacticForecast.js';

@@ -10,6 +10,7 @@ import { advanceV3Environment, advanceV3Round, borrowWind, douseFire, useFireTac
 import { activeFormation, formationAttackBonus, formationProfiles } from './v3Formations.js';
 import { hasTriggeredTrait, markTraitTriggered, traitIdForOfficer } from './v3Traits.js';
 import { computeTacticDamage, computeTacticOdds, previewTacticForecast } from './v3TacticForecast.js';
+import { normalizeUnitCasualties } from './casualtyLedger.js';
 import type { Battle, BattleTile, BattleUnit, City, Command, CommandPreview, Officer, SimEvent, State, Transition, TroopType, Terrain } from './types.js';
 
 export const troopProfiles: Record<TroopType, { movement: number; terrainCosts: Record<Terrain, number>; attackRange: number }> = {
@@ -74,15 +75,9 @@ export function getTroopMatchup(attackerTroop: TroopType, defenderTroop: TroopTy
 function battleDraft(state: State) {
   const next = cloneState({ ...state, events: [] });
   for (const unit of next.battle?.units ?? []) {
-    if (typeof (unit as Partial<BattleUnit>).woundedTroops !== 'number') unit.woundedTroops = 0;
-    if (typeof (unit as Partial<BattleUnit>).killedTroops !== 'number') {
-      const baseline = unit.initialTroops ?? unit.maxTroops ?? unit.troops;
-      unit.killedTroops = Math.max(0, baseline - unit.troops);
-    }
-    // Older callers sometimes model a casualty by editing troops directly; treat that
-    // legacy deficit as recoverable wounded until a ledger entry is recorded.
-    const baseline = unit.initialTroops ?? unit.maxTroops ?? unit.troops;
-    if (unit.woundedTroops === 0 && unit.killedTroops === 0 && unit.troops < baseline) unit.woundedTroops = baseline - unit.troops;
+    const casualties = normalizeUnitCasualties(unit);
+    unit.woundedTroops = casualties.woundedTroops;
+    unit.killedTroops = casualties.killedTroops;
   }
   return next;
 }
@@ -98,7 +93,8 @@ export function applyBattleLoss(unit: BattleUnit, requested: number, cause: Batt
   return actualLoss;
 }
 function woundedBalance(unit: BattleUnit, baseline = unit.initialTroops ?? unit.maxTroops ?? unit.troops): number {
-  return unit.woundedTroops > 0 ? unit.woundedTroops : unit.killedTroops === 0 && unit.troops < baseline ? baseline - unit.troops : unit.woundedTroops;
+  const casualties = normalizeUnitCasualties(unit);
+  return Math.min(casualties.woundedTroops, Math.max(0, Number.isFinite(baseline) ? baseline - unit.troops : 0));
 }
 function transitionApplied(state: State, next: State, events: SimEvent[]): Transition { next.step += 1; next.events = state.events.concat(events); return { outcome: 'applied', state: next, eventLog: events }; }
 

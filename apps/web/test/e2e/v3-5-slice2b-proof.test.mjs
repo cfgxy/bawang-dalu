@@ -70,6 +70,31 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
     const atlas = game.get('atlas');
     const initialXuchang = await game.get('city-btn-city-001').boundingBox();
     assert.ok(initialXuchang && initialXuchang.x >= 0 && initialXuchang.y >= 40 && initialXuchang.x + initialXuchang.width <= 360 && initialXuchang.y + initialXuchang.height <= 760, `Xuchang not centered before Locate: ${JSON.stringify(initialXuchang)}`);
+    const xuchang = game.state.cities.find((city) => city.name === '许昌');
+    assert.ok(xuchang, '许昌 must exist in the national map');
+    await game.city(xuchang.id);
+    await game.page.waitForTimeout(40);
+    const rapidAtlas = await atlas.boundingBox();
+    assert.ok(rapidAtlas);
+    const rapidStart = { x: rapidAtlas.x + rapidAtlas.width * .35, y: rapidAtlas.y + rapidAtlas.height * .5 };
+    const rapidEnd = { x: rapidStart.x + 135, y: rapidStart.y };
+    if (browser === 'chromium') {
+      const cdp = await game.page.context().newCDPSession(game.page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [rapidStart] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [rapidEnd] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await cdp.detach();
+    } else {
+      await game.page.mouse.move(rapidStart.x, rapidStart.y);
+      await game.page.mouse.down();
+      await game.page.mouse.move(rapidEnd.x, rapidEnd.y, { steps: 1 });
+      await game.page.mouse.up();
+    }
+    await game.click('atlas-locate');
+    await game.page.waitForTimeout(250);
+    const locatedXuchang = await game.get(`city-btn-${xuchang.id}`).boundingBox();
+    assert.ok(locatedXuchang && locatedXuchang.x >= 0 && locatedXuchang.y >= 0 && locatedXuchang.x + locatedXuchang.width <= 360 && locatedXuchang.y + locatedXuchang.height <= 780,
+      `许昌 must remain fully in the 360x780 viewport after rapid locate: ${JSON.stringify(locatedXuchang)}`);
     const dragAtlas = async (axis, amount) => {
       const rect = await atlas.boundingBox();
       assert.ok(rect);

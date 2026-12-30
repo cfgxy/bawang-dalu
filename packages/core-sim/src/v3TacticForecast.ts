@@ -1,6 +1,7 @@
 import { tacticTierForIntellect } from './m1Formulas.js';
 import { officerCarryCap } from './nationalEconomy.js';
 import { hasTriggeredTrait, traitIdForOfficer } from './v3Traits.js';
+import { normalizeUnitCasualties } from './casualtyLedger.js';
 import type { Battle, BattleUnit, Command, State, TacticFactor, TacticForecast, Terrain } from './types.js';
 type Point = { x: number; y: number };
 const tacticIds = ['tactic-fire', 'tactic-flood', 'tactic-ambush', 'tactic-rockfall', 'tactic-disrupt', 'tactic-feint', 'tactic-rally', 'tactic-heal', 'tactic-repair'];
@@ -113,9 +114,10 @@ export function previewTacticForecast(state: State, command: Extract<Command, { 
   else if (target && distance(actor, target) > (data?.range ?? 0)) reason = 'invalid tactic';
   if (ally && (!target || target.factionId !== actor.factionId)) reason = 'invalid tactic target';
   else if (!ally && (!target || target.factionId === actor.factionId) && tacticId !== 'tactic-fire') reason = 'invalid tactic target';
-  const healMax = target ? target.maxTroops ?? target.initialTroops ?? target.troops : 0;
+  const normalized = target ? normalizeUnitCasualties(target) : undefined;
+  const healMax = normalized?.baseline ?? 0;
   const healRawCap = target ? Math.min(Math.ceil(healMax * ((actorOfficer.equipmentIds.some((id) => state.equipment.find((item) => item.id === id)?.category === 'aid') || actorOfficer.id === 'officer-096') ? .15 : .10)), 80) : 0;
-  const wounded = target && target.woundedTroops > 0 ? target.woundedTroops : target && (target.killedTroops ?? 0) === 0 ? Math.max(0, healMax - target.troops) : 0;
+  const wounded = normalized?.woundedTroops ?? 0;
   const recoverableWounded = target && tacticId === 'tactic-heal' ? Math.min(healRawCap, wounded, healMax - target.troops) : undefined;
   if (tacticId === 'tactic-heal' && target && (target.eliminated || target.troops <= 0 || (recoverableWounded ?? 0) <= 0)) reason = 'no wounded troops';
   else if (tacticId === 'tactic-rally' && target && target.stamina >= 100 && (target.morale ?? 80) >= 100 && target.statusEffects.some((value) => value.kind === 'rallied')) reason = 'target already rallied';

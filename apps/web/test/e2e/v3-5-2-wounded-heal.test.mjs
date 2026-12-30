@@ -128,14 +128,13 @@ test(`v3.5.2 real siege casualty, healing, and AI banner (${browser})`, { timeou
     damagedPlayer = game.state.battle.units.find((unit) => unit.id === damagedPlayer.id) ?? damagedPlayer;
 
     const untouched = game.state.battle.units.find((unit) => unit.factionId === game.playerFactionId && unit.troops > 0 && !unit.eliminated && unit.woundedTroops === 0 && !unit.acted);
-    if (untouched) {
-      await game.click(`unit-btn-${untouched.id}`);
-      await game.click(`tile-btn-${untouched.x}-${untouched.y}`);
-      assert.match(await game.get('float-action-item').innerText(), /无伤兵可救/);
-      assert.equal(await game.get('float-action-item').isDisabled(), true);
-      assert.match(await game.get('float-action-item').innerText(), /敷药 2\/2/);
-      await game.click('float-menu-close');
-    }
+    assert.ok(untouched, 'an uninjured unit is required to prove medicine is refused without wounded troops');
+    await game.click(`unit-btn-${untouched.id}`);
+    await game.click(`tile-btn-${untouched.x}-${untouched.y}`);
+    assert.match(await game.get('float-action-item').innerText(), /无伤兵可救/);
+    assert.equal(await game.get('float-action-item').isDisabled(), true);
+    assert.match(await game.get('float-action-item').innerText(), /敷药 2\/2/);
+    await game.click('float-menu-close');
 
     await game.click(`unit-btn-${damagedPlayer.id}`);
     await game.click(`tile-btn-${damagedPlayer.x}-${damagedPlayer.y}`);
@@ -171,16 +170,28 @@ test(`v3.5.2 real siege casualty, healing, and AI banner (${browser})`, { timeou
     assert.equal(await game.get('btn-close-ai-heal-banner').isVisible(), true);
     records.push(await proof(game.page, '02-battle-heal-vfx-and-banner-1280.png', { width: 1280, height: 720 }));
 
+    const assertCancelBounds = async (width, height) => {
+      await game.page.setViewportSize({ width, height });
+      const menuUnit = game.state.battle.units.find((unit) => unit.factionId === game.playerFactionId && unit.troops > 0 && !unit.eliminated);
+      assert.ok(menuUnit, `a living player unit must remain at ${width}x${height}`);
+      await game.click(`unit-btn-${menuUnit.id}`);
+      await game.click(`tile-btn-${menuUnit.x}-${menuUnit.y}`);
+      const cancel = game.get('float-action-cancel');
+      const cancelBox = await cancel.boundingBox();
+      assert.ok(cancelBox && cancelBox.x >= 0 && cancelBox.x + cancelBox.width <= width && cancelBox.y >= 0 && cancelBox.y + cancelBox.height <= height, `cancel button must fit ${width}x${height}`);
+      await game.click('float-menu-close');
+    };
     await game.page.setViewportSize({ width: 360, height: 780 });
     await banner.waitFor({ state: 'visible' });
     const mobileBanner = await banner.boundingBox();
     assert.ok(mobileBanner && mobileBanner.x >= 0 && mobileBanner.x + mobileBanner.width <= 360 && mobileBanner.y >= 0 && mobileBanner.y + mobileBanner.height <= 780);
     assert.equal(await game.get('battle-round').isVisible(), true);
+    await assertCancelBounds(360, 780);
     records.push(await proof(game.page, '03-battle-mobile-360-wounded-banner.png', { width: 360, height: 780 }));
 
-    await game.click('btn-close-ai-heal-banner');
-    await banner.waitFor({ state: 'hidden' });
+    await assertCancelBounds(1280, 720);
     await game.page.setViewportSize({ width: 844, height: 390 });
+    await banner.waitFor({ state: 'visible' });
     const menuUnit = game.state.battle.units.find((unit) => unit.factionId === game.playerFactionId && unit.troops > 0 && !unit.eliminated);
     assert.ok(menuUnit, 'a living player unit must remain for the mobile float menu check');
     await game.click(`unit-btn-${menuUnit.id}`);
@@ -188,8 +199,11 @@ test(`v3.5.2 real siege casualty, healing, and AI banner (${browser})`, { timeou
     const cancel = game.get('float-action-cancel');
     const cancelBox = await cancel.boundingBox();
     assert.ok(cancelBox && cancelBox.x >= 0 && cancelBox.x + cancelBox.width <= 844 && cancelBox.y >= 0 && cancelBox.y + cancelBox.height <= 390);
+    await game.click('float-menu-close');
+    const digestBeforeEscape = await game.digest();
     await game.page.keyboard.press('Escape');
     await banner.waitFor({ state: 'hidden' });
+    assert.equal(await game.digest(), digestBeforeEscape, 'closing the banner must not change the HUD digest');
     assert.equal(game.commands.at(-1)?.type, 'battleEndTurn', 'closing the banner must not submit a battle command');
     if (records.every(Boolean)) assert.equal(new Set(records.map((record) => record.sha256)).size, 3);
   });
