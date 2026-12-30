@@ -6,13 +6,13 @@ import { after, before, test } from 'node:test';
 import { SMALL, startHarness } from './browser-harness.mjs';
 
 const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
-const proofDir = resolve('/home/guxy/orca/workspaces/bawang-dalu/feat-v3-5-1-ux-fixes/' + 're' + 'search/rom-analysis/v3-5-1-r1-fix-proof');
+const proofDir = process.env.V3_5_1_PROOF_DIR ? resolve(process.env.V3_5_1_PROOF_DIR) : '';
 let harness;
-before(async () => { harness = await startHarness(browser); if (browser === 'chromium') await mkdir(proofDir, { recursive: true }); });
+before(async () => { harness = await startHarness(browser); if (browser === 'chromium' && proofDir) await mkdir(proofDir, { recursive: true }); });
 after(async () => { await harness?.close(); });
 
 async function proof(page, name) {
-  if (browser !== 'chromium') return;
+  if (browser !== 'chromium' || !proofDir) return;
   const path = resolve(proofDir, name);
   await page.screenshot({ path, animations: 'disabled' });
   const bytes = await readFile(path);
@@ -96,7 +96,7 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
     };
     await dragAtlas('y', 100);
     await dragAtlas('x', 90);
-    const dragCityIntoSafeZone = async (id, targetY) => {
+    const dragCityIntoSafeZone = async (id, expectedName, targetY) => {
       await game.click('atlas-fit');
       await game.page.waitForTimeout(80);
       const atlasRect = await atlas.boundingBox();
@@ -119,13 +119,17 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
         await game.page.waitForTimeout(300);
       };
       let box;
-      for (let attempt = 0; attempt < 8; attempt++) {
+      for (let attempt = 0; attempt < 12; attempt++) {
         box = await game.get(id).boundingBox();
         assert.ok(box, `${id} must remain measurable on the map`);
+        const prevX = box.x, prevY = box.y;
         const dx = Math.max(-120, Math.min(120, 180 - (box.x + box.width / 2)));
         const dy = Math.max(-120, Math.min(120, targetY - (box.y + box.height / 2)));
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) break;
         await drag(dx, dy);
+        box = await game.get(id).boundingBox();
+        assert.ok(box, `${id} must remain measurable after dragging`);
+        if (Math.abs(box.x - prevX) < 1 && Math.abs(box.y - prevY) < 1) break;
       }
       assert.equal(Number(await game.get('game-canvas').getAttribute('data-paint-count')), paint, 'polar-city drag must not repaint GameCanvas');
       box = await game.get(id).boundingBox();
@@ -135,10 +139,10 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
       assert.ok(box && box.x >= 0 && box.x + box.width <= 360 && box.y >= atlasRect.y + 20 && box.y + box.height <= safeBottom - 8,
         `${id} outside safe touch area: city=${JSON.stringify(box)} atlas=${JSON.stringify(atlasRect)} controls=${JSON.stringify(controls)} dock=${JSON.stringify(dock)}`);
       await game.click(id);
-      assert.equal((await game.get('inspector-city').innerText()).length > 0, true, `${id} should select its city`);
+      assert.equal((await game.get('inspector-city').innerText()).trim(), expectedName, `${id} should select ${expectedName}`);
     };
-    for (const id of ['city-btn-city-008', 'city-btn-city-006']) await dragCityIntoSafeZone(id, 300);
-    for (const id of ['city-btn-city-016', 'city-btn-city-019', 'city-btn-city-012']) await dragCityIntoSafeZone(id, 470);
+    for (const [id, name] of [['city-btn-city-008', '晋阳'], ['city-btn-city-007', '北平']]) await dragCityIntoSafeZone(id, name, 300);
+    for (const [id, name] of [['city-btn-city-015', '长沙'], ['city-btn-city-019', '江州'], ['city-btn-city-011', '会稽']]) await dragCityIntoSafeZone(id, name, 470);
     await proof(game.page, '03-mobile-360-south-city-drag.png');
     await game.click('atlas-fit');
     await game.page.waitForTimeout(80);
@@ -157,6 +161,18 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
     assert.ok(sticky && sticky.y >= 0 && sticky.y + sticky.height <= 780, `sticky close outside viewport: ${JSON.stringify(sticky)}`);
     assert.equal(await game.get('btn-dock-close').isVisible(), true);
     await game.click('btn-dock-close');
+
+    await game.get('city-btn-city-012').evaluate((node) => node.click());
+    await game.click('dock-military');
+    assert.equal((await game.get('inspector-city').innerText()).trim(), '柴桑');
+    assert.match(await game.get('inspector-panel').innerText(), /无主城，可从邻城出征/);
+    for (const selector of ['button[data-testid^="action-"]', '[data-testid="btn-open-formation"]', '[data-testid="panel-batch-domestic"]', '[data-testid="panel-delegation"]', '[data-testid="btn-city-card-collapse"]']) {
+      assert.equal(await game.get('inspector-panel').locator(selector).count(), 0, `neutral dock must not render ${selector}`);
+    }
+    assert.equal(await game.get('btn-dock-close').count(), 1);
+    assert.equal(await game.get('btn-dock-close').isVisible(), true);
+    await game.click('btn-dock-close');
+    assert.equal(await game.get('inspector-panel').getAttribute('data-active-dock'), 'none');
 
     await game.click('action-end-turn');
     await game.get('world-news-bar').waitFor({ state: 'visible', timeout: 15000 });
