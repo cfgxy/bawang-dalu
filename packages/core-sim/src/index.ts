@@ -2,6 +2,7 @@ import { drawUint32, seedPrng } from './prng.js';
 import type { Command, RuleMode, State, Transition, CommandPreview, SimEvent } from './types.js';
 import { cloneState, dispatchStrategicCommand, previewStrategicCommand } from './strategic.js';
 import { dispatchBattleCommand, previewBattleCommand, computeReachableTiles, settleBattle } from './battle.js';
+import { normalizeUnitCasualties } from './casualtyLedger.js';
 
 export * from './prng.js';
 export * from './types.js';
@@ -77,8 +78,20 @@ export function transition(state: State, command: Command): Transition {
 export function dispatchCommand(state: State, command: Command): Transition {
   if (command?.type === 'cancel') return { outcome: 'cancelled', state, eventLog: [] };
   if (command.type === 'undoLastCommand') return dispatchStrategicCommand(state, command);
-  const result = state.phase === 'battle' || command.type.startsWith('battle') ? dispatchBattleCommand(state, command)
-    : command.type === 'sample' ? transition(state, command) : dispatchStrategicCommand(state, command);
+  let dispatchState = state;
+  if (state.battle && state.battle.units.some((unit) => Number.isNaN(unit.troops) || Number.isNaN(unit.maxTroops)
+    || Number.isNaN(unit.woundedTroops) || Number.isNaN(unit.killedTroops))) {
+    dispatchState = cloneState(state);
+    for (const unit of dispatchState.battle?.units ?? []) {
+      const normalized = normalizeUnitCasualties(unit);
+      unit.troops = normalized.troops;
+      unit.maxTroops = normalized.maxTroops;
+      unit.woundedTroops = normalized.woundedTroops;
+      unit.killedTroops = normalized.killedTroops;
+    }
+  }
+  const result = dispatchState.phase === 'battle' || command.type.startsWith('battle') ? dispatchBattleCommand(dispatchState, command)
+    : command.type === 'sample' ? transition(dispatchState, command) : dispatchStrategicCommand(dispatchState, command);
   return result;
 }
 

@@ -115,11 +115,11 @@ export function previewTacticForecast(state: State, command: Extract<Command, { 
   if (ally && (!target || target.factionId !== actor.factionId)) reason = 'invalid tactic target';
   else if (!ally && (!target || target.factionId === actor.factionId) && tacticId !== 'tactic-fire') reason = 'invalid tactic target';
   const normalized = target ? normalizeUnitCasualties(target) : undefined;
-  const healMax = normalized?.baseline ?? 0;
+  const healMax = normalized?.maxTroops ?? 0;
   const healRawCap = target ? Math.min(Math.ceil(healMax * ((actorOfficer.equipmentIds.some((id) => state.equipment.find((item) => item.id === id)?.category === 'aid') || actorOfficer.id === 'officer-096') ? .15 : .10)), 80) : 0;
   const wounded = normalized?.woundedTroops ?? 0;
-  const recoverableWounded = target && tacticId === 'tactic-heal' ? Math.min(healRawCap, wounded, healMax - target.troops) : undefined;
-  if (tacticId === 'tactic-heal' && target && (target.eliminated || target.troops <= 0 || (recoverableWounded ?? 0) <= 0)) reason = 'no wounded troops';
+  const recoverableWounded = target && tacticId === 'tactic-heal' ? Math.min(healRawCap, wounded, Math.max(0, healMax - (normalized?.troops ?? 0))) : undefined;
+  if (tacticId === 'tactic-heal' && target && (target.eliminated || (normalized?.troops ?? 0) <= 0 || (recoverableWounded ?? 0) <= 0)) reason = 'no wounded troops';
   else if (tacticId === 'tactic-rally' && target && target.stamina >= 100 && (target.morale ?? 80) >= 100 && target.statusEffects.some((value) => value.kind === 'rallied')) reason = 'target already rallied';
   else if (tacticId === 'tactic-repair' && target?.statusEffects.some((value) => value.kind === 'fortified') && !(battle.type === 'siege' && actor.factionId === battle.defenderFactionId && (battle.gates ?? []).some((gate) => gate.gateHp < gate.maxGateHp && distance(actor, gate) <= 2))) reason = 'target already fortified';
   else if (tacticId === 'tactic-fire' && (!targetPoint || !tile(battle, targetPoint))) reason = 'invalid fire target';

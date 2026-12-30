@@ -35,6 +35,18 @@ export function activeFactionId(state: State): string {
   return state.battle?.activeFactionId ?? state.activeFactionId;
 }
 
+export function battleIdentity(state: State | undefined): string | null {
+  const battle = state?.phase === 'battle' ? state.battle : null;
+  if (!battle) return null;
+  return JSON.stringify({
+    id: battle.id,
+    targetCityId: battle.targetCityId,
+    attackerFactionId: battle.attackerFactionId,
+    defenderFactionId: battle.defenderFactionId,
+    units: battle.units.map(({ id, initialTroops, factionId, officerId }) => [id, initialTroops, factionId, officerId]),
+  });
+}
+
 function endingFrom(state: State): Ending | null {
   if (!state.ended) return null;
   const ending = state.events.find((entry) => entry.type === 'event-unification-ending' || entry.type === 'event-defeat-ending');
@@ -124,6 +136,42 @@ export function runAiUntilPlayer(session: Session, storage?: StorageAdapter): Se
 }
 
 export type AiHealSummary = { officerName: string; recovered: number; healingItems: number; maxHealingItems: number; tactic: boolean };
+
+function extractAiHealEntries(events: readonly SimEvent[], state: State): AiHealSummary[] {
+  const playerId = state.factions.find(({ player }) => player)?.id;
+  const result: AiHealSummary[] = [];
+  for (const entry of events) {
+    const recovered = typeof entry.recovered === 'number' && Number.isFinite(entry.recovered) ? entry.recovered : 0;
+    const item = entry.type === 'event-item-use' && recovered > 0;
+    const tactic = entry.type === 'event-tactic-resolve' && entry.tacticId === 'tactic-heal' && recovered > 0;
+    if (!item && !tactic) continue;
+    const unitId = typeof entry.unitId === 'string' ? entry.unitId : typeof entry.targetUnitId === 'string' ? entry.targetUnitId : undefined;
+    const unit = unitId ? state.battle?.units.find((candidate) => candidate.id === unitId) : undefined;
+    if (!unit || unit.factionId === playerId) continue;
+    const officer = unit.officerId ? state.officers.find((candidate) => candidate.id === unit.officerId) : undefined;
+    result.push({
+      officerName: officer?.name ?? '敌军将领', recovered,
+      healingItems: typeof entry.healingItems === 'number' ? entry.healingItems : unit.healingItems ?? 0,
+      maxHealingItems: typeof entry.maxHealingItems === 'number' ? entry.maxHealingItems : unit.maxHealingItems ?? 2,
+      tactic,
+    });
+  }
+  return result;
+}
+
+export function resolveNextAiHealSummary(
+  current: readonly AiHealSummary[], previousState: State | undefined, nextState: State,
+  events: readonly SimEvent[], options?: { enemyTurnResolved?: boolean },
+): AiHealSummary[] {
+  if (!nextState.battle || nextState.phase !== 'battle') return [];
+  const heals = extractAiHealEntries(events, nextState);
+  if (battleIdentity(previousState) !== battleIdentity(nextState)) return heals;
+  if (heals.length > 0) return heals;
+  if (options?.enemyTurnResolved || previousState?.battle?.round !== nextState.battle.round
+    || (previousState?.battle?.activeFactionId !== nextState.battle.activeFactionId
+      && nextState.battle.activeFactionId === nextState.factions.find(({ player }) => player)?.id)) return [];
+  return [...current];
+}
 
 export function runAiUntilPlayerWithSummary(session: Session, storage?: StorageAdapter): { session: Session; heals: AiHealSummary[] } {
   let next = session;

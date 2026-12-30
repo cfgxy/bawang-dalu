@@ -147,3 +147,28 @@ test('legacy units with missing casualty fields never produce NaN or recover kil
   assert.equal(tactic.reason, 'no wounded troops');
   assert.equal(Number.isNaN(tactic.state.battle.units.find((unit) => unit.id === target.id).troops), false);
 });
+
+test('corrupt NaN troop counts are normalized in heal previews and dispatch', () => {
+  const state = openBattle();
+  const caster = state.battle.units[0];
+  const target = state.battle.units[1];
+  const officer = state.officers.find((entry) => entry.id === caster.officerId);
+  officer.tacticIds = [...new Set([...officer.tacticIds, 'tactic-heal'])];
+  officer.baseAttributes.intellect = 100;
+  caster.acted = false;
+  target.factionId = caster.factionId;
+  target.x = caster.x + 1;
+  target.y = caster.y;
+  target.troops = Number.NaN;
+  target.woundedTroops = 5;
+  target.killedTroops = 0;
+  const forecast = previewTacticForecast(state, { type: 'battleUseTactic', unitId: caster.id, targetUnitId: target.id, tacticId: 'tactic-heal' });
+  assert.equal(forecast.valid, false);
+  assert.ok(Number.isFinite(forecast.recoverableWounded ?? 0));
+  const item = previewCommand(state, { type: 'battleUseItem', unitId: target.id, itemKind: 'medicine' });
+  assert.equal(item.valid, false);
+  assert.equal(item.reason, 'no wounded troops');
+  const tactic = dispatchCommand(state, { type: 'battleUseTactic', unitId: caster.id, targetUnitId: target.id, tacticId: 'tactic-heal' });
+  assert.equal(tactic.outcome, 'invalid');
+  assert.ok(tactic.state.battle.units.every((unit) => Number.isFinite(unit.troops)));
+});

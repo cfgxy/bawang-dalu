@@ -5,7 +5,7 @@ import {
 } from '@bawang-dalu/core-sim';
 import {
   SAVE_SLOT, canRunAi, importSession, loadSession, previewSessionCommand, replayCommandLog,
-  runAi, runCommand, saveSession, startSession,
+  resolveNextAiHealSummary, runAi, runCommand, saveSession, startSession,
 } from '../../build/test/controller.js';
 
 const player = 'faction-001';
@@ -18,6 +18,16 @@ const strike = { type: 'battleAttack', attackerUnitId: 'unit-attacker', defender
 const challenge = { type: 'battleChallengeDuel', challengerUnitId: 'unit-attacker', challengedUnitId: 'unit-defender' };
 const endBattleTurn = { type: 'battleEndTurn' };
 const last = (session) => session.eventLog.at(-1);
+
+test('AI heal summary resolver preserves, clears, and isolates battle banners', () => {
+  const battle = runCommand(startSession('classic', 11), field).state;
+  const current = [{ officerName: '敌将', recovered: 30, healingItems: 1, maxHealingItems: 2, tactic: false }];
+  assert.deepEqual(resolveNextAiHealSummary(current, battle, { ...battle }, []), current);
+  assert.deepEqual(resolveNextAiHealSummary(current, battle, { ...battle }, [], { enemyTurnResolved: true }), []);
+  assert.deepEqual(resolveNextAiHealSummary(current, battle, { ...battle, phase: 'strategic', battle: null }, [], {}), []);
+  const newBattle = { ...battle, battle: { ...battle.battle, id: `${battle.battle.id}-next` } };
+  assert.deepEqual(resolveNextAiHealSummary(current, battle, newBattle, []), []);
+});
 
 function memoryStorage() {
   const map = new Map();

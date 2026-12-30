@@ -76,6 +76,8 @@ function battleDraft(state: State) {
   const next = cloneState({ ...state, events: [] });
   for (const unit of next.battle?.units ?? []) {
     const casualties = normalizeUnitCasualties(unit);
+    unit.troops = casualties.troops;
+    unit.maxTroops = casualties.maxTroops;
     unit.woundedTroops = casualties.woundedTroops;
     unit.killedTroops = casualties.killedTroops;
   }
@@ -91,10 +93,6 @@ export function applyBattleLoss(unit: BattleUnit, requested: number, cause: Batt
   unit.woundedTroops += woundedDelta;
   unit.killedTroops += actualLoss - woundedDelta;
   return actualLoss;
-}
-function woundedBalance(unit: BattleUnit, baseline = unit.initialTroops ?? unit.maxTroops ?? unit.troops): number {
-  const casualties = normalizeUnitCasualties(unit);
-  return Math.min(casualties.woundedTroops, Math.max(0, Number.isFinite(baseline) ? baseline - unit.troops : 0));
 }
 function transitionApplied(state: State, next: State, events: SimEvent[]): Transition { next.step += 1; next.events = state.events.concat(events); return { outcome: 'applied', state: next, eventLog: events }; }
 
@@ -641,11 +639,12 @@ function tacticPlan(state: State, command: Extract<Command, { type: 'battleUseTa
     if (tier < (required[data.id] ?? 1)) return { reason: 'insufficient tactic tier' } as const;
     if (data.id === 'tactic-rockfall' && terrain !== 'mountain' || data.id === 'tactic-ambush' && terrain !== 'mountain' && terrain !== 'forest') return { reason: 'invalid tactic terrain' } as const;
     if (data.id === 'tactic-heal') {
-      const maxTroops = target.maxTroops ?? target.initialTroops ?? target.troops;
+      const normalized = normalizeUnitCasualties(target);
+      const maxTroops = normalized.maxTroops;
       const hasMedkit = Boolean(actor.officerId && state.officers.find(({ id }) => id === actor.officerId)?.equipmentIds.some((id) => state.equipment.find((item) => item.id === id)?.category === 'aid'));
       const rawCap = Math.min(Math.ceil(maxTroops * (hasMedkit || actor.officerId === 'officer-096' ? .15 : .10)), 80);
-      const recovered = Math.min(rawCap, woundedBalance(target, maxTroops), maxTroops - target.troops);
-      if (target.eliminated || target.troops <= 0 || woundedBalance(target, maxTroops) <= 0 || recovered <= 0) return { reason: 'no wounded troops' } as const;
+      const recovered = Math.min(rawCap, normalized.woundedTroops, Math.max(0, maxTroops - normalized.troops));
+      if (target.eliminated || normalized.troops <= 0 || normalized.woundedTroops <= 0 || recovered <= 0) return { reason: 'no wounded troops' } as const;
     }
     if (data.id === 'tactic-rally' && target.stamina >= 100 && (target.morale ?? 80) >= 100 && target.statusEffects.some((status) => status.kind === 'rallied')) return { reason: 'target already rallied' } as const;
     if (data.id === 'tactic-repair' && target.statusEffects.some((status) => status.kind === 'fortified') && !(battle.type === 'siege' && actor.factionId === battle.defenderFactionId && (battle.gates ?? []).some((gate) => gate.gateHp < gate.maxGateHp && manhattan(actor, gate) <= 2))) return { reason: 'target already fortified' } as const;
@@ -695,11 +694,12 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
 
     else target.statusEffects = [...target.statusEffects.filter((status) => status.kind !== kind), effect];
     if (plan.data.id === 'tactic-heal') {
-      const maxTroops = target.maxTroops ?? target.initialTroops ?? target.troops;
+      const normalized = normalizeUnitCasualties(target);
+      const maxTroops = normalized.maxTroops;
       const hasMedkit = Boolean(actor.officerId && next.officers.find(({ id }) => id === actor.officerId)?.equipmentIds.some((id) => next.equipment.find((item) => item.id === id)?.category === 'aid'));
       const hasBoost = actor.officerId === 'officer-096' || hasMedkit;
       const rawCap = Math.min(Math.ceil(maxTroops * (hasBoost ? .15 : .10)), 80);
-      recovered = Math.min(rawCap, woundedBalance(target, maxTroops), maxTroops - target.troops);
+      recovered = Math.min(rawCap, normalized.woundedTroops, Math.max(0, maxTroops - normalized.troops));
       target.troops += recovered;
       target.woundedTroops -= recovered;
       if (actor.officerId && traitIdForOfficer(actor.officerId) === 'rejuvenate'
@@ -740,7 +740,7 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
   const events: SimEvent[] = success ? [] : [event(state, 'event-legal-attempt-failed')];
   events.push(...v3FireEvents);
   events.push(...tacticEliminationEvents);
-  events.push(event(state, 'event-tactic-resolve', { success, damage, ...(plan.data.id === 'tactic-heal' ? { recovered, woundedTroops: target.woundedTroops, killedTroops: target.killedTroops } : {}) }));
+  events.push(event(state, 'event-tactic-resolve', { success, damage, ...(plan.data.id === 'tactic-heal' ? { unitId: target.id, targetUnitId: target.id, tacticId: plan.data.id, recovered, woundedTroops: target.woundedTroops, killedTroops: target.killedTroops } : {}) }));
   events.push(...maybeSettle(next).events);
   return transitionApplied(state, next, events);
 }
@@ -749,10 +749,11 @@ function itemPlan(state: State, command: Extract<Command, { type: 'battleUseItem
   const battle = state.battle;
   const unit = getUnit(state, command.unitId);
   if (!battle || command.itemKind && command.itemKind !== 'medicine' || !unit || unit.factionId !== battle.activeFactionId || unit.troops <= 0 || unit.eliminated || unit.acted || (unit.healingItems ?? 0) <= 0) return { reason: 'invalid item use' } as const;
-  const maxTroops = unit.maxTroops ?? unit.initialTroops ?? unit.troops;
-  const rawHealCap = Math.min(maxTroops - unit.troops, Math.max(35, Math.ceil(maxTroops * .28)));
-  const recovered = Math.min(rawHealCap, woundedBalance(unit, maxTroops), maxTroops - unit.troops);
-  if (unit.eliminated || unit.troops <= 0 || woundedBalance(unit, maxTroops) <= 0 || recovered <= 0) return { reason: 'no wounded troops' } as const;
+  const normalized = normalizeUnitCasualties(unit);
+  const maxTroops = normalized.maxTroops;
+  const rawHealCap = Math.min(Math.max(0, maxTroops - normalized.troops), Math.max(35, Math.ceil(maxTroops * .28)));
+  const recovered = Math.min(rawHealCap, normalized.woundedTroops, Math.max(0, maxTroops - normalized.troops));
+  if (unit.eliminated || normalized.troops <= 0 || normalized.woundedTroops <= 0 || recovered <= 0) return { reason: 'no wounded troops' } as const;
   return { maxTroops, recovered } as const;
 }
 

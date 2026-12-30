@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
 import type { Command, GameOptions, GameRules, RuleMode, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
 import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
-import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, runAi, runAiUntilPlayerWithSummary, runCommand, saveSession, startSession, type AiHealSummary } from './controller.js';
+import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, resolveNextAiHealSummary, runAi, runAiUntilPlayerWithSummary, runCommand, saveSession, startSession, type AiHealSummary } from './controller.js';
 import { buildMonthlyBriefing } from './briefing.js';
 import { buildRecentChronicle, extractTurnWorldNews, type WorldNews } from './worldNews.js';
 import { buildEndingChronicle, formatChronicleText } from './chronicle.js';
@@ -41,18 +41,6 @@ const eventCues: Record<string, SoundCue> = {
 };
 type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: AiScope) => void };
 type Drawer = 'load' | 'dashboard' | 'tutorial' | 'help' | 'codex';
-
-function battleIdentity(state: Session['state'] | undefined): string | null {
-  const battle = state?.phase === 'battle' ? state.battle : null;
-  if (!battle) return null;
-  return JSON.stringify({
-    id: battle.id,
-    targetCityId: battle.targetCityId,
-    attackerFactionId: battle.attackerFactionId,
-    defenderFactionId: battle.defenderFactionId,
-    units: battle.units.map(({ id, initialTroops, factionId, officerId }) => [id, initialTroops, factionId, officerId]),
-  });
-}
 
 function Layout({ stage, panel, panelOpen = false, activeDock = null, cityCardCollapsed = false }: { stage: ReactNode; panel: ReactNode; panelOpen?: boolean; activeDock?: string | null; cityCardCollapsed?: boolean }) {
   return <div className="layout"><section className="stage" aria-label="地图">{stage}</section>
@@ -302,7 +290,7 @@ export function App() {
     if (result.ok) { setLoadResult(null); initialize(result.session); }
     else { setSession(result.session); setLoadResult(result); sound.play('illegalBuzz'); }
   }
-  function commit(next: Session, cueOverride?: SoundCue, heals: AiHealSummary[] = []) {
+  function commit(next: Session, cueOverride?: SoundCue, heals: AiHealSummary[] = [], options?: { enemyTurnResolved?: boolean }) {
     // Use the last meaningful cue in a burst, rather than overlapping all skipped actions.
     const addedEvents = next.eventLog.slice(session?.eventLog.length ?? 0);
     const cue = addedEvents.reverse().find(({ type }) => Object.hasOwn(eventCues, type));
@@ -314,11 +302,7 @@ export function App() {
     else if (addedEvents.some(({ type }) => type === 'event-legal-attempt-failed') || addedEvents.some(({ type, success }) => type === 'event-tactic-resolve' && success === false)) sound.play('tacticMiss');
     else if (cue) sound.play(eventCues[cue.type]!);
     if (next.ending || next.state.battle?.pendingDuel) closeDrawer();
-    const previousBattle = battleIdentity(session?.state);
-    const nextBattle = battleIdentity(next.state);
-    if (!nextBattle) setAiHealSummary([]);
-    else if (previousBattle !== nextBattle) setAiHealSummary(heals);
-    else if (heals.length) setAiHealSummary(heals);
+    setAiHealSummary(resolveNextAiHealSummary(aiHealSummary, session?.state, next.state, addedEvents, options));
     setSession(next);
   }
   function changeManualAi(enabled: boolean) {
@@ -365,16 +349,15 @@ export function App() {
     const resolvedResult = auto ? runAiUntilPlayerWithSummary(next, browserStorage) : { session: next, heals: [] as AiHealSummary[] };
     const resolved = resolvedResult.session;
     if (command.type === 'endFactionTurn') setWorldNews(extractTurnWorldNews(resolved.state, resolved.eventLog, session.eventLog.length));
-    commit(resolved, cue, resolvedResult.heals);
-    if (command.type === 'battleEndTurn' && !resolvedResult.heals.length) setAiHealSummary([]);
+    commit(resolved, cue, resolvedResult.heals, { enemyTurnResolved: auto && (command.type === 'battleEndTurn' || command.type === 'endFactionTurn') });
   }
   function onAi(scope: AiScope) {
     if (!session) return;
     setFeedback(null);
     setSequence(null);
     setFinalBattleHold(null);
-    if (scope === 'all') { const result = runAiUntilPlayerWithSummary(session, browserStorage); commit(result.session, undefined, result.heals); }
-    else commit(runAi(session, scope, browserStorage));
+    if (scope === 'all') { const result = runAiUntilPlayerWithSummary(session, browserStorage); commit(result.session, undefined, result.heals, { enemyTurnResolved: true }); }
+    else commit(runAi(session, scope, browserStorage), undefined, [], { enemyTurnResolved: true });
   }
   const active = state?.factions.find((item) => item.id === activeFactionId(state));
   let settlementIndex = (session?.eventLog.length ?? 0) - 1;
