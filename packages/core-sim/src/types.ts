@@ -45,7 +45,7 @@ export interface Equipment { id: string; name: string; category: 'weapon' | 'arm
 export interface Tactic { id: string; name: string; category: 'control' | 'support'; range: number; staminaCost: number; effect?: StatusEffect['kind']; }
 export interface Edge { id: string; from: string; to: string; transitLoss: number; routeKind?: RouteKind; corridor?: string; }
 export interface BattleTile { x: number; y: number; terrain: Terrain; surface?: string; fuel?: 0 | 1 | 2 | 3; structure?: string | null; burnState?: 'dry' | 'burning' | 'charred'; ttl?: number; bornRound?: number | null; rootId?: string | null; spent?: boolean; wetThrough?: number | null; hasWarehouse?: boolean; warehouseDetonated?: boolean; }
-export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; stamina: number; morale?: number; initialTroops?: number; damageDealt?: number; tacticSuccesses?: number; acted: boolean; statusEffects: StatusEffect[]; eliminated?: boolean; fate?: 'captured' | 'dead' | 'routed'; maxTroops?: number; weaponDurability?: number; maxDurability?: number; healingItems?: number; maxHealingItems?: number; }
+export interface BattleUnit { id: string; officerId: string | null; factionId: string | null; x: number; y: number; troops: number; woundedTroops: number; killedTroops: number; stamina: number; morale?: number; initialTroops?: number; damageDealt?: number; tacticSuccesses?: number; acted: boolean; statusEffects: StatusEffect[]; eliminated?: boolean; fate?: 'captured' | 'dead' | 'routed'; maxTroops?: number; weaponDurability?: number; maxDurability?: number; healingItems?: number; maxHealingItems?: number; }
 export interface PendingDuel { challengerUnitId: string; challengedUnitId: string; }
 export interface ActiveDuel {
   round: number; maxRounds: number; challengerId: string; defenderId: string;
@@ -116,13 +116,14 @@ export type Command =
   | { type: 'battleRetreat'; unitId?: string }
   | { type: 'battleEndTurn' };
 export interface Transition { outcome: 'applied' | 'invalid' | 'cancelled'; state: State; eventLog: SimEvent[]; reason?: string; }
-export interface CommandPreview { valid: boolean; reason?: string; damageBounds?: { min: number; max: number }; successProbability?: number; reachable?: Array<{ x: number; y: number }>; chainAssists?: string[]; }
+export interface CommandPreview { valid: boolean; reason?: string; damageBounds?: { min: number; max: number }; successProbability?: number; reachable?: Array<{ x: number; y: number }>; chainAssists?: string[]; recoverableWounded?: number; }
 export interface TacticFactor { key: string; label: string; delta: number; }
 export interface TacticForecast {
   valid: boolean; reason?: string; chance: number | null; factors: TacticFactor[];
   damageBounds: { min: number; max: number } | null; effectSummary: string;
   staminaCost: number; staminaAfter: number; consumesAction: boolean;
   fireSpreadRisk?: { affectedTiles: number; threatensWarehouse: boolean; threatensFriendly: boolean };
+  recoverableWounded?: number;
   triggeredTraits: string[];
 }
 export interface ValidationResult { valid: boolean; errors: string[]; }

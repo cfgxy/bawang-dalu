@@ -36,8 +36,12 @@ export function chooseNationalBattleCommand(state: State): Command | undefined {
   if(!actors.length)return undefined;
   const fires=battle.tiles.filter((tile)=>tile.burnState==='burning').sort((a,b)=>Number(b.hasWarehouse)-Number(a.hasWarehouse)||a.y*9+a.x-(b.y*9+b.x));
   const legal=(command:Command)=>previewCommand(state,command).valid;
-  const injured = actors.filter((unit) => (unit.healingItems ?? 0) > 0 && unit.maxTroops !== undefined && unit.troops < unit.maxTroops * .45)
-    .map((unit) => ({ command: { type: 'battleUseItem' as const, unitId: unit.id, itemKind: 'medicine' as const }, score: 240 - unit.troops }));
+  const injured = actors.filter((unit) => (unit.healingItems ?? 0) > 0 && unit.maxTroops !== undefined && unit.woundedTroops >= 25 && unit.troops < unit.maxTroops * .45)
+    .map((unit) => {
+      const rawHealCap = Math.min(unit.maxTroops! - unit.troops, Math.max(35, Math.ceil(unit.maxTroops! * .28)));
+      const recoverable = Math.min(rawHealCap, unit.woundedTroops, unit.maxTroops! - unit.troops);
+      return { command: { type: 'battleUseItem' as const, unitId: unit.id, itemKind: 'medicine' as const }, score: recoverable };
+    });
   if (injured.sort((a, b) => b.score - a.score || a.command.unitId.localeCompare(b.command.unitId)).some((candidate) => legal(candidate.command))) {
     return injured.sort((a, b) => b.score - a.score || a.command.unitId.localeCompare(b.command.unitId)).find((candidate) => legal(candidate.command))!.command;
   }

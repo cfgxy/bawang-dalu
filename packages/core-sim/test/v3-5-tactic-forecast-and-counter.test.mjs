@@ -52,7 +52,7 @@ test('support tactics are deterministic on useful targets and reject no-op targe
   }
   const ally = state.battle.units.find((item) => item.id === 'ally');
   ally.troops = 500;
-  assert.equal(previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'ally', tacticId: 'tactic-heal' }).reason, 'unit already at full strength');
+  assert.equal(previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'ally', tacticId: 'tactic-heal' }).reason, 'no wounded troops');
   ally.stamina = 100; ally.morale = 100; ally.statusEffects = [{ kind: 'rallied', remainingRounds: 1 }];
   assert.equal(previewTacticForecast(state, { type: 'battleUseTactic', unitId: 'caster', targetUnitId: 'ally', tacticId: 'tactic-rally' }).reason, 'target already rallied');
   ally.statusEffects = [{ kind: 'fortified', remainingRounds: 1 }]; state.battle.gates[0].gateHp = state.battle.gates[0].maxGateHp;

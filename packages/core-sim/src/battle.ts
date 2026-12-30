@@ -71,7 +71,35 @@ export function getTroopMatchup(attackerTroop: TroopType, defenderTroop: TroopTy
 }
 
 
-function battleDraft(state: State) { return cloneState({ ...state, events: [] }); }
+function battleDraft(state: State) {
+  const next = cloneState({ ...state, events: [] });
+  for (const unit of next.battle?.units ?? []) {
+    if (typeof (unit as Partial<BattleUnit>).woundedTroops !== 'number') unit.woundedTroops = 0;
+    if (typeof (unit as Partial<BattleUnit>).killedTroops !== 'number') {
+      const baseline = unit.initialTroops ?? unit.maxTroops ?? unit.troops;
+      unit.killedTroops = Math.max(0, baseline - unit.troops);
+    }
+    // Older callers sometimes model a casualty by editing troops directly; treat that
+    // legacy deficit as recoverable wounded until a ledger entry is recorded.
+    const baseline = unit.initialTroops ?? unit.maxTroops ?? unit.troops;
+    if (unit.woundedTroops === 0 && unit.killedTroops === 0 && unit.troops < baseline) unit.woundedTroops = baseline - unit.troops;
+  }
+  return next;
+}
+export type BattleLossCause = 'combat' | 'fire' | 'attrition';
+export function applyBattleLoss(unit: BattleUnit, requested: number, cause: BattleLossCause): number {
+  const actualLoss = Math.max(0, Math.min(Math.floor(requested), unit.troops));
+  if (actualLoss <= 0 || unit.eliminated) return 0;
+  const woundedRate = cause === 'fire' ? 0.25 : 0.40;
+  const woundedDelta = Math.min(actualLoss, Math.floor(actualLoss * woundedRate));
+  unit.troops -= actualLoss;
+  unit.woundedTroops += woundedDelta;
+  unit.killedTroops += actualLoss - woundedDelta;
+  return actualLoss;
+}
+function woundedBalance(unit: BattleUnit, baseline = unit.initialTroops ?? unit.maxTroops ?? unit.troops): number {
+  return unit.woundedTroops > 0 ? unit.woundedTroops : unit.killedTroops === 0 && unit.troops < baseline ? baseline - unit.troops : unit.woundedTroops;
+}
 function transitionApplied(state: State, next: State, events: SimEvent[]): Transition { next.step += 1; next.events = state.events.concat(events); return { outcome: 'applied', state: next, eventLog: events }; }
 
 function tileKey({ x, y }: Point) { return `${x},${y}`; }
@@ -411,12 +439,13 @@ function settleCityAndOfficerPlacement(state: State, battle: Battle, target: Cit
       target.stationedOfficers = target.stationedOfficers.filter((id) => id !== officerId);
       const retreat = adjacentFriendlyCity(state, target.id, officer.factionId);
       const synthetic: BattleUnit = { id: `retreat-${officerId}`, officerId, factionId: officer.factionId, x: 0, y: 0,
-        troops: defenderRetreatId ? Math.max(0, officer.troops - 15) : officer.troops, stamina: officer.stamina, acted: false, statusEffects: [] };
+        troops: officer.troops, woundedTroops: 0, killedTroops: 0, stamina: officer.stamina, acted: false, statusEffects: [] };
+      if (defenderRetreatId) applyBattleLoss(synthetic, 15, 'attrition');
       moveOfficer(synthetic, retreat?.id ?? null, retreat ? 'stationed' : 'captured');
     }
   } else {
     for (const unit of attackers) {
-      unit.troops = Math.max(0, unit.troops - Math.ceil(unit.troops * .15));
+      applyBattleLoss(unit, Math.ceil(unit.troops * .15), 'attrition');
       if (source.factionId === battle.attackerFactionId) moveOfficer(unit, source.id, 'stationed');
       else moveOfficer(unit, null, 'captured');
     }
@@ -446,10 +475,14 @@ function settle(state: State, attackerWon: boolean, defenderRetreatId?: string):
     sourceCityId: source.id, targetCityId: target.id, battleType: battle.type,
     attackerLosses: battle.attackerInitialTroops === undefined ? null : Math.max(0, battle.attackerInitialTroops - remaining(attackers)),
     defenderLosses: battle.defenderInitialTroops === undefined ? null : Math.max(0, battle.defenderInitialTroops - remaining(defenders)),
+    woundedAtEnd: battle.units.reduce((sum, unit) => sum + unit.woundedTroops, 0),
+    killedAtEnd: battle.units.reduce((sum, unit) => sum + unit.killedTroops, 0),
     gateDefenseRemaining: battle.gateDefense,
   })];
   // Keep settlement ordering stable: ownership, XP, loot, deaths, then faction elimination checks.
   settleCityAndOfficerPlacement(state, battle, target, source, attackerWon, defenderRetreatId, events);
+  events[0]!.woundedAtEnd = battle.units.reduce((sum, unit) => sum + unit.woundedTroops, 0);
+  events[0]!.killedAtEnd = battle.units.reduce((sum, unit) => sum + unit.killedTroops, 0);
   awardBattleExperience(state, battle, attackerWon, events);
   if (attackerWon) lootCapturedCityEquipment(state, battle, target, defenders, events);
   resolveBattleDeaths(state, battle, events);
@@ -530,7 +563,7 @@ function attack(state: State, command: Extract<Command, { type: 'battleAttack' }
       if (guard) {
         const guardPlan = nationalStrikePlan(next, next.battle, guard, attacker, manhattan(guard, attacker), true);
         const volley = Math.max(1, Math.min(attacker.troops, Math.floor(guardPlan.rawDamage * V3_UNMANNED_GATE_VOLLEY_MULTIPLIER)));
-        attacker.troops = Math.max(0, attacker.troops - volley);
+        applyBattleLoss(attacker, volley, 'combat');
         guard.weaponDurability = Math.max(0, (guard.weaponDurability ?? guard.maxDurability ?? 1) - 1);
         counterEvents.push(event(state, 'event-gate-defense-counter', { unitId: guard.id, attackerUnitId: attacker.id, damage: volley }));
       }
@@ -546,7 +579,7 @@ function attack(state: State, command: Extract<Command, { type: 'battleAttack' }
   const chainAssists = computeChainAssists(next, attacker.id, defender.id);
   if (chainAssists.length && defender.troops > 0) defender.morale = Math.max(0, (defender.morale ?? 80) - chainAssists.length * 4);
   const damage = Math.max(1, Math.min(defender.troops, plan.damage + (roll.value % 7) - 3));
-  defender.troops = Math.max(0, defender.troops - damage); attacker.acted = true; attacker.damageDealt = (attacker.damageDealt ?? 0) + damage;
+  applyBattleLoss(defender, damage, 'combat'); attacker.acted = true; attacker.damageDealt = (attacker.damageDealt ?? 0) + damage;
   attacker.weaponDurability = Math.max(0, (attacker.weaponDurability ?? attacker.maxDurability ?? 1) - 1);
   const guardedGate = next.battle?.gates?.find((gate) => gate.x === defender.x && gate.y === defender.y && gate.gateHp > 0);
   if (guardedGate && distance === 1) {
@@ -580,7 +613,7 @@ function attack(state: State, command: Extract<Command, { type: 'battleAttack' }
         && !hasTriggeredTrait(next.battle!.traitTriggers, defender.officerId, 'rear-guard');
       const counter = Math.max(1, Math.min(attacker.troops, Math.floor(counterPlan.rawDamage * .60)));
       if (rearGuard && defender.officerId) next.battle!.traitTriggers = markTraitTriggered(next.battle!.traitTriggers, defender.officerId, 'rear-guard');
-      attacker.troops = Math.max(0, attacker.troops - counter);
+      applyBattleLoss(attacker, counter, 'combat');
       defender.damageDealt = (defender.damageDealt ?? 0) + counter;
       defender.weaponDurability = Math.max(0, (defender.weaponDurability ?? defender.maxDurability ?? 1) - 1);
     }
@@ -597,7 +630,9 @@ function tacticPlan(state: State, command: Extract<Command, { type: 'battleUseTa
   const actor = getUnit(state, command.unitId); const target = command.targetUnitId ? getUnit(state, command.targetUnitId) : undefined;
   const data = state.tactics.find((item) => item.id === command.tacticId);
   const officer = state.officers.find(({ id }) => id === actor?.officerId);
-  if (!actor || !target || !data || !officer || actor.troops <= 0 || actor.eliminated || target.troops <= 0 || target.eliminated || actor.acted || actor.factionId !== battle.activeFactionId || actor.stamina < data.staminaCost || manhattan(actor, target) > data.range) return { reason: 'invalid tactic' } as const;
+  if (!actor || !target || !data || !officer || actor.troops <= 0 || actor.eliminated
+    || (target.troops <= 0 && command.tacticId !== 'tactic-heal') || (target.eliminated && command.tacticId !== 'tactic-heal')
+    || actor.acted || actor.factionId !== battle.activeFactionId || actor.stamina < data.staminaCost || manhattan(actor, target) > data.range) return { reason: 'invalid tactic' } as const;
   if (!officer.tacticIds.includes(data.id) || (data.category === 'control') === (target.factionId === actor.factionId)) return { reason: 'invalid tactic target' } as const;
   const targetOfficer = state.officers.find(({ id }) => id === target.officerId);
   const distance = manhattan(actor, target);
@@ -609,7 +644,13 @@ function tacticPlan(state: State, command: Extract<Command, { type: 'battleUseTa
     const required: Record<string, number> = { 'tactic-fire': 1, 'tactic-disrupt': 1, 'tactic-rally': 1, 'tactic-repair': 1, 'tactic-flood': 2, 'tactic-ambush': 2, 'tactic-rockfall': 2, 'tactic-feint': 2, 'tactic-heal': 2 };
     if (tier < (required[data.id] ?? 1)) return { reason: 'insufficient tactic tier' } as const;
     if (data.id === 'tactic-rockfall' && terrain !== 'mountain' || data.id === 'tactic-ambush' && terrain !== 'mountain' && terrain !== 'forest') return { reason: 'invalid tactic terrain' } as const;
-    if (data.id === 'tactic-heal' && target.troops >= (target.maxTroops ?? target.initialTroops ?? target.troops)) return { reason: 'unit already at full strength' } as const;
+    if (data.id === 'tactic-heal') {
+      const maxTroops = target.maxTroops ?? target.initialTroops ?? target.troops;
+      const hasMedkit = Boolean(actor.officerId && state.officers.find(({ id }) => id === actor.officerId)?.equipmentIds.some((id) => state.equipment.find((item) => item.id === id)?.category === 'aid'));
+      const rawCap = Math.min(Math.ceil(maxTroops * (hasMedkit || actor.officerId === 'officer-096' ? .15 : .10)), 80);
+      const recovered = Math.min(rawCap, woundedBalance(target, maxTroops), maxTroops - target.troops);
+      if (target.eliminated || target.troops <= 0 || woundedBalance(target, maxTroops) <= 0 || recovered <= 0) return { reason: 'no wounded troops' } as const;
+    }
     if (data.id === 'tactic-rally' && target.stamina >= 100 && (target.morale ?? 80) >= 100 && target.statusEffects.some((status) => status.kind === 'rallied')) return { reason: 'target already rallied' } as const;
     if (data.id === 'tactic-repair' && target.statusEffects.some((status) => status.kind === 'fortified') && !(battle.type === 'siege' && actor.factionId === battle.defenderFactionId && (battle.gates ?? []).some((gate) => gate.gateHp < gate.maxGateHp && manhattan(actor, gate) <= 2))) return { reason: 'target already fortified' } as const;
   }
@@ -624,7 +665,8 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
   const draw = drawUint32(next.prng); next.prng = draw.next; const success = draw.value % 100 < plan.chance;
   actor.stamina -= plan.data.staminaCost; actor.acted = true;
   next.officers.find(({ id }) => id === actor.officerId)!.stamina = actor.stamina;
-  const damage = success ? plan.damage((draw.value >>> 8) % 100) : 0;
+  const damage = success && plan.data.id !== 'tactic-heal' ? plan.damage((draw.value >>> 8) % 100) : 0;
+  let recovered = 0;
   let tacticEliminationEvents: SimEvent[] = [];
   if (plan.data.category === 'control' && target.officerId && traitIdForOfficer(target.officerId) === 'foresight'
     && !hasTriggeredTrait(next.battle!.traitTriggers, target.officerId, 'foresight')) next.battle!.traitTriggers = markTraitTriggered(next.battle!.traitTriggers, target.officerId, 'foresight');
@@ -636,7 +678,7 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
   const v3FireEvents: SimEvent[] = [];
   if (success) {
     actor.tacticSuccesses = (actor.tacticSuccesses ?? 0) + 1;
-    target.troops = Math.max(0, target.troops - damage);
+    if (plan.data.id !== 'tactic-heal') applyBattleLoss(target, damage, 'combat');
     tacticEliminationEvents = resolveZeroTroopUnits(next);
     if (!next.battle) return transitionApplied(state, next, [event(state, 'event-tactic-resolve', { success, damage }), ...tacticEliminationEvents]);
     const kind = plan.data.effect ?? (plan.data.category === 'control' ? 'disrupted' : 'rallied');
@@ -657,11 +699,13 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
 
     else target.statusEffects = [...target.statusEffects.filter((status) => status.kind !== kind), effect];
     if (plan.data.id === 'tactic-heal') {
-      const maxTroops = target.initialTroops ?? target.troops;
+      const maxTroops = target.maxTroops ?? target.initialTroops ?? target.troops;
       const hasMedkit = Boolean(actor.officerId && next.officers.find(({ id }) => id === actor.officerId)?.equipmentIds.some((id) => next.equipment.find((item) => item.id === id)?.category === 'aid'));
       const hasBoost = actor.officerId === 'officer-096' || hasMedkit;
-      const heal = Math.min(Math.ceil(maxTroops * (hasBoost ? .15 : .10)), 80);
-      target.troops = Math.min(maxTroops, target.troops + heal);
+      const rawCap = Math.min(Math.ceil(maxTroops * (hasBoost ? .15 : .10)), 80);
+      recovered = Math.min(rawCap, woundedBalance(target, maxTroops), maxTroops - target.troops);
+      target.troops += recovered;
+      target.woundedTroops -= recovered;
       if (actor.officerId && traitIdForOfficer(actor.officerId) === 'rejuvenate'
         && !hasTriggeredTrait(next.battle!.traitTriggers, actor.officerId, 'rejuvenate')) {
         target.statusEffects = target.statusEffects.filter((effect) => effect.kind !== 'disrupted');
@@ -700,7 +744,7 @@ function tactic(state: State, command: Extract<Command, { type: 'battleUseTactic
   const events: SimEvent[] = success ? [] : [event(state, 'event-legal-attempt-failed')];
   events.push(...v3FireEvents);
   events.push(...tacticEliminationEvents);
-  events.push(event(state, 'event-tactic-resolve', { success, damage }));
+  events.push(event(state, 'event-tactic-resolve', { success, damage, ...(plan.data.id === 'tactic-heal' ? { recovered, woundedTroops: target.woundedTroops, killedTroops: target.killedTroops } : {}) }));
   events.push(...maybeSettle(next).events);
   return transitionApplied(state, next, events);
 }
@@ -710,9 +754,10 @@ function itemPlan(state: State, command: Extract<Command, { type: 'battleUseItem
   const unit = getUnit(state, command.unitId);
   if (!battle || command.itemKind && command.itemKind !== 'medicine' || !unit || unit.factionId !== battle.activeFactionId || unit.troops <= 0 || unit.eliminated || unit.acted || (unit.healingItems ?? 0) <= 0) return { reason: 'invalid item use' } as const;
   const maxTroops = unit.maxTroops ?? unit.initialTroops ?? unit.troops;
-  const usable = unit.troops < maxTroops || unit.stamina < 100 || unit.statusEffects.some((effect) => effect.kind === 'disrupted' || effect.kind === 'slowed');
-  if (!usable) return { reason: 'unit already at full strength' } as const;
-  return { maxTroops, amount: Math.min(maxTroops - unit.troops, Math.max(35, Math.ceil(maxTroops * .28))) } as const;
+  const rawHealCap = Math.min(maxTroops - unit.troops, Math.max(35, Math.ceil(maxTroops * .28)));
+  const recovered = Math.min(rawHealCap, woundedBalance(unit, maxTroops), maxTroops - unit.troops);
+  if (unit.eliminated || unit.troops <= 0 || woundedBalance(unit, maxTroops) <= 0 || recovered <= 0) return { reason: 'no wounded troops' } as const;
+  return { maxTroops, recovered } as const;
 }
 
 function useBattleItem(state: State, command: Extract<Command, { type: 'battleUseItem' }>): Transition {
@@ -721,13 +766,14 @@ function useBattleItem(state: State, command: Extract<Command, { type: 'battleUs
   const next = battleDraft(state); const unit = getUnit(next, command.unitId)!;
   const before = { troops: unit.troops, stamina: unit.stamina, healingItems: unit.healingItems ?? 0 };
   unit.healingItems = Math.max(0, (unit.healingItems ?? 0) - 1);
-  unit.troops = Math.min(plan.maxTroops, unit.troops + plan.amount);
+  unit.troops += plan.recovered;
+  unit.woundedTroops -= plan.recovered;
   unit.stamina = Math.min(100, unit.stamina + 20);
   if (unit.officerId) { const officer = next.officers.find((item) => item.id === unit.officerId); if (officer) officer.stamina = unit.stamina; }
   unit.statusEffects = unit.statusEffects.filter((effect) => effect.kind !== 'disrupted' && effect.kind !== 'slowed');
   unit.acted = true;
   const after = { troops: unit.troops, stamina: unit.stamina, healingItems: unit.healingItems };
-  return transitionApplied(state, next, [event(state, 'event-item-use', { unitId: unit.id, itemKind: command.itemKind ?? 'medicine', before, after, amount: unit.troops - before.troops })]);
+  return transitionApplied(state, next, [event(state, 'event-item-use', { unitId: unit.id, itemKind: command.itemKind ?? 'medicine', before, after, amount: plan.recovered, recovered: plan.recovered, woundedTroops: unit.woundedTroops, killedTroops: unit.killedTroops, healingItems: unit.healingItems, maxHealingItems: unit.maxHealingItems })]);
 }
 
 function duelChallengeValid(state: State, battle: Battle, challenger?: BattleUnit, challenged?: BattleUnit) {
@@ -786,7 +832,7 @@ function duelAction(state: State, command: Extract<Command, { type: 'duelAction'
     if (winnerUnit && loserUnit) {
       const lossRoll = drawUint32(next.prng); next.prng = lossRoll.next;
       const lossPct = 25 + (lossRoll.value % 16);
-      loserUnit.troops = Math.max(0, loserUnit.troops - Math.floor(loserUnit.troops * lossPct / 100));
+      applyBattleLoss(loserUnit, Math.floor(loserUnit.troops * lossPct / 100), 'combat');
       duelEliminationEvents.push(...resolveZeroTroopUnits(next, loserUnit.id));
       if (!next.battle) return transitionApplied(state, next, [event(state, 'event-duel-action', { action: command.action, opponent: duelOpponent, round: updated.round, status: updated.status }), ...duelEliminationEvents]);
       for (const unit of next.battle!.units.filter((item) => item.factionId === loserUnit.factionId)) unit.morale = Math.max(0, (unit.morale ?? 80) - 20);
@@ -884,11 +930,11 @@ function previewBattleCommandCore(state: State, command: Command): CommandPrevie
     const plan = tacticPlan(state, command);
     if ('reason' in plan) return { valid: false, reason: plan.reason };
     const forecast = previewTacticForecast(state, command);
-    return { valid: true, damageBounds: forecast.damageBounds ?? { min: 0, max: plan.damage(5) }, successProbability: plan.chance / 100 };
+    return { valid: true, damageBounds: forecast.damageBounds ?? { min: 0, max: plan.data.id === 'tactic-heal' ? 0 : plan.damage(5) }, successProbability: plan.chance / 100, ...(forecast.recoverableWounded !== undefined ? { recoverableWounded: forecast.recoverableWounded } : {}) };
   }
   if (command.type === 'battleUseItem') {
     const plan = itemPlan(state, command);
-    return 'reason' in plan ? { valid: false, reason: plan.reason } : { valid: true };
+    return 'reason' in plan ? { valid: false, reason: plan.reason } : { valid: true, recoverableWounded: plan.recovered };
   }
   if (command.type === 'battleRespondDuel') {
     return battle.pendingDuel ? { valid: true } : { valid: false, reason: 'no pending duel' };
@@ -1130,7 +1176,7 @@ function dispatchBattleCommandCore(state: State, command: Command): Transition {
   if (command.type === 'battleRetreat') {
     const plan = retreatPlan(state, command); if ('reason' in plan) return illegal(state, plan.reason);
     const next = battleDraft(state);
-    for (const unit of next.battle!.units) if (unit.factionId === battle.activeFactionId) unit.troops = Math.max(0, unit.troops - 15);
+    for (const unit of next.battle!.units) if (unit.factionId === battle.activeFactionId) applyBattleLoss(unit, 15, 'attrition');
     if (plan.defenderRetreatId) {
       const target = next.cities.find(({ id }) => id === battle.targetCityId)!;
       const destination = next.cities.find(({ id }) => id === plan.defenderRetreatId)!;

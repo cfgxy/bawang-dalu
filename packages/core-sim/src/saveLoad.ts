@@ -7,6 +7,19 @@ import { SaveRejectedError as Rejection } from './types.js';
 
 const LEGACY_SAVE_MESSAGE = '旧版存档与当前版本不兼容，请开启新局。';
 
+/** Migrates pre-casualty-ledger battle units in memory after their legacy digest is verified. */
+export function normalizeBattleUnitCasualties(state: State): State {
+  for (const unit of state.battle?.units ?? []) {
+    const legacy = unit as Partial<import('./types.js').BattleUnit>;
+    if (typeof legacy.woundedTroops !== 'number') legacy.woundedTroops = 0;
+    if (typeof legacy.killedTroops !== 'number') {
+      const baseline = legacy.initialTroops ?? legacy.maxTroops ?? legacy.troops ?? 0;
+      legacy.killedTroops = Math.max(0, baseline - (legacy.troops ?? 0));
+    }
+  }
+  return state;
+}
+
 function clean(state: State): Omit<State, 'undoState'> {
   const copy = JSON.parse(JSON.stringify(state)) as State;
   copy.undoState = null;
@@ -46,6 +59,7 @@ export function deserializeSave(payload: string): SaveEnvelope {
     if (outer.seed !== inner.seed || outer.cursor !== inner.cursor) throw new TypeError();
   } catch { throw new Rejection('PRNG mismatch', 'event-load-rejected'); }
   if (stateDigest(state) !== envelope.stateDigest) throw new Rejection('digest mismatch', 'event-load-rejected');
+  normalizeBattleUnitCasualties(state);
   let result;
   try { result = validateStateInvariants(state); } catch { throw new Rejection('malformed state', 'event-load-rejected'); }
   if (!result.valid) throw new Rejection(`invariant failure: ${result.errors.join(',')}`, 'event-load-rejected');

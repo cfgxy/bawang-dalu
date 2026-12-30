@@ -172,6 +172,11 @@ export function validateStateInvariants(state: State) {
     for (const unit of state.battle.units) {
       // Eliminated units must have no troops; fate is terminal and only valid after elimination.
       if (!nonNegativeInteger(unit.troops) || !nonNegativeInteger(unit.stamina)) errors.push(`negative battle unit ${unit.id}`);
+      if (typeof unit.woundedTroops === 'number' && typeof unit.killedTroops === 'number') {
+        if (!nonNegativeInteger(unit.woundedTroops) || !nonNegativeInteger(unit.killedTroops)) errors.push(`invalid battle casualties ${unit.id}`);
+        if (unit.initialTroops !== undefined && unit.troops + unit.woundedTroops + unit.killedTroops !== unit.initialTroops) errors.push(`battle casualty conservation ${unit.id}`);
+        if (unit.maxTroops !== undefined && unit.troops + unit.woundedTroops > unit.maxTroops) errors.push(`battle unit over max available troops ${unit.id}`);
+      }
       if (unit.eliminated === true && unit.troops !== 0) errors.push(`eliminated unit has troops ${unit.id}`);
       if (unit.maxTroops !== undefined && unit.troops > unit.maxTroops) errors.push(`battle unit over max troops ${unit.id}`);
       if (unit.fate !== undefined && !['captured', 'dead', 'routed'].includes(unit.fate)) errors.push(`invalid unit fate ${unit.id}`);
