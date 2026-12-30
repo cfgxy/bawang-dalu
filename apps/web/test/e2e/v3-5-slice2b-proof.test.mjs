@@ -22,6 +22,16 @@ async function proof(page, name) {
   console.log(JSON.stringify(result));
 }
 
+async function assertStickyBodyClearance(container, headerSelector, label) {
+  const header = container.locator(`:scope > ${headerSelector}`);
+  const body = container.locator(`:scope > :not(${headerSelector})`).first();
+  const headerBox = await header.boundingBox();
+  const bodyBox = await body.boundingBox();
+  assert.ok(headerBox && bodyBox, `${label} sticky header and first body element must be measurable`);
+  assert.ok(bodyBox.y >= headerBox.y + headerBox.height - 1,
+    `${label} first body element overlaps sticky header: header=${JSON.stringify(headerBox)} body=${JSON.stringify(bodyBox)}`);
+}
+
 test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, async (t) => {
   await harness.run(t, SMALL, async (game) => {
     await game.click('btn-title-new-game');
@@ -41,6 +51,9 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
       const dialog = game.get(modal);
       await dialog.waitFor({ state: 'visible' });
       assert.equal(await dialog.getByRole('button', { name: '收起弹窗' }).count(), 1, `${modal} must have exactly one close button`);
+      if (['modal-save-load', 'modal-audio', 'modal-codex'].includes(modal)) {
+        await assertStickyBodyClearance(dialog, '.dialog-sticky-header', modal);
+      }
       await game.page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
       await game.click(open);
@@ -137,6 +150,8 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
     await game.click('dock-military');
     assert.equal(await game.get('inspector-panel').locator('[data-testid="btn-city-card-collapse"]').count(), 0, 'open dock has one close control');
     const inspector = game.get('inspector-panel');
+    await inspector.evaluate((node) => { node.scrollTop = 0; });
+    await assertStickyBodyClearance(inspector, '.inspector-sticky-header', 'strategic inspector');
     await inspector.evaluate((node) => { node.scrollTop = node.scrollHeight; });
     const sticky = await game.get('btn-dock-close').boundingBox();
     assert.ok(sticky && sticky.y >= 0 && sticky.y + sticky.height <= 780, `sticky close outside viewport: ${JSON.stringify(sticky)}`);

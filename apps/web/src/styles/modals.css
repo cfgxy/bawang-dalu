@@ -1,12 +1,12 @@
 
 .officer-detail small, .officer-card small, .duel-side small { color: var(--muted); font-weight: 500; }
 
-.dialog { position: fixed; z-index: 40; width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
+.dialog { position: fixed; z-index: 40; width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 0 20px 20px; }
 
 .dialog[open] { display: grid; gap: 10px; }
 
 .dialog::backdrop { background: color-mix(in srgb, var(--palette-09) 79%, transparent); }
-.dialog-sticky-header { position: sticky; top: -1px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; margin: -22px -22px 0; padding: 6px 12px; border-bottom: 1px solid var(--bronze); background: var(--surface); }
+.dialog-sticky-header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; margin: 0 -20px 2px; padding: 10px 14px; border-bottom: 1px solid var(--bronze); background: var(--surface); }
 .dialog-sticky-header button { min-height: 36px; }
 .preview-reason { max-height: 48px; overflow: hidden; }
 .preview-status { margin: 0; padding: 4px 7px; border-inline-start: 3px solid var(--gold); color: var(--muted); font-size: 12px; }
@@ -97,7 +97,7 @@ button, select, input, textarea, .hud, .inspector, .strategic-dock, .atlas-contr
 .codex-empty { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 24px; }
 
 .result-card { position: absolute; z-index: 22; right: 12px; left: auto; bottom: 68px; width: min(340px, calc(100vw - 20px)); max-height: 265px; overflow: auto; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; padding: 8px; border: 1px solid var(--palette-04); border-radius: 4px; background: color-mix(in srgb, var(--palette-11) 95%, transparent); color: var(--palette-02); box-shadow: 0 4px 16px color-mix(in srgb, var(--palette-40) 33%, transparent); }
-.result-heading { position: sticky; top: -8px; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; background: var(--palette-11); }
+.result-heading { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; background: var(--palette-11); }
 .result-heading button { min-height: 36px; }
 .result-copy { min-width: 0; min-height: 0; }
 .result-values { display: flex; flex-wrap: wrap; gap: 5px 10px; }
@@ -110,9 +110,9 @@ button, select, input, textarea, .hud, .inspector, .strategic-dock, .atlas-contr
 .audio-dialog input[type="range"] { width: 100%; accent-color: var(--palette-04); }
 .audio-dialog > button[data-testid="audio-test-sfx"] { min-height: 34px; }
 
-.custom-wizard { position: fixed; z-index: 40; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 24px)); max-height: 88vh; overflow: auto; display: grid; gap: 12px; padding: 18px; border: 1px solid var(--palette-04); border-radius: 6px; background: var(--palette-11); color: var(--palette-02); box-shadow: 0 12px 48px color-mix(in srgb, var(--palette-09) 80%, transparent); }
+.custom-wizard { position: fixed; z-index: 40; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 24px)); max-height: 88vh; overflow: auto; display: grid; gap: 12px; padding: 0 18px 18px; border: 1px solid var(--palette-04); border-radius: 6px; background: var(--palette-11); color: var(--palette-02); box-shadow: 0 12px 48px color-mix(in srgb, var(--palette-09) 80%, transparent); }
 .custom-wizard-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--palette-09) 79%, transparent); }
-.custom-wizard-sticky-header { position: sticky; top: -18px; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -18px -18px 0; padding: 8px 12px; background: var(--palette-11); border-bottom: 1px solid var(--palette-04); }
+.custom-wizard-sticky-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -18px 0; padding: 8px 12px; background: var(--palette-11); border-bottom: 1px solid var(--palette-04); }
 .custom-wizard-sticky-header button { min-height: 36px; }
 
 .custom-wizard h2, .custom-wizard h3 { color: var(--palette-02); margin: 0; }

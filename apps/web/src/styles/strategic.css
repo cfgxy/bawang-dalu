@@ -72,8 +72,8 @@
 .shell:not(:has(.tactical-art)) .stage-heading, .shell:not(:has(.tactical-art)) .stage-key, .shell:not(:has(.tactical-art)) .map-grammar, .shell:not(:has(.tactical-art)) .settlement-banner { display: none; }
 .shell:not(:has(.tactical-art)) .stage .map-art { position: absolute; inset: 0; min-height: 0; margin: 0; border: 0; border-radius: 0; }
 .shell:not(:has(.tactical-art)) .inspector { position: absolute; z-index: 8; top: 60px; left: 10px; width: min(268px, 25vw); max-height: min(165px, 24vh); padding: 6px; overflow: auto; }
-.shell:not(:has(.tactical-art)) .inspector[data-open=true] { z-index: 25; top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); }
-.inspector-sticky-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin: -8px -8px 2px; padding: 4px 8px; border-bottom: 1px solid var(--bronze); background: var(--jade-850); }
+.shell:not(:has(.tactical-art)) .inspector[data-open=true] { z-index: 25; top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); padding: 0 8px 8px; }
+.inspector-sticky-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin: 0 -8px 2px; padding: 4px 8px; border-bottom: 1px solid var(--bronze); background: var(--jade-850); }
 .inspector-sticky-header .drawer-close { flex: 0 0 auto; min-width: 78px; min-height: 36px; }
 .formation-heading, .officer-detail > .panel-heading { position: sticky; top: 0; z-index: 6; background: var(--jade-850); }
 .formation-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px; }
@@ -103,11 +103,11 @@
 .battle-float-menu { position: absolute; z-index: 7; width: min(230px, calc(100% - 12px)); max-height: calc(100dvh - 12px); overflow: auto; padding: 6px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
 .battle-float-menu header, .battle-float-options { display: grid; gap: 4px; }
 .battle-float-menu header { grid-template-columns: 1fr auto; align-items: center; margin-bottom: 4px; }
-.battle-float-sticky-header { position: sticky; top: -6px; z-index: 6; padding: 2px 0 4px; background: var(--jade-850); }
+.battle-float-sticky-header { position: sticky; top: 0; z-index: 6; padding: 2px 0 4px; background: var(--jade-850); }
 .battle-float-menu button { display: grid; width: 100%; text-align: left; }
 .battle-float-menu small { color: var(--muted); font-size: 11px; }
 .battle-float-forecast, .battle-unit-inspector { position: absolute; z-index: 8; display: grid; gap: 5px; width: min(280px, calc(100% - 14px)); max-height: calc(100dvh - 12px); overflow: auto; padding: 8px; border: 1px solid var(--gold); border-radius: 5px; color: var(--ink-light); background: var(--jade-850); box-shadow: 0 8px 22px color-mix(in srgb, var(--palette-09) 50%, transparent); }
-.battle-float-forecast .battle-float-sticky-header { top: -8px; }
+.battle-float-forecast .battle-float-sticky-header { top: 0; }
 .battle-float-forecast { top: 50%; left: 50%; transform: translate(-50%, -50%); }
 .battle-float-forecast > div { display: flex; gap: 5px; }
 .battle-unit-inspector { right: 6px; bottom: 6px; }
