@@ -237,7 +237,12 @@ export function narrate(entry: SimEvent, state: State): string {
       }
     }
     case 'event-battle-end-turn': return '战术行动权已交接。';
-    case 'event-battle-withdrawal': return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
+    case 'event-battle-withdrawal': {
+      if (entry.singleUnit) {
+        return `${typeof entry.officerId === 'string' ? officerName(state, entry.officerId) : '部队'}率残部撤回${target ?? '友军城池'}。`;
+      }
+      return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
+    }
     case 'event-burning-tick': return `灼烧造成 ${metric('damage') ?? 0} 点伤害。`;
     case 'fire-start': return `${tile()}燃起火势，火线开始蔓延。`;
     case 'fire-spread': return `烈焰蔓延至${tile()}，须防火势扩大。`;

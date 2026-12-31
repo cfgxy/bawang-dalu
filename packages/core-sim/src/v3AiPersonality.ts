@@ -34,10 +34,21 @@ export function getFactionAiPersonality(factionId: string): FactionAiPersonality
 }
 
 // Kept structural and dependency-free for the battle AI. The combat worker may supply richer context.
-export function shouldUnitTacticalWithdraw(input: { morale?: number; troops: number; initialTroops?: number; round?: number; moraleThreshold?: number; troopRatioThreshold?: number }): boolean {
+export function shouldUnitTacticalWithdraw(input: { morale?: number; troops: number; initialTroops?: number; round?: number; moraleThreshold?: number; troopRatioThreshold?: number; isRuler?: boolean; safeRetreat?: boolean; martial?: number; retreatResolve?: number; canMedicineRescue?: boolean }): boolean {
   const initial = Math.max(1, input.initialTroops ?? input.troops);
-  const worn = (input.round ?? 0) >= 2 || input.troops < initial || (input.morale ?? 80) <= (input.moraleThreshold ?? 25);
-  return worn && ((input.morale ?? 80) <= (input.moraleThreshold ?? 25) || input.troops / initial <= (input.troopRatioThreshold ?? .22));
+  const resolve = input.retreatResolve ?? .55;
+  let moraleThreshold = input.moraleThreshold ?? 25;
+  let troopRatioThreshold = input.troopRatioThreshold ?? .22;
+  if (input.isRuler && input.safeRetreat !== false) { moraleThreshold += 5; troopRatioThreshold += .05; }
+  if ((input.martial ?? 0) >= 85) { moraleThreshold -= 5; troopRatioThreshold -= .04; }
+  moraleThreshold += (0.55 - resolve) * 10;
+  troopRatioThreshold += (0.55 - resolve) * .08;
+  moraleThreshold = Math.max(18, Math.min(35, moraleThreshold));
+  troopRatioThreshold = Math.max(.15, Math.min(.30, troopRatioThreshold));
+  const morale = input.morale ?? 80;
+  if (input.canMedicineRescue && morale > moraleThreshold) return false;
+  const worn = (input.round ?? 0) >= 2 || input.troops < initial || morale <= moraleThreshold;
+  return worn && (morale <= moraleThreshold || input.troops / initial <= troopRatioThreshold);
 }
 export function shouldArmyTacticalRetreat(input: { avgMorale: number; ownForce: number; initialForce: number; rivalForce: number; safeRetreat?: boolean }): boolean {
   return Boolean(input.safeRetreat) && (input.avgMorale <= 28 || input.ownForce / Math.max(1, input.initialForce) <= .28 && input.ownForce * 1.8 < input.rivalForce);

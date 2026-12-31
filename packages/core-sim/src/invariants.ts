@@ -191,10 +191,11 @@ export function validateStateInvariants(state: State) {
         if (unit.initialTroops !== undefined && unit.troops + unit.woundedTroops + unit.killedTroops !== unit.initialTroops) errors.push(`battle casualty conservation ${unit.id}`);
         if (unit.maxTroops !== undefined && unit.troops + unit.woundedTroops > unit.maxTroops) errors.push(`battle unit over max available troops ${unit.id}`);
       }
-      if (unit.eliminated === true && unit.troops !== 0) errors.push(`eliminated unit has troops ${unit.id}`);
+      if (unit.eliminated === true && unit.troops !== 0 && unit.fate !== 'retreated') errors.push(`eliminated unit has troops ${unit.id}`);
       if (unit.maxTroops !== undefined && unit.troops > unit.maxTroops) errors.push(`battle unit over max troops ${unit.id}`);
-      if (unit.fate !== undefined && !['captured', 'dead', 'routed'].includes(unit.fate)) errors.push(`invalid unit fate ${unit.id}`);
+      if (unit.fate !== undefined && !['captured', 'dead', 'routed', 'retreated'].includes(unit.fate)) errors.push(`invalid unit fate ${unit.id}`);
       if (unit.fate !== undefined && unit.eliminated !== true) errors.push(`living unit has fate ${unit.id}`);
+      if (unit.retreatCityId !== undefined && (!nonBlankString(unit.retreatCityId) || unit.fate !== 'retreated' || !cities.has(unit.retreatCityId))) errors.push(`invalid retreat city ${unit.id}`);
       if (unit.maxTroops !== undefined && !nonNegativeInteger(unit.maxTroops)) errors.push(`invalid unit max troops ${unit.id}`);
       // Equipment and medicine counters are bounded resources; require their maxima.
       if (unit.weaponDurability !== undefined && (!nonNegativeInteger(unit.weaponDurability) || unit.maxDurability !== undefined && unit.weaponDurability > unit.maxDurability
@@ -214,7 +215,9 @@ export function validateStateInvariants(state: State) {
         const officer = officers.get(unit.officerId);
         if (!officer || unitOfficers.has(unit.officerId)) errors.push(`battle officer ${unit.officerId}`);
         unitOfficers.add(unit.officerId);
-        if (!officer || officer.status !== 'on-expedition' || officer.expeditionUnitId !== unit.id || officer.cityId !== null || officer.factionId !== unit.factionId) errors.push(`expedition reciprocity ${unit.officerId}`);
+        if (unit.fate === 'retreated') {
+          if (!officer || officer.status !== 'stationed' || officer.expeditionUnitId !== null || officer.cityId !== unit.retreatCityId || officer.factionId !== unit.factionId) errors.push(`retreat reciprocity ${unit.officerId}`);
+        } else if (!officer || officer.status !== 'on-expedition' || officer.expeditionUnitId !== unit.id || officer.cityId !== null || officer.factionId !== unit.factionId) errors.push(`expedition reciprocity ${unit.officerId}`);
       }
     }
     for (const [name, value] of Object.entries({ maxAttackerTroops: state.battle.attackerInitialTroops, attackerSupply: state.battle.attackerSupply, defenderSupply: state.battle.defenderSupply, defenderFoodConsumed: state.battle.defenderFoodConsumed, attackerStarveRounds: state.battle.attackerStarveRounds, defenderStarveRounds: state.battle.defenderStarveRounds })) {

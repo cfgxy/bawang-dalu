@@ -9,6 +9,7 @@ import { runGame, type AiGameReport } from './gameRunner.js';
 import { chooseNationalCommand } from './nationalAi.js';
 import { formationProfiles } from './v3Formations.js';
 import { canRangedFireThroughWall } from './v3Rules.js';
+import { getFactionAiPersonality, shouldArmyTacticalRetreat, shouldUnitTacticalWithdraw } from './v3AiPersonality.js';
 import type { AiDifficulty, Battle, City, Command, GameOptions, Officer, RuleMode, SimEvent, State, Transition } from './types.js';
 
 export type { AiDifficulty } from './types.js';
@@ -251,6 +252,28 @@ export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = s
   const targets = [...enemies, ...gateTargets];
   const actors = own.filter((unit) => !unit.acted);
   if (actors.length === 0) return fallback;
+  // Tactical withdrawals are considered before ordinary attacks, movement and
+  // national battle heuristics. The retreat command is still passed through
+  // the legal planner so isolated cities cannot withdraw.
+  const personality = getFactionAiPersonality(battle.activeFactionId);
+  const faction = state.factions.find((item) => item.id === battle.activeFactionId);
+  for (const actor of actors) {
+    if (!actor.officerId) continue;
+    const officer = state.officers.find((item) => item.id === actor.officerId);
+    if (!officer) continue;
+    const attrs = derivedOfficerAttributes(state, officer.id);
+    const isRuler = faction?.rulerOfficerId === officer.id;
+    const canMedicineRescue = (actor.healingItems ?? 0) > 0 && actor.woundedTroops > 0 && (actor.morale ?? 80) > 18;
+    const single: Command = { type: 'battleRetreat', unitId: actor.id };
+    const safeRetreat = legal(single);
+    if (shouldUnitTacticalWithdraw({ morale: actor.morale ?? 80, troops: actor.troops, initialTroops: actor.initialTroops ?? actor.troops, round: battle.round,
+      isRuler, safeRetreat, martial: attrs.martial, retreatResolve: personality.retreatResolve, canMedicineRescue }) && safeRetreat) return single;
+  }
+  const avgMorale = own.reduce((sum, unit) => sum + (unit.morale ?? 80), 0) / Math.max(1, own.length);
+  const initialForce = own.reduce((sum, unit) => sum + (unit.initialTroops ?? unit.troops), 0);
+  const tacticalArmy: Command = { type: 'battleRetreat' };
+  if (shouldArmyTacticalRetreat({ avgMorale, ownForce: own.reduce((sum, unit) => sum + unit.troops, 0), initialForce,
+    rivalForce: enemies.reduce((sum, unit) => sum + unit.troops, 0), safeRetreat: legal(tacticalArmy) }) && legal(tacticalArmy)) return tacticalArmy;
   const formationChange = improvedFormationCommand(battle, own, legal);
   if (formationChange) return formationChange;
   const command = chooseNationalBattleCommand(state);

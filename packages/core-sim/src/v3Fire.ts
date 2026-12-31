@@ -99,7 +99,7 @@ function applyFireDamage(state: State, unit: BattleUnit, requested: number, mora
   const morale = Math.max(0, Math.min(moraleLoss, 12 - moraleUsed, unit.morale ?? 80));
   const before = { troops: unit.troops, morale: unit.morale ?? 80 };
   applyBattleLoss(unit, damage, 'fire');
-  unit.morale = Math.max(0, (unit.morale ?? 80) - morale);
+  if (damage <= 0) unit.morale = Math.max(0, (unit.morale ?? 80) - morale);
   battle.fireDamageByUnit![unit.id] = used + damage;
   battle.fireMoraleByUnit![unit.id] = moraleUsed + morale;
   return fireEvent(state, 'fire-hit', { sourceId, rootId, tileId, unitId: unit.id, before, after: { troops: unit.troops, morale: unit.morale }, reason, damage, moraleLoss: morale, cursor: battle.fireCursor });
@@ -373,7 +373,7 @@ export function advanceV3Environment(state: State) {
     else battle.defenderStarveRounds=(battle.defenderStarveRounds??0)+1;
     const factionId=side==='attacker'?battle.attackerFactionId:battle.defenderFactionId;
     for(const unit of battle.units.filter((item)=>item.factionId===factionId&&item.troops>0&&!item.eliminated)){
-      unit.morale=Math.max(0,(unit.morale??80)-18);
+      unit.morale=Math.max(0,(unit.morale??80)-6);
       applyBattleLoss(unit, Math.max(10,Math.ceil(unit.troops*.12)), 'attrition');
     }
     events.push({type:'event-supply-starvation',step:state.step+1,side,starveRounds:side==='attacker'?battle.attackerStarveRounds:battle.defenderStarveRounds});

@@ -242,8 +242,8 @@ function addCityMilitaryCandidates(state: State, factionId: string, source: City
     });
   }
   if (alreadyExpanded || cooledCities.has(source.id) || shortFood || source.starving || (source.cooldownMonths ?? 0) > 0) return;
-  if (!stalled && monthsSinceEnemyCampaign < profile.postCampaignCooldownMonths) return;
   for (const { city: target, edge } of adjacent) {
+    if (!stalled && target.factionId !== null && monthsSinceEnemyCampaign < profile.postCampaignCooldownMonths) continue;
     if (target.factionId === factionId || target.factionId !== null && !threats.some(({ city }) => city.id === target.id)
       || elapsedMonths < profile.openingDomesticMonths && target.factionId !== null
       || elapsedMonths === 0 && profile.aggression < .30 && target.factionId === null) continue;
@@ -340,8 +340,8 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
   for (let index = state.events.length - 1; index >= 0; index -= 1) {
     const entry = state.events[index]!;
     if (entry.type === 'event-month-open') campaignBoundaries += 1;
-    const enemyDispatch = entry.type === 'event-dispatch-departure' && entry.attackerFactionId === factionId && entry.defenderFactionId !== null;
-    const enemySettlement = entry.type === 'event-battle-settlement' && entry.attackerFactionId === factionId && entry.defenderFactionId !== null;
+    const enemyDispatch = entry.type === 'event-dispatch-departure' && entry.attackerFactionId === factionId && typeof entry.defenderFactionId === 'string';
+    const enemySettlement = entry.type === 'event-battle-settlement' && entry.attackerFactionId === factionId && typeof entry.defenderFactionId === 'string';
     if (enemyDispatch || enemySettlement) { monthsSinceEnemyCampaign = campaignBoundaries; break; }
   }
   const cities = new Map(state.cities.map((city) => [city.id, city]));
