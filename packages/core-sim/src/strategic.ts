@@ -983,7 +983,7 @@ function prebattleCommand(state: State, command: Command): Transition {
     let retreatedTroops = 0;
     for (const officerId of defenderIds) {
       const officer = next.officers.find((item) => item.id === officerId);
-      if (!officer || officer.factionId !== prep.defenderFactionId || officer.status !== 'stationed' || officer.troops <= 0) continue;
+      if (!officer || officer.factionId !== prep.defenderFactionId || officer.status !== 'stationed' || officer.cityId !== occupied.id) continue;
       occupied.stationedOfficers = occupied.stationedOfficers.filter((id) => id !== officerId);
       if (!retreatCity.stationedOfficers.includes(officerId)) retreatCity.stationedOfficers.push(officerId);
       officer.cityId = retreatCity.id;

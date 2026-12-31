@@ -146,15 +146,37 @@ test('prebattle retreat closes a no-loss ledger and isolated retreat is refused'
   const defender = state.officers.find((officer) => officer.cityId === target.id && officer.factionId === target.factionId && officer.status === 'stationed');
   assert.ok(defender);
   defender.troops = Math.max(80, defender.troops);
+  const zeroTroopDefender = structuredClone(defender);
+  zeroTroopDefender.id = 'zero-troop-stationed-defender';
+  zeroTroopDefender.troops = 0;
+  state.officers.push(zeroTroopDefender);
+  target.stationedOfficers.push(zeroTroopDefender.id);
   const commander = state.officers.find((officer) => officer.cityId === source.id && officer.status === 'stationed' && officer.troops > 0);
   const opened = dispatchCommand(state, { type: 'openPrebattle', factionId: state.activeFactionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id, officerIds: [commander.id] });
-  const retreat = dispatchCommand(opened.state, { type: 'retreatPrebattle', targetCityId: opened.state.prebattle.retreatCandidates[0] });
+  const retreatCityId = opened.state.prebattle.retreatCandidates[0];
+  const sourceBefore = opened.state.cities.find((city) => city.id === source.id);
+  const targetBefore = opened.state.cities.find((city) => city.id === target.id);
+  const retreatBefore = opened.state.cities.find((city) => city.id === retreatCityId);
+  const liveGarrisonTroops = opened.state.officers.filter((officer) => officer.cityId === target.id && officer.factionId === target.factionId && officer.status === 'stationed').reduce((sum, officer) => sum + officer.troops, 0);
+  const retreat = dispatchCommand(opened.state, { type: 'retreatPrebattle', targetCityId: retreatCityId });
   const ledger = retreat.eventLog.find((item) => item.type === 'event-battle-settled').ledger;
   assertConserved(ledger, 'prebattle-retreat');
   assert.equal(retreat.outcome, 'applied');
-  assert.equal(retreat.state.officers.find((item) => item.id === defender.id).cityId, opened.state.prebattle.retreatCandidates[0]);
+  assert.equal(validateStateInvariants(retreat.state).valid, true);
+  for (const officer of [defender, zeroTroopDefender]) {
+    const migrated = retreat.state.officers.find((item) => item.id === officer.id);
+    assert.equal(migrated.cityId, retreatCityId);
+    assert.equal(retreat.state.cities.find((city) => city.id === target.id).stationedOfficers.includes(officer.id), false);
+    assert.equal(retreat.state.cities.find((city) => city.id === retreatCityId).stationedOfficers.includes(officer.id), true);
+  }
   assert.equal(retreat.state.cities.find((item) => item.id === opened.state.prebattle.targetCityId).factionId, opened.state.prebattle.attackerFactionId);
+  assert.deepEqual(['gold', 'food', 'garrison'].map((key) => retreat.state.cities.find((city) => city.id === retreatCityId)[key]), ['gold', 'food', 'garrison'].map((key) => retreatBefore[key]));
+  assert.deepEqual(['gold', 'food', 'garrison'].map((key) => retreat.state.cities.find((city) => city.id === target.id)[key]), ['gold', 'food', 'garrison'].map((key) => targetBefore[key]));
+  assert.deepEqual(['gold', 'food', 'garrison'].map((key) => retreat.state.cities.find((city) => city.id === source.id)[key]), ['gold', 'food', 'garrison'].map((key) => sourceBefore[key]));
+  assert.equal(ledger.postLoserRetreated.troops, liveGarrisonTroops);
   assert.ok(ledger.postLoserRetreated.troops > 0);
+  assert.equal(ledger.postWinner.gold, sourceBefore.gold + targetBefore.gold);
+  assert.equal(ledger.postWinner.food, sourceBefore.food + targetBefore.food);
   assert.equal(ledger.conserved, true);
   target.edges = [];
   for (const edge of state.edges.filter((item) => item.from === target.id || item.to === target.id)) {
@@ -184,15 +206,19 @@ test('battle retreat and isolated surrender settle with exact ledgers', () => {
   const target = surrenderState.cities.find((city) => city.id === (surrenderRoute.from === source.id ? surrenderRoute.to : surrenderRoute.from));
   const surrenderedOfficer = surrenderState.officers.find((officer) => officer.cityId === target.id && officer.factionId === target.factionId && officer.status === 'stationed');
   assert.ok(surrenderedOfficer);
+  surrenderedOfficer.troops = 0;
   target.stationedOfficers = [...new Set([...target.stationedOfficers, surrenderedOfficer.id])];
   const commander = surrenderState.officers.find((officer) => officer.cityId === source.id && officer.status === 'stationed' && officer.troops > 0);
   const opened = dispatchCommand(surrenderState, { type: 'openPrebattle', factionId: surrenderState.activeFactionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id, officerIds: [commander.id] });
   target.edges = [];
   const surrendered = dispatchCommand(opened.state, { type: 'surrenderPrebattle' });
+  assert.equal(validateStateInvariants(surrendered.state).valid, true);
   assert.equal(surrendered.state.cities.find((city) => city.id === target.id).factionId, surrenderState.activeFactionId);
+  assert.deepEqual(['gold', 'food', 'garrison'].map((key) => surrendered.state.cities.find((city) => city.id === target.id)[key]), ['gold', 'food', 'garrison'].map((key) => target[key]));
   const captured = surrendered.state.officers.find((item) => item.id === surrenderedOfficer.id);
   assert.equal(captured.status, 'captured');
   assert.equal(captured.captorFactionId, surrenderState.activeFactionId);
+  assert.equal(captured.cityId, null);
   assertConserved(surrendered.eventLog.find((item) => item.type === 'event-battle-settled').ledger, 'surrender');
 });
 
