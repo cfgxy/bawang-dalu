@@ -103,6 +103,8 @@ export function isPlayerBattle(state: State): boolean {
 }
 
 function backgroundBattle(state: State): boolean {
+  if (state.phase === 'prebattle' && state.prebattle?.controllingFactionId === state.factions.find(({ player }) => player)?.id) return false;
+  if (state.phase === 'prebattle') return true;
   return state.battle !== null && !isPlayerBattle(state);
 }
 

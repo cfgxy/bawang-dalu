@@ -1,6 +1,8 @@
 import { activeOfficer } from './factions.js';
 import type { State } from './types.js';
 import { formationProfiles } from './v3Formations.js';
+import { computeFactionOrderBudget } from './v3Economy.js';
+import { getFireFlammability } from './fireTerrain.js';
 
 const nonNegativeInteger = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const mapCoordinate = (value: number | undefined) => typeof value === 'number' && value >= 0 && value <= 1;
@@ -26,7 +28,7 @@ export function validateStateInvariants(state: State) {
   const equipment = indexById(state.equipment);
   const equipmentIds = new Set<string>();
   if (state.version !== 1 || !['classic', 'modernized'].includes(state.ruleMode) || state.scenarioId !== 'national-campaign'
-    || !['classic', 'standard', 'advanced'].includes(state.aiDifficulty) || !['strategic', 'battle', 'ended'].includes(state.phase)
+    || !['classic', 'standard', 'advanced'].includes(state.aiDifficulty) || !['strategic', 'prebattle', 'battle', 'ended'].includes(state.phase)
     || typeof state.ended !== 'boolean' || !nonNegativeInteger(state.step) || !nonNegativeInteger(state.month) || state.month > 11 || !nonNegativeInteger(state.year) || state.year < 1) errors.push('invalid state metadata');
   if (cities.size !== state.cities.length || factions.size !== state.factions.length || officers.size !== state.officers.length) errors.push('duplicate entity');
   const activeFaction = factions.get(state.activeFactionId);
@@ -130,6 +132,16 @@ export function validateStateInvariants(state: State) {
     }
   }
   if (state.battle) {
+    const ledger = state.battle.economyLedger;
+    if (ledger) {
+      for (const [sectionName, section] of Object.entries({ preTotal: ledger.preTotal, cityVault: ledger.cityVault, carried: ledger.carried,
+        inBattleConsumed: ledger.inBattleConsumed, winnerRecoveredWounded: ledger.winnerRecoveredWounded, spoils: ledger.spoils,
+        escapeLoss: ledger.escapeLoss, postWinner: ledger.postWinner, postLoserRetreated: ledger.postLoserRetreated })) {
+        for (const [resource, value] of Object.entries(section)) if (!nonNegativeInteger(value)) errors.push(`invalid battle economy ledger ${sectionName}.${resource}`);
+      }
+      if (ledger.conserved && !(['troops', 'gold', 'food'] as const).every((resource) => ledger.postWinner[resource] + ledger.postLoserRetreated[resource]
+        + ledger.escapeLoss[resource] + ledger.inBattleConsumed[resource] === ledger.preTotal[resource])) errors.push('battle economy ledger conservation mismatch');
+    }
     const unitOfficers = new Set<string>();
     const tileKeys = new Set<string>();
     const { width, height } = state.battle;
@@ -145,6 +157,8 @@ export function validateStateInvariants(state: State) {
         || width !== undefined && tile.x >= width || height !== undefined && tile.y >= height
         || tileKeys.has(key) || !['plain', 'water', 'mountain', 'forest', 'wall', 'gate', 'camp'].includes(tile.terrain)) errors.push(`invalid battle tile ${key}`);
       tileKeys.add(key);
+      if (tile.burnState === 'burning' && getFireFlammability(tile) === 'none') errors.push(`water or stone tile burning ${key}`);
+      if (tile.fireCooldownUntilRound !== undefined && !nonNegativeInteger(tile.fireCooldownUntilRound)) errors.push(`invalid fire cooldown ${key}`);
     }
     const hasBattleTile = (x: number, y: number) => Number.isSafeInteger(x) && Number.isSafeInteger(y) && tileKeys.has(`${x},${y}`);
     const livingPositions = new Set<string>();
@@ -177,10 +191,11 @@ export function validateStateInvariants(state: State) {
         if (unit.initialTroops !== undefined && unit.troops + unit.woundedTroops + unit.killedTroops !== unit.initialTroops) errors.push(`battle casualty conservation ${unit.id}`);
         if (unit.maxTroops !== undefined && unit.troops + unit.woundedTroops > unit.maxTroops) errors.push(`battle unit over max available troops ${unit.id}`);
       }
-      if (unit.eliminated === true && unit.troops !== 0) errors.push(`eliminated unit has troops ${unit.id}`);
+      if (unit.eliminated === true && unit.troops !== 0 && unit.fate !== 'retreated') errors.push(`eliminated unit has troops ${unit.id}`);
       if (unit.maxTroops !== undefined && unit.troops > unit.maxTroops) errors.push(`battle unit over max troops ${unit.id}`);
-      if (unit.fate !== undefined && !['captured', 'dead', 'routed'].includes(unit.fate)) errors.push(`invalid unit fate ${unit.id}`);
+      if (unit.fate !== undefined && !['captured', 'dead', 'routed', 'retreated'].includes(unit.fate)) errors.push(`invalid unit fate ${unit.id}`);
       if (unit.fate !== undefined && unit.eliminated !== true) errors.push(`living unit has fate ${unit.id}`);
+      if (unit.retreatCityId !== undefined && (!nonBlankString(unit.retreatCityId) || unit.fate !== 'retreated' || !cities.has(unit.retreatCityId))) errors.push(`invalid retreat city ${unit.id}`);
       if (unit.maxTroops !== undefined && !nonNegativeInteger(unit.maxTroops)) errors.push(`invalid unit max troops ${unit.id}`);
       // Equipment and medicine counters are bounded resources; require their maxima.
       if (unit.weaponDurability !== undefined && (!nonNegativeInteger(unit.weaponDurability) || unit.maxDurability !== undefined && unit.weaponDurability > unit.maxDurability
@@ -200,7 +215,9 @@ export function validateStateInvariants(state: State) {
         const officer = officers.get(unit.officerId);
         if (!officer || unitOfficers.has(unit.officerId)) errors.push(`battle officer ${unit.officerId}`);
         unitOfficers.add(unit.officerId);
-        if (!officer || officer.status !== 'on-expedition' || officer.expeditionUnitId !== unit.id || officer.cityId !== null || officer.factionId !== unit.factionId) errors.push(`expedition reciprocity ${unit.officerId}`);
+        if (unit.fate === 'retreated') {
+          if (!officer || officer.status !== 'stationed' || officer.expeditionUnitId !== null || officer.cityId !== unit.retreatCityId || officer.factionId !== unit.factionId) errors.push(`retreat reciprocity ${unit.officerId}`);
+        } else if (!officer || officer.status !== 'on-expedition' || officer.expeditionUnitId !== unit.id || officer.cityId !== null || officer.factionId !== unit.factionId) errors.push(`expedition reciprocity ${unit.officerId}`);
       }
     }
     for (const [name, value] of Object.entries({ maxAttackerTroops: state.battle.attackerInitialTroops, attackerSupply: state.battle.attackerSupply, defenderSupply: state.battle.defenderSupply, defenderFoodConsumed: state.battle.defenderFoodConsumed, attackerStarveRounds: state.battle.attackerStarveRounds, defenderStarveRounds: state.battle.defenderStarveRounds })) {
@@ -216,12 +233,53 @@ export function validateStateInvariants(state: State) {
       errors.push('invalid battle formation');
     }
     for (const officer of state.officers) if (officer.status === 'on-expedition' && !unitOfficers.has(officer.id)) errors.push(`orphan expedition ${officer.id}`);
-  } else if (state.officers.some((officer) => officer.status === 'on-expedition')) errors.push('expedition without battle');
+  } else if (!state.prebattle || state.prebattle.mode !== 'wave') {
+    if (state.officers.some((officer) => officer.status === 'on-expedition')) errors.push('expedition without battle');
+  } else {
+    const prep = state.prebattle;
+    const prior = prep.priorBattleSnapshot;
+    if (!prior) errors.push('wave missing prior battle snapshot');
+    else {
+      if (prior.attackerFactionId !== prep.attackerFactionId || prior.defenderFactionId !== prep.defenderFactionId
+        || prior.sourceCityId !== prep.sourceCityId || prior.targetCityId !== prep.targetCityId) errors.push('wave prior battle snapshot mismatch');
+      for (const unit of prior.units) {
+        if (unit.factionId !== prep.attackerFactionId && unit.factionId !== prep.defenderFactionId && !(unit.factionId === null && !unit.officerId)) {
+          errors.push(`invalid prior wave unit faction ${unit.id}`);
+        }
+        if (unit.officerId !== null) {
+          const officer = officers.get(unit.officerId);
+          if (!officer || officer.factionId !== unit.factionId) errors.push(`prior wave officer ownership ${unit.officerId}`);
+          if (unit.fate === 'retreated' && (!officer || officer.status !== 'stationed' || officer.cityId !== unit.retreatCityId || officer.expeditionUnitId !== null)) {
+            errors.push(`prior wave retreat reciprocity ${unit.officerId}`);
+          }
+        }
+      }
+      for (const officer of state.officers) if (officer.status === 'on-expedition') {
+        const unit = prior.units.find((item) => item.officerId === officer.id && item.factionId === officer.factionId && item.fate !== 'retreated' && officer.expeditionUnitId === item.id);
+        if (!unit) errors.push(`orphan expedition without prior wave unit ${officer.id}`);
+      }
+    }
+  }
   if (state.phase === 'ended' !== state.ended) errors.push('ended phase mismatch');
   if ((state.phase === 'battle') !== (state.battle !== null)) errors.push('battle phase mismatch');
+  if ((state.phase === 'prebattle') !== (state.prebattle != null)) errors.push('prebattle phase mismatch');
+  if (state.prebattle) {
+    const p = state.prebattle;
+    if (p.selectedOfficerIds.length > 5 || p.isIsolatedCity !== (p.mode !== 'active' && p.retreatCandidates.length === 0)) errors.push('invalid prebattle preparation');
+    if (p.mode !== 'wave' && p.ledger?.conserved !== true) errors.push('invalid prebattle ledger');
+    if (p.mode !== 'wave' && p.ledger && !(['troops', 'gold', 'food'] as const).every((resource) => p.ledger.postWinner[resource] + p.ledger.postLoserRetreated[resource]
+      + p.ledger.escapeLoss[resource] + p.ledger.inBattleConsumed[resource] === p.ledger.preTotal[resource])) errors.push('prebattle economy ledger conservation mismatch');
+    if (p.ledger) for (const [sectionName, section] of Object.entries({ preTotal: p.ledger.preTotal, cityVault: p.ledger.cityVault, carried: p.ledger.carried,
+      inBattleConsumed: p.ledger.inBattleConsumed, winnerRecoveredWounded: p.ledger.winnerRecoveredWounded, spoils: p.ledger.spoils,
+      escapeLoss: p.ledger.escapeLoss, postWinner: p.ledger.postWinner, postLoserRetreated: p.ledger.postLoserRetreated })) {
+      for (const [resource, value] of Object.entries(section)) if (!nonNegativeInteger(value)) errors.push(`invalid prebattle economy ledger ${sectionName}.${resource}`);
+    }
+  }
   if (cities.size === 0) errors.push('no cities');
+  for (const officer of state.officers) if (officer.actedStrategicThisTurn !== undefined && typeof officer.actedStrategicThisTurn !== 'boolean') errors.push(`invalid strategic action marker ${officer.id}`);
   for (const faction of state.factions) {
-    if (!nonNegativeInteger(faction.commandsRemaining) || faction.commandsRemaining > 8 || typeof faction.endedTurn !== 'boolean') errors.push(`invalid commands ${faction.id}`);
+    const budget = computeFactionOrderBudget(state, faction.id);
+    if (!nonNegativeInteger(faction.commandsRemaining) || faction.commandsRemaining > budget.orderCap || !nonNegativeInteger(faction.orderCap ?? -1) || faction.orderCap !== budget.orderCap || !nonNegativeInteger(faction.ordersUsedThisTurn ?? -1) || state.phase === 'strategic' && faction.commandsRemaining !== budget.availableOrders || typeof faction.endedTurn !== 'boolean') errors.push(`invalid commands ${faction.id}`);
     if (!faction.ended) {
       const leads = (id: string) => {
         const officer = officers.get(id);

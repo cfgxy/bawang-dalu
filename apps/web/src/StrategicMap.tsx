@@ -188,7 +188,10 @@ export function StrategicMap({ state, selectedCity, onCity, onEmptyTap, locked, 
       gesture.current = null;
       if (rafIdRef.current !== null) { cancelAnimationFrame(rafIdRef.current); rafIdRef.current = null; }
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const velocity = velocityRef.current;
+      const rawVelocity = velocityRef.current;
+      const velocityMagnitude = Math.hypot(rawVelocity.x, rawVelocity.y);
+      const velocityScale = velocityMagnitude > .4 ? .4 / velocityMagnitude : 1;
+      const velocity = { x: rawVelocity.x * velocityScale, y: rawVelocity.y * velocityScale };
       const shouldGlide = allowInertia && !reduced && Math.hypot(velocity.x, velocity.y) > .08;
       if (shouldGlide) {
         let previousAt = performance.now(); const stopAt = previousAt + 140;

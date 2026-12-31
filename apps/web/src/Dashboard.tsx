@@ -56,7 +56,7 @@ function PrisonerCard({ session, onCommand, player, officer, cities }: CommandPr
       {!cities.length && <option value="">无己方城市</option>}
       {cities.map((city) => <option key={city.id} value={city.id}>{city.name}{city.stationedOfficers.length >= 4 ? ' · 已满' : ''}</option>)}
     </SelectField>
-    <ForecastAction session={session} onCommand={onCommand} id={`action-persuade-prisoner-${officer.id}`} label="说服" command={{ type: 'persuadePrisoner', ...shared, cityId }} />
+    <ForecastAction session={session} onCommand={onCommand} id={`action-persuade-prisoner-${officer.id}`} label="劝降登庸" command={{ type: 'persuadePrisoner', ...shared, cityId }} />
     <ForecastAction session={session} onCommand={onCommand} id={`action-release-prisoner-${officer.id}`} label="释放" command={{ type: 'releasePrisoner', ...shared }} />
     <ForecastAction session={session} onCommand={onCommand} id={`action-dismiss-prisoner-${officer.id}`} label="遣散" command={{ type: 'dismissPrisoner', ...shared }} />
   </article>;
@@ -190,7 +190,7 @@ export function Dashboard({ session, onCommand, onJump, onReject }: CommandProps
       <h3>存续势力</h3>
       {state.factions.filter((item) => !item.player && !item.ended).map((rival) => <RivalCard key={rival.id} session={session} onCommand={onCommand} player={player} rival={rival} />)}
       <h3>己方俘虏</h3>
-      {state.officers.some((officer) => officer.captorFactionId === player.id) ? state.officers.filter((officer) => officer.captorFactionId === player.id && officer.status === 'captured')
+      {state.officers.some((officer) => officer.captorFactionId === player.id && officer.status === 'captured') ? state.officers.filter((officer) => officer.captorFactionId === player.id && officer.status === 'captured')
         .map((officer) => <PrisonerCard key={officer.id} session={session} onCommand={onCommand} player={player} officer={officer} cities={own} />) : <p>暂无俘虏可处置。</p>}
     </>}
   </>;

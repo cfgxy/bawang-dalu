@@ -9,6 +9,7 @@ import { runGame, type AiGameReport } from './gameRunner.js';
 import { chooseNationalCommand } from './nationalAi.js';
 import { formationProfiles } from './v3Formations.js';
 import { canRangedFireThroughWall } from './v3Rules.js';
+import { computeUnitWithdrawThresholds, getFactionAiPersonality, shouldArmyTacticalRetreat, shouldUnitTacticalWithdraw } from './v3AiPersonality.js';
 import type { AiDifficulty, Battle, City, Command, GameOptions, Officer, RuleMode, SimEvent, State, Transition } from './types.js';
 
 export type { AiDifficulty } from './types.js';
@@ -34,8 +35,9 @@ function economyCandidates(state: State, factionId: string, reserve: number, con
     const targetGarrison = controlled ? (index === 0 ? 200 : 120) : 180;
     index += 1;
     const surplus = city.food - city.garrison - reserve;
-    const amount = Math.min(25, targetGarrison - city.garrison, Math.floor(surplus / 2));
-    if (amount > 0) candidates.push({ command: { type: 'levyTroops', factionId, cityId: city.id, amount }, score: 36 + amount / 2 });
+    const amount = Math.min(20, targetGarrison - city.garrison, Math.floor(surplus / 2));
+    const levyOfficer = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id && officer.factionId === factionId && !officer.actedStrategicThisTurn).sort((a, b) => b.baseAttributes.command - a.baseAttributes.command)[0];
+    if (amount > 0 && levyOfficer) candidates.push({ command: { type: 'levyTroops', factionId, cityId: city.id, officerId: levyOfficer.id, amount }, score: 36 + amount / 2 });
     if (surplus < 2) continue;
     for (const edge of state.edges) {
       const otherId = otherCity(edge, city.id);
@@ -59,13 +61,13 @@ export function chooseControlledCommand(state: State): Command {
   };
   for (const city of owned) {
     const officers = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id
-      && officer.factionId === factionId && officer.stamina >= 15);
+      && officer.factionId === factionId && officer.stamina >= 15 && !officer.actedStrategicThisTurn);
     const worker = officers.slice().sort((a, b) => (b.baseAttributes.charisma ?? 50) - (a.baseAttributes.charisma ?? 50)
       || a.id.localeCompare(b.id))[0];
     const consumption = monthlyCityConsumption(state, city);
     if ((city.order ?? 50) < 75 && worker) add({ type: 'pacifyCity', factionId, cityId: city.id, officerId: worker.id }, 120 + 75 - (city.order ?? 50));
     if (city.food < consumption * 3 && city.gold >= 20) add({ type: 'tradeFood', factionId, cityId: city.id, amount: 10, direction: 'buy' }, 112 + consumption * 3 - city.food);
-    if (city.garrison < 180 && !city.starving) add({ type: 'levyTroops', factionId, cityId: city.id, amount: Math.min(20, 180 - city.garrison) }, 88);
+    if (city.garrison < 180 && !city.starving && worker) add({ type: 'levyTroops', factionId, cityId: city.id, officerId: worker.id, amount: Math.min(20, 180 - city.garrison) }, 88);
     for (const officer of officers) {
       const delta = Math.min(20, officerCarryCap(officer) - officer.troops, city.garrison);
       if (delta >= 10) add({ type: 'assignTroops', factionId, cityId: city.id, officerId: officer.id, delta }, 75);
@@ -117,7 +119,7 @@ function advancedTacticScore(state: State, battle: Battle, actor: Battle['units'
       const repair = actor.factionId === battle.defenderFactionId && battle.type === 'siege' ? Math.min(15, gateMax - battle.gateDefense) : 0;
       return (alreadyAffected ? 0 : 10) + repair * 2.8;
     }
-    case 'tactic-fire': return terrain !== 'water' && !alreadyAffected ? 100 : 0;
+    case 'tactic-fire': return (terrain !== 'water' || state.officers.find((officer)=>officer.id===target.officerId)?.troopType==='naval') && !alreadyAffected ? 100 : 0;
     case 'tactic-flood': return nearWater && !alreadyAffected ? 70 : 0;
     case 'tactic-ambush': return terrain === 'mountain' && !alreadyAffected ? 120 : 0;
     default: return 0;
@@ -250,6 +252,32 @@ export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = s
   const targets = [...enemies, ...gateTargets];
   const actors = own.filter((unit) => !unit.acted);
   if (actors.length === 0) return fallback;
+  // Tactical withdrawals are considered before ordinary attacks, movement and
+  // national battle heuristics. The retreat command is still passed through
+  // the legal planner so isolated cities cannot withdraw.
+  const personality = getFactionAiPersonality(battle.activeFactionId);
+  const faction = state.factions.find((item) => item.id === battle.activeFactionId);
+  for (const actor of actors) {
+    if (!actor.officerId) continue;
+    const officer = state.officers.find((item) => item.id === actor.officerId);
+    if (!officer) continue;
+    const attrs = derivedOfficerAttributes(state, officer.id);
+    const isRuler = faction?.rulerOfficerId === officer.id;
+    const single: Command = { type: 'battleRetreat', unitId: actor.id };
+    const safeRetreat = legal(single);
+    const thresholds = computeUnitWithdrawThresholds({ isRuler, safeRetreat, martial: attrs.martial, retreatResolve: personality.retreatResolve });
+    const medPreview = previewCommand(state, { type: 'battleUseItem', unitId: actor.id, itemKind: 'medicine' });
+    const canMedicineRescue = Boolean(medPreview.valid && (actor.troops + (medPreview.recoverableWounded ?? 0))
+      / Math.max(1, actor.initialTroops ?? actor.troops) > thresholds.troopRatioThreshold
+      && (actor.morale ?? 80) > thresholds.moraleThreshold);
+    if (shouldUnitTacticalWithdraw({ morale: actor.morale ?? 80, troops: actor.troops, initialTroops: actor.initialTroops ?? actor.troops, round: battle.round,
+      isRuler, safeRetreat, martial: attrs.martial, retreatResolve: personality.retreatResolve, canMedicineRescue }) && safeRetreat) return single;
+  }
+  const avgMorale = own.reduce((sum, unit) => sum + (unit.morale ?? 80), 0) / Math.max(1, own.length);
+  const initialForce = own.reduce((sum, unit) => sum + (unit.initialTroops ?? unit.troops), 0);
+  const tacticalArmy: Command = { type: 'battleRetreat' };
+  if (shouldArmyTacticalRetreat({ avgMorale, ownForce: own.reduce((sum, unit) => sum + unit.troops, 0), initialForce,
+    rivalForce: enemies.reduce((sum, unit) => sum + unit.troops, 0), safeRetreat: legal(tacticalArmy) }) && legal(tacticalArmy)) return tacticalArmy;
   const formationChange = improvedFormationCommand(battle, own, legal);
   if (formationChange) return formationChange;
   const command = chooseNationalBattleCommand(state);
@@ -318,6 +346,7 @@ export function stepAiOnce(state: State, difficulty?: AiDifficulty): { state: St
 }
 
 export function chooseAiCommand(state: State, difficulty?: AiDifficulty): Command {
+  if (state.phase === 'prebattle') return { type: 'confirmPrebattle' };
   return state.phase === 'battle' ? chooseBattleAiCommand(state, difficulty) : chooseStrategicAiCommand(state, state.activeFactionId, difficulty);
 }
 

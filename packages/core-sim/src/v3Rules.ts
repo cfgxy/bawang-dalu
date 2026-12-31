@@ -12,11 +12,11 @@ export const V3_GARRISON_MOBILIZE_RATIO = 0.5;
 export const V3_SEASONAL_OVERFLOW_TRIM = 0.22;
 export const V3_GOLD_POPULATION_DIVISOR = 16;
 export const V3_FOOD_POPULATION_DIVISOR = 20;
-export const V3_WALL_COVER_MULTIPLIER = 0.85;
+export const V3_WALL_COVER_MULTIPLIER = 0.75;
 export const V3_STARVATION_ATTACK_MULTIPLIER = 0.75;
 export const V3_STARVATION_DEFENSE_MULTIPLIER = 1.25;
 export const V3_ASSIST_DAMAGE_MULTIPLIER = 0.12;
-export const V3_GUARDED_GATE_DAMAGE_MULTIPLIER = 0.8;
+export const V3_GUARDED_GATE_DAMAGE_MULTIPLIER = 0.7;
 export const V3_GATE_COUNTER_MULTIPLIER = 1.1;
 export const V3_GATE_SPLASH_MULTIPLIER = 0.3;
 export const V3_UNMANNED_GATE_VOLLEY_MULTIPLIER = 0.3;
@@ -43,9 +43,24 @@ export function hasWallBetween(battle: Battle, from: Point, to: Point): boolean 
     const twice = 2 * err;
     if (twice > -dy) { err -= dy; x += sx; }
     if (twice < dx) { err += dx; y += sy; }
-    if ((x !== to.x || y !== to.y) && battle.tiles.some((tile) => tile.x === x && tile.y === y && tile.terrain === 'wall')) return true;
+    if ((x !== to.x || y !== to.y) && battle.tiles.some((tile) => tile.x === x && tile.y === y && (tile.terrain === 'wall' || tile.terrain === 'gate' && battle.gates?.some((gate) => gate.x === x && gate.y === y && gate.gateHp > 0)))) return true;
   }
   return false;
+}
+
+
+export function resolveGateDefense(battle: Battle, attacker: Pick<BattleUnit, 'x' | 'y' | 'factionId'>, defender: Pick<BattleUnit, 'x' | 'y' | 'factionId'>, targetTile: Point) {
+  const gate = battle.gates?.find((item) => item.x === targetTile.x && item.y === targetTile.y && item.gateHp > 0);
+  const attackerGate = battle.gates?.some((item) => item.x === attacker.x && item.y === attacker.y && item.gateHp > 0) ?? false;
+  const wallCover = defender.factionId === battle.defenderFactionId && (battle.gates?.some((item) => item.gateHp > 0) ?? false)
+    && hasWallBetween(battle, attacker, defender);
+  return {
+    intact: Boolean(gate),
+    attackMultiplier: attackerGate && attacker.factionId === battle.defenderFactionId ? V3_GATE_COUNTER_MULTIPLIER : 1,
+    damageMultiplier: gate && defender.factionId === battle.defenderFactionId ? V3_GUARDED_GATE_DAMAGE_MULTIPLIER : 1,
+    wallCoverMultiplier: wallCover ? V3_WALL_COVER_MULTIPLIER : 1,
+    protectedByGate: Boolean(gate || wallCover),
+  };
 }
 
 export function wallFireExempt(battle: Battle, unit: RangedUnit, troopType: TroopType, target: Point): boolean {

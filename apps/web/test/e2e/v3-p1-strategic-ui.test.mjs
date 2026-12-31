@@ -5,34 +5,20 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { SMALL, startHarness } from './browser-harness.mjs';
-import { officerCarryCap } from '@bawang-dalu/core-sim';
 
 const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
 let harness;
 before(async () => { harness = await startHarness(); });
 after(async () => { await harness?.close(); });
 
-test(`military roster selection, refill and troop change stay explicit (${browser})`, async (t) => {
+test(`military summary routes all troop setup through prebattle staging (${browser})`, async (t) => {
   await harness.run(t, SMALL, async (game) => {
     await game.start('modernized', 33, { scenarioId: 'national-campaign', playerFactionId: 'faction-001', autoAi: false });
     await game.city('city-001'); await game.click('dock-military');
-    const officer = game.state.officers.find((item) => item.cityId === 'city-001' && item.status === 'stationed' && item.troops < officerCarryCap(item));
-    assert.ok(officer, 'fixture should provide a refilling candidate');
-    await game.click(`military-pick-${officer.id}`);
-    assert.equal(await game.attr(`military-pick-${officer.id}`, 'aria-pressed'), 'true');
-    assert.match(await game.text('action-refill-officer'), new RegExp(officer.name));
-    await game.click('action-refill-officer');
-    assert.match(await game.text(`military-pick-${officer.id}`), new RegExp(`${officer.name}.*\\d+\\/`));
-    await game.select('input-troop-type', officer.troopType);
-    assert.equal(await game.get('action-change-troop-type').isEnabled(), false, 'same troop type is disabled');
-    const sameTypeStep = game.state.step;
-    assert.equal(game.state.step, sameTypeStep, 'same-type click consumes no command');
-    const replacement = officer.troopType === 'archer' ? 'guard' : 'archer';
-    await game.select('input-troop-type', replacement);
-    assert.equal(await game.get('input-troop-type').inputValue(), replacement);
-    assert.match(await game.text('action-change-troop-type'), new RegExp(`${officer.name}.*${replacement === 'archer' ? '弓兵' : '步兵'}`));
-    await game.click('action-change-troop-type');
-    assert.match(await game.text(`military-pick-${officer.id}`), new RegExp(`${replacement === 'archer' ? '弓兵' : '步兵'}`));
+    assert.equal(await game.get('military-summary').isVisible(), true);
+    assert.equal(await game.get('military-prebattle-note').innerText(), '补兵与兵种将在战前准备中免费调整');
+    for (const id of ['action-refill-all', 'action-refill-officer', 'action-change-troop-type']) assert.equal(await game.get(id).count(), 0, `${id} must be removed`);
+    assert.equal(await game.get('btn-open-formation').isVisible(), true);
   });
 });
 

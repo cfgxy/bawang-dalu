@@ -75,6 +75,7 @@
 .shell:not(:has(.tactical-art)) .inspector[data-open=true] { z-index: 25; top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); padding: 0 8px 8px; }
 .inspector-sticky-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin: 0 -8px 2px; padding: 4px 8px; border-bottom: 1px solid var(--bronze); background: var(--jade-850); }
 .inspector-sticky-header .drawer-close { flex: 0 0 auto; min-width: 78px; min-height: 36px; }
+.inspector:has(> .inspector-sticky-header) .city-overview > .panel-heading { margin-top: 14px; }
 .formation-heading, .officer-detail > .panel-heading { position: sticky; top: 0; z-index: 6; background: var(--jade-850); }
 .formation-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px; }
 .formation-heading button, .officer-detail > .panel-heading > button { min-height: 36px; }

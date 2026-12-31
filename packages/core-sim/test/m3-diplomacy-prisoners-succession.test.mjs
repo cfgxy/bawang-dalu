@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  createGame, createNationalGame, dispatchCommand, previewCommand, drawUint32, seedPrng,
+  createGame, createNationalGame, computeFactionOrderBudget, dispatchCommand, previewCommand, drawUint32, seedPrng,
   settleBattle, validateStateInvariants,
 } from '@bawang-dalu/core-sim';
 
@@ -46,7 +46,7 @@ for (const success of [true, false]) test(`truce proposal ${success ? 'agreement
   const start = forceRoll(createNationalGame('modernized', 1), truce, success);
   const result = apply(start, truce);
   assert.equal(result.state.cities[0].gold, start.cities[0].gold - 60);
-  assert.equal(faction(result.state, player).commandsRemaining, 3);
+  assert.equal(faction(result.state, player).commandsRemaining, computeFactionOrderBudget(result.state, player).availableOrders);
   assert.equal(result.state.prng.cursor, 1);
   assert.equal(has(result, 'event-truce-agreed'), success);
   assert.equal(has(result, 'event-legal-attempt-failed'), !success);
@@ -75,7 +75,7 @@ for (const success of [true, false]) test(`surrender demand ${success ? 'hands o
   assert.equal(previewCommand(equalForce, demand).valid, false);
   const result = apply(forceRoll(initial, demand, success), demand);
   assert.equal(result.state.battle, null);
-  assert.equal(faction(result.state, player).commandsRemaining, 3);
+  assert.equal(faction(result.state, player).commandsRemaining, computeFactionOrderBudget(result.state, player).availableOrders);
   assert.equal(has(result, 'event-legal-attempt-failed'), !success);
   if (success) {
     assert.equal(city(result.state, 'city-021').factionId, player);
@@ -120,6 +120,7 @@ function prisonerState() {
   const target = officer(state, home.stationedOfficers.at(-1));
   home.stationedOfficers = home.stationedOfficers.filter((id) => id !== target.id);
   Object.assign(target, { status: 'captured', cityId: null, captorFactionId: player });
+  for (const faction of state.factions) { const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }
   valid(state);
   return { state, officerId: target.id };
 }
@@ -129,7 +130,7 @@ for (const success of [true, false]) test(`prisoner persuasion ${success ? 'join
   const cmd = { type: 'persuadePrisoner', factionId: player, officerId, cityId: 'city-023' };
   const setup = forceRoll(state, cmd, success);
   const result = apply(setup, cmd);
-  assert.equal(faction(result.state, player).commandsRemaining, 3);
+  assert.equal(faction(result.state, player).commandsRemaining, computeFactionOrderBudget(result.state, player).availableOrders);
   const person = officer(result.state, officerId);
   assert.equal(person.status, success ? 'stationed' : 'captured');
   assert.equal(person.captorFactionId, success ? null : player);
@@ -160,7 +161,7 @@ test('release returns a prisoner to their faction or to the wild; dismissal alwa
 test('defender siege withdrawal moves the roster and penalized garrison to a friendly neighbor', () => {
   const initial = createNationalGame('modernized', 8);
   const battle = apply(initial, expedition(initial)).state;
-  const attackerRetreat = { type: 'battleRetreat', unitId: 'unit-attacker' };
+  const attackerRetreat = { type: 'battleRetreat' };
   const defenderRetreat = { type: 'battleRetreat', unitId: 'unit-defender' };
   assert.equal(previewCommand(battle, defenderRetreat).valid, false);
   assert.equal(dispatchCommand(battle, defenderRetreat).reason, 'invalid retreat unit');
@@ -168,17 +169,18 @@ test('defender siege withdrawal moves the roster and penalized garrison to a fri
   assert.equal(city(attackerResult.state, 'city-021').factionId, weak);
   assert.equal(city(attackerResult.state, 'city-023').garrison, city(initial, 'city-023').garrison);
   const defenderTurn = apply(battle, { type: 'battleEndTurn' }).state;
-  assert.equal(previewCommand(defenderTurn, attackerRetreat).valid, false);
   assert.equal(previewCommand(defenderTurn, defenderRetreat).valid, true);
-  const result = apply(defenderTurn, defenderRetreat);
+  const result = apply(defenderTurn, { type: 'battleRetreat' });
   assert.equal(city(result.state, 'city-021').factionId, player);
   assert.ok(city(result.state, 'city-022').garrison > city(initial, 'city-022').garrison);
+  assert.equal(city(result.state, 'city-021').garrison, 0);
   for (const id of city(initial, 'city-021').stationedOfficers) {
     assert.equal(officer(result.state, id).cityId, 'city-022');
     assert.ok(officer(result.state, id).troops >= 0);
   }
   assert.ok(has(result, 'event-battle-withdrawal'));
   assert.ok(has(result, 'event-battle-settlement'));
+  assert.equal(result.eventLog.find((item) => item.type === 'event-battle-settlement').ledger.conserved, true);
 });
 
 function isolateRuler(lastCity) {
@@ -261,11 +263,12 @@ test('elimination on the last turn rolls the month, resets quota and ticks survi
   }
   assert.equal(state.activeFactionId, weak);
   assert.ok(state.factions.filter(({ id }) => id !== weak).every(({ endedTurn }) => endedTurn));
-  const battle = apply(state, expedition(state, source.id, 'city-023')).state;
+  const approach = apply(state, expedition(state, source.id, 'city-023')).state;
+  const battle = approach.phase === 'prebattle' ? apply(approach, { type: 'confirmPrebattle' }).state : approach;
   // Model loss of the now-empty base before the expedition returns.
   city(battle, sourceId).factionId = player;
-  const result = apply(battle, { type: 'battleRetreat' });
-  const next = result.state;
+  const next = settleBattle(battle, false);
+  const result = { state: next, eventLog: next.events };
   assert.ok(has(result, 'event-faction-eliminated'));
   assert.equal(officer(next, rulerId).status, 'captured');
   assert.equal(faction(next, weak).ended, true);

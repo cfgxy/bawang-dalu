@@ -177,12 +177,12 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
     const factionId = id('faction', index + 1);
     const roster = officers.filter((officer) => officer.factionId === factionId);
     return { id: factionId, name, rulerOfficerId: roster[0]!.id, successorOfficerId: roster[1]!.id,
-      player: playerFactionId === factionId, endedTurn: false, commandsRemaining: commandQuotaForCityCount(cities.filter((city) => city.factionId === factionId).length) };
+      player: playerFactionId === factionId, endedTurn: false, ordersUsedThisTurn: 0, orderCap: cities.filter((city) => city.factionId === factionId).length * 5, commandsRemaining: Math.min(cities.filter((city) => city.factionId === factionId).length * 5, roster.filter((officer) => officer.status === 'stationed').length) };
   });
   if (customEnabled) {
     const roster = officers.filter((officer) => officer.factionId === 'custom-faction-007');
     factions.push({ id: 'custom-faction-007', name: options.customFaction!.name.trim(), rulerOfficerId: 'custom-officer-001', successorOfficerId: roster.find((officer) => officer.id === 'custom-officer-002')?.id ?? null,
-      player: true, endedTurn: false, commandsRemaining: commandQuotaForCityCount(cities.filter((city) => city.factionId === 'custom-faction-007').length) });
+      player: true, endedTurn: false, ordersUsedThisTurn: 0, orderCap: cities.filter((city) => city.factionId === 'custom-faction-007').length * 5, commandsRemaining: Math.min(cities.filter((city) => city.factionId === 'custom-faction-007').length * 5, roster.filter((officer) => officer.status === 'stationed').length) });
   }
   for (const faction of factions) {
     const ruler = officers.find((officer) => officer.id === faction.rulerOfficerId);
@@ -190,10 +190,11 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
   }
   const resourceFactor = ({ tight: .9, standard: 1, abundant: 1.1 } as const)[options.gameRules?.resourceTier ?? 'standard'];
   if (resourceFactor !== 1) for (const city of cities) { city.gold = Math.floor(city.gold * resourceFactor); city.food = Math.floor(city.food * resourceFactor); }
+  for (const officer of officers) officer.actedStrategicThisTurn = false;
   const equipment = makeEquipment(cities, officers);
   for (const item of equipment) if (item.holderOfficerId) officers.find((officer) => officer.id === item.holderOfficerId)?.equipmentIds.push(item.id);
   return {
-    version: 1, ruleMode, year: SCENARIO_START_YEAR, month: 0, step: 0, phase: 'strategic', ended: false,
+    version: 1, ruleMode, year: SCENARIO_START_YEAR, month: 0, step: 0, phase: 'strategic', prebattle: null, ended: false,
     scenarioId: 'national-campaign', aiDifficulty: options.aiDifficulty ?? 'standard', activeFactionId: playerFactionId,
     cities, factions, officers, equipment, tactics, edges,
     diplomacy: factions.flatMap((left, index) => factions.slice(index + 1).map((right) => ({

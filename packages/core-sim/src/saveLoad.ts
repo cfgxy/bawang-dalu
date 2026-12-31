@@ -3,12 +3,20 @@ import { validateStateInvariants } from './invariants.js';
 import { stateDigest } from './index.js';
 import { CONTENT_VERSION } from './v3Rules.js';
 import type { SaveEnvelope, State } from './types.js';
+import { computeFactionOrderBudget } from './v3Economy.js';
 import { SaveRejectedError as Rejection } from './types.js';
 
 const LEGACY_SAVE_MESSAGE = '旧版存档与当前版本不兼容，请开启新局。';
 
 /** Migrates pre-casualty-ledger battle units in memory after their legacy digest is verified. */
 export function normalizeBattleUnitCasualties(state: State): State {
+  for (const tile of state.battle?.tiles ?? []) {
+    if (tile.spent || tile.burnState === 'charred') {
+      tile.fireCooldownUntilRound = 0;
+      tile.spent = false;
+      if (tile.burnState === 'charred') { tile.burnState = 'dry'; tile.ttl = 0; tile.bornRound = null; tile.rootId = null; }
+    }
+  }
   for (const unit of state.battle?.units ?? []) {
     const legacy = unit as Partial<import('./types.js').BattleUnit>;
     if (typeof legacy.woundedTroops !== 'number') legacy.woundedTroops = 0;
@@ -16,6 +24,7 @@ export function normalizeBattleUnitCasualties(state: State): State {
       const baseline = legacy.initialTroops ?? legacy.maxTroops ?? legacy.troops ?? 0;
       legacy.killedTroops = Math.max(0, baseline - (legacy.troops ?? 0));
     }
+    if (legacy.burningTurns === undefined) legacy.burningTurns = 0;
   }
   return state;
 }
@@ -59,7 +68,10 @@ export function deserializeSave(payload: string): SaveEnvelope {
     if (outer.seed !== inner.seed || outer.cursor !== inner.cursor) throw new TypeError();
   } catch { throw new Rejection('PRNG mismatch', 'event-load-rejected'); }
   if (stateDigest(state) !== envelope.stateDigest) throw new Rejection('digest mismatch', 'event-load-rejected');
+  state.prebattle ??= null;
   normalizeBattleUnitCasualties(state);
+  for (const officer of state.officers) officer.actedStrategicThisTurn ??= false;
+  for (const faction of state.factions) { faction.ordersUsedThisTurn ??= 0; const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }
   let result;
   try { result = validateStateInvariants(state); } catch { throw new Rejection('malformed state', 'event-load-rejected'); }
   if (!result.valid) throw new Rejection(`invariant failure: ${result.errors.join(',')}`, 'event-load-rejected');

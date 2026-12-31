@@ -27,7 +27,7 @@ export * from './v3Previews.js';
 export * from './duel.js';
 export * from './saveLoad.js';
 export { chooseStrategicAiCommand, chooseBattleAiCommand, stepAiOnce, runAiGame } from './ai.js';
-export { evaluateCityDefensePower } from './nationalAi.js';
+export { chooseNationalCommand, evaluateCityDefensePower } from './nationalAi.js';
 export { monthlyCityConsumption, rollOverMonth } from './factions.js';
 export type { AiGameReport } from './ai.js';
 export { runGame } from './gameRunner.js';
@@ -47,6 +47,7 @@ export function createState(ruleMode: RuleMode, seed: number): State {
     year: 1,
     month: 0,
     phase: 'strategic',
+    prebattle: null,
     ended: false,
     activeFactionId: '',
     cities: [],
@@ -115,3 +116,7 @@ export function stateDigest(state: State): string {
 }
 
 export { computeReachableTiles, settleBattle };
+
+export * from './v3Economy.js';
+
+export * from './v3AiPersonality.js';

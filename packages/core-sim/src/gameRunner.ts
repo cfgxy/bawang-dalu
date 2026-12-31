@@ -85,11 +85,18 @@ export function checkResourceGains(before: State, result: Transition, command: C
         gold += command.resource === 'gold' ? Math.max(0, command.amount - Number(transport?.loss ?? 0)) : 0;
       }
       if (settlement && battle) {
-        if (settlement.attackerWon && city.id === battle.targetCityId) garrison = expeditionTroops;
+        const conservedLedger = settlement.ledger as { postWinner?: { troops?: number }; spoils?: { troops?: number } } | undefined;
+        const woundedCarry = battle.units.reduce((sum, unit) => sum + unit.woundedTroops, 0);
+        if (city.id === battle.targetCityId) garrison = Math.max(garrison, (conservedLedger?.postWinner?.troops ?? 0) + woundedCarry + (conservedLedger?.spoils?.troops ?? 0),
+          settlement.attackerWon ? expeditionTroops : 0);
+        if (settlement.attackerWon && city.id === battle.sourceCityId) {
+          food += Math.max(0, battle.attackerSupply ?? 0);
+          gold += Math.max(0, battle.attackerCarriedGold ?? 0);
+        }
         if (!settlement.attackerWon && city.id === battle.sourceCityId) garrison += expeditionTroops;
         if (!settlement.attackerWon && city.id === battle.targetCityId) {
           const garrisonUnit = battle.units.find((unit) => unit.factionId === battle.defenderFactionId && unit.officerId === null);
-          if (garrisonUnit) garrison = garrisonUnit.troops;
+          if (garrisonUnit) garrison = Math.max(garrison, garrisonUnit.troops);
         }
         if (retreatCity?.id === city.id) {
           const abandoned = before.cities.find(({ id }) => id === battle.targetCityId)!;

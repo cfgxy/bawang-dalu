@@ -1,7 +1,7 @@
 import type { Command, SimEvent, State } from '@bawang-dalu/core-sim';
 
 export const modeLabel = { classic: '经典节奏', modernized: '现代改良' } as const;
-export const phaseLabel = { strategic: '战略', battle: '战术', ended: '终局' } as const;
+export const phaseLabel = { strategic: '战略', prebattle: '战前', battle: '战术', ended: '终局' } as const;
 export const troopTraits = { mobile: '高机动：基础移动 4 格', guard: '固守：全国战役中所受攻击伤害降低 10%', naval: '射程 2 格，水战减伤且便于水上机动', archer: '远射：射程 3 格，山地机动稳定' } as const;
 export const troopLabel = { mobile: '骑兵', guard: '步兵', naval: '水师', archer: '弓兵' } as const;
 export const traitLabel = {
@@ -49,7 +49,7 @@ const commandLabels: Record<Command['type'], string> = {
   ...domesticLabel, transportSupply: '运输粮草', tradeFood: '米市交易', assignTroops: '编练部队', moveOfficer: '调动将领', searchCity: '寻访名士', rewardOfficer: '赏赐将领', recruitOfficer: '招募将领', transferEquipment: '调配装备',
   changeTroopType: '更换兵种', refillCityTroops: '补充兵力', batchDomestic: '批量内政', setDelegation: '设定委任', clearDelegation: '解除委任', setRearDelegation: '设定后方委任', clearRearDelegation: '解除后方委任',
   proposeTruce: '提议停战', demandSurrender: '劝降势力', persuadePrisoner: '说服俘虏', releasePrisoner: '释放俘虏', dismissPrisoner: '遣散俘虏',
-  dispatchExpedition: '派兵出征', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
+  dispatchExpedition: '派兵出征', openPrebattle: '战前准备', updatePrebattle: '调整战前部署', confirmPrebattle: '确认部署', cancelPrebattle: '取消部署', retreatPrebattle: '战前撤退', surrenderPrebattle: '投降', endFactionTurn: '结束回合', undoLastCommand: '撤销上令', cancel: '取消选择', sample: '随机抽取',
   battleMove: '移动', battleWait: '待机', battleAttack: '攻击', battleUseTactic: '施计', battleUseItem: '使用药物', battleChallengeDuel: '发起单挑',
   battleRespondDuel: '回应单挑', duelAction: '单挑招式', battleRetreat: '撤退', battleEndTurn: '结束战术回合',
   battleBorrowWind: '借风', battleQuenchWater: '水计灭火', battleDouseFire: '扑火', battleChangeFormation: '更换阵型',
@@ -148,6 +148,8 @@ const reasonLabels: Readonly<Record<string, string>> = {
   'invalid wind command': '当前无法借风。', 'wind unavailable': '当前风向或行动条件不允许借风。',
   'friendly occupied tile': '不能对己方部队所在格施放火计。', 'fire attempt already used': '本方本轮已施放过火计。',
   'fire cap reached': '战场火势已达上限。', 'command is outside the repeatable whitelist': '此命令不能重复执行。',
+  'missing prebattle': '未找到战前准备状态。', '当前无法进入战前准备': '当前无法进入战前准备。', '无法还原战前状态': '无法还原战前状态。',
+  'missing expedition': '缺少出征方案。',
 };
 export function reasonLabel(reason?: string): string {
   return reason ? (/[\u4e00-\u9fff]/.test(reason) ? reason : Object.hasOwn(reasonLabels, reason) ? reasonLabels[reason]! : '此命令不符合当前规则。') : '可执行。';
@@ -235,7 +237,12 @@ export function narrate(entry: SimEvent, state: State): string {
       }
     }
     case 'event-battle-end-turn': return '战术行动权已交接。';
-    case 'event-battle-withdrawal': return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
+    case 'event-battle-withdrawal': {
+      if (entry.singleUnit) {
+        return `${typeof entry.officerId === 'string' ? officerName(state, entry.officerId) : '部队'}率残部撤回${target ?? '友军城池'}。`;
+      }
+      return entry.defender ? '守城方已撤往邻城。' : '进攻方已撤退。';
+    }
     case 'event-burning-tick': return `灼烧造成 ${metric('damage') ?? 0} 点伤害。`;
     case 'fire-start': return `${tile()}燃起火势，火线开始蔓延。`;
     case 'fire-spread': return `烈焰蔓延至${tile()}，须防火势扩大。`;

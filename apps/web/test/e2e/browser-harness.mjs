@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox } from 'playwright-core';
-import { createGame, dispatchCommand, serializeSave, stateDigest, stepAiOnce } from '@bawang-dalu/core-sim';
+import { computeFactionOrderBudget, createGame, dispatchCommand, serializeSave, stateDigest, stepAiOnce } from '@bawang-dalu/core-sim';
 
 export const HUMAN = 'faction-001';
 export const AI = 'faction-002';
@@ -30,7 +30,7 @@ export function threatenedCapitalSave() {
     for (const officer of state.officers.filter(({ cityId }) => cityId === city.id)) officer.troops = 0;
   }
   for (const city of state.cities.filter(({ factionId }) => factionId === null)) city.garrison = 500;
-  for (const faction of state.factions.filter(({ id }) => id !== 'faction-006')) faction.commandsRemaining = 0;
+  for (const faction of state.factions) { const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.ordersUsedThisTurn = faction.id === 'faction-006' ? 0 : budget.orderCap; faction.commandsRemaining = faction.id === 'faction-006' ? budget.availableOrders : 0; }
   return serializeSave(state);
 }
 
