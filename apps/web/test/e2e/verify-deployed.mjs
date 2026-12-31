@@ -133,12 +133,15 @@ async function playJourney(page, url, dist, responses, result) {
   result.commerceDigest = await digest();
   assert.notEqual(result.commerceDigest, result.savedDigest, 'Commerce did not advance the restored session');
   await click('dock-intel');
-  assert.equal(await attr('dock-toggle-manual-ai', 'aria-pressed'), 'false', 'Automatic AI mode should remain enabled');
+  await click('submenu-action-auto-ai');
+  assert.equal(await get('dock-toggle-manual-ai').isChecked(), true, 'Automatic AI mode should remain enabled');
   await click('action-end-turn');
   result.finalDate = await text('hud-date');
   assert.equal(result.finalDate, '200 年 2 月', 'One click must reach month two');
   assert.equal(await get('battle-round').count(), 0, 'Unrelated battle must stay offscreen');
   if (await attr('dock-intel', 'aria-expanded') !== 'true') await click('dock-intel');
+  await click('strategic-back');
+  await click('submenu-action-briefing');
   const collapsedBriefing = page.locator('[data-testid="monthly-briefing"]:not([open]) summary');
   if (await collapsedBriefing.count()) await collapsedBriefing.evaluate((summary) => summary.click());
   assert.match(await text('monthly-briefing'), /200 年 2 月/);
