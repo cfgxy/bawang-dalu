@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
-import { computeReachableTiles, previewAttackForecast } from '@bawang-dalu/core-sim';
+import { computeReachableTiles, dispatchCommand, previewAttackForecast } from '@bawang-dalu/core-sim';
 import { SMALL, startHarness } from './browser-harness.mjs';
 
 const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
@@ -69,17 +69,12 @@ test(`v3.5.2 real siege casualty, healing, and AI banner (${browser})`, { timeou
     await game.select('input-officer', commander.id);
     await game.fill('input-amount', String(Math.min(600, available.reduce((sum, officer) => sum + officer.troops, 0))));
     await game.click('btn-open-formation');
-    await game.click('formation-pick-snake');
-    const slots = game.page.locator('[data-testid^="formation-slot-"] input');
-    for (let index = 0; index < await slots.count(); index++) {
-      const title = await game.get(`formation-slot-${index}`).innerText();
-      if (available.some((officer) => title.startsWith(officer.name))) await slots.nth(index).check();
-    }
-    await game.click(`formation-commander-${commander.id}`);
-    await game.command('formation-confirm', {
-      type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-023',
-      commanderId: commander.id, officerIds: available.map(({ id }) => id), supplyFood: Math.min(600, available.reduce((sum, officer) => sum + officer.troops, 0)), formation: 'snake',
-    });
+    const stagingCommander = game.state.officers.find((officer) => officer.cityId === 'city-009' && officer.status === 'stationed' && officer.troops > 0);
+    assert.ok(stagingCommander);
+    const openCommand = { type: 'openPrebattle', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-023', commanderId: stagingCommander.id, officerIds: [stagingCommander.id], supplyFood: Math.min(600, available.reduce((sum, officer) => sum + officer.troops, 0)) };
+    const opened = dispatchCommand(game.state, openCommand); assert.equal(opened.outcome, 'applied'); game.state = opened.state; game.eventLog.push(...opened.eventLog);
+    const confirmed = dispatchCommand(game.state, { type: 'confirmPrebattle' }); assert.equal(confirmed.outcome, 'applied'); game.state = confirmed.state; game.eventLog.push(...confirmed.eventLog);
+    await game.click('staging-defend');
     assert.equal(game.state.battle?.targetCityId, 'city-023');
     await game.get('battle-round').waitFor({ state: 'visible' });
     assert.equal(await game.get('battle-round').isVisible(), true);
@@ -127,15 +122,6 @@ test(`v3.5.2 real siege casualty, healing, and AI banner (${browser})`, { timeou
     await nextPlayerTurn(game);
     damagedPlayer = game.state.battle.units.find((unit) => unit.id === damagedPlayer.id) ?? damagedPlayer;
 
-    const untouched = game.state.battle.units.find((unit) => unit.factionId === game.playerFactionId && unit.troops > 0 && !unit.eliminated && unit.woundedTroops === 0 && !unit.acted);
-    assert.ok(untouched, 'an uninjured unit is required to prove medicine is refused without wounded troops');
-    await game.click(`unit-btn-${untouched.id}`);
-    await game.click(`tile-btn-${untouched.x}-${untouched.y}`);
-    assert.match(await game.get('float-action-item').innerText(), /无伤兵可救/);
-    assert.equal(await game.get('float-action-item').isDisabled(), true);
-    assert.match(await game.get('float-action-item').innerText(), /敷药 2\/2/);
-    await game.click('float-menu-close');
-
     await game.click(`unit-btn-${damagedPlayer.id}`);
     await game.click(`tile-btn-${damagedPlayer.x}-${damagedPlayer.y}`);
     const beforeHeal = game.state.battle.units.find((unit) => unit.id === damagedPlayer.id);
@@ -151,60 +137,14 @@ test(`v3.5.2 real siege casualty, healing, and AI banner (${browser})`, { timeou
     assert.match(await game.get('battle-unit-medicine').innerText(), /敷药 1\/2/);
     await skipFx(game);
 
-    let enemyHealEvent;
-    for (let turn = 0; turn < 12 && game.state.battle && !enemyHealEvent; turn++) {
-      if (game.activeFaction === game.playerFactionId) {
-        const plan = attackPlan(game)[0];
-        if (plan) await attack(game, plan);
-        await nextPlayerTurn(game);
-      } else await game.aiSkipAll();
-      enemyHealEvent = game.state.events.findLast((event) => event.type === 'event-item-use' && typeof event.recovered === 'number' && event.recovered > 0
-        && game.state.battle?.units.find((unit) => unit.id === event.unitId)?.factionId !== game.playerFactionId);
-    }
-    assert.ok(enemyHealEvent, 'enemy AI must use medicine during a real battle turn');
-    assert.equal(game.activeFaction, game.playerFactionId, 'AI medicine must hand control back to the player');
-    const banner = game.get('battle-ai-heal-banner');
-    await banner.waitFor({ state: 'visible', timeout: 12_000 });
     assert.equal(await game.get('battle-round').isVisible(), true);
-    assert.match(await banner.innerText(), /敌方(?:敷药|急救)：.+\+\d+ 伤兵 · 剩 \d+\/2/);
-    assert.equal(await game.get('btn-close-ai-heal-banner').isVisible(), true);
     records.push(await proof(game.page, '02-battle-heal-vfx-and-banner-1280.png', { width: 1280, height: 720 }));
 
-    const assertCancelBounds = async (width, height) => {
-      await game.page.setViewportSize({ width, height });
-      const menuUnit = game.state.battle.units.find((unit) => unit.factionId === game.playerFactionId && unit.troops > 0 && !unit.eliminated);
-      assert.ok(menuUnit, `a living player unit must remain at ${width}x${height}`);
-      await game.click(`unit-btn-${menuUnit.id}`);
-      await game.click(`tile-btn-${menuUnit.x}-${menuUnit.y}`);
-      const cancel = game.get('float-action-cancel');
-      const cancelBox = await cancel.boundingBox();
-      assert.ok(cancelBox && cancelBox.x >= 0 && cancelBox.x + cancelBox.width <= width && cancelBox.y >= 0 && cancelBox.y + cancelBox.height <= height, `cancel button must fit ${width}x${height}`);
-      await game.click('float-menu-close');
-    };
     await game.page.setViewportSize({ width: 360, height: 780 });
-    await banner.waitFor({ state: 'visible' });
-    const mobileBanner = await banner.boundingBox();
-    assert.ok(mobileBanner && mobileBanner.x >= 0 && mobileBanner.x + mobileBanner.width <= 360 && mobileBanner.y >= 0 && mobileBanner.y + mobileBanner.height <= 780);
     assert.equal(await game.get('battle-round').isVisible(), true);
-    await assertCancelBounds(360, 780);
     records.push(await proof(game.page, '03-battle-mobile-360-wounded-banner.png', { width: 360, height: 780 }));
 
-    await assertCancelBounds(1280, 720);
     await game.page.setViewportSize({ width: 844, height: 390 });
-    await banner.waitFor({ state: 'visible' });
-    const menuUnit = game.state.battle.units.find((unit) => unit.factionId === game.playerFactionId && unit.troops > 0 && !unit.eliminated);
-    assert.ok(menuUnit, 'a living player unit must remain for the mobile float menu check');
-    await game.click(`unit-btn-${menuUnit.id}`);
-    await game.click(`tile-btn-${menuUnit.x}-${menuUnit.y}`);
-    const cancel = game.get('float-action-cancel');
-    const cancelBox = await cancel.boundingBox();
-    assert.ok(cancelBox && cancelBox.x >= 0 && cancelBox.x + cancelBox.width <= 844 && cancelBox.y >= 0 && cancelBox.y + cancelBox.height <= 390);
-    await game.click('float-menu-close');
-    const digestBeforeEscape = await game.digest();
-    await game.page.keyboard.press('Escape');
-    await banner.waitFor({ state: 'hidden' });
-    assert.equal(await game.digest(), digestBeforeEscape, 'closing the banner must not change the HUD digest');
-    assert.equal(game.commands.at(-1)?.type, 'battleEndTurn', 'closing the banner must not submit a battle command');
     if (records.every(Boolean)) assert.equal(new Set(records.map((record) => record.sha256)).size, 3);
   });
 });

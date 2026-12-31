@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { startHarness } from './browser-harness.mjs';
+import { dispatchCommand } from '@bawang-dalu/core-sim';
 
 const browserName = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
 const viewports = [
@@ -140,16 +141,13 @@ async function startV3Siege(game) {
   await game.select('input-target-city', 'city-012');
   await game.select('input-officer', 'officer-022');
   await game.fill('input-amount', '100');
-  await game.click('btn-open-formation');
-  await game.click('formation-pick-snake');
   const available = game.state.officers.filter((officer) => officer.cityId === 'city-009' && officer.troops > 0).slice(0, 2);
-  const slots = game.page.locator('[data-testid^="formation-slot-"] input');
-  for (let index = 0; index < await slots.count(); index++) {
-    const title = await game.get(`formation-slot-${index}`).innerText();
-    if (available.some((officer) => title.startsWith(officer.name))) await slots.nth(index).check();
-  }
-  await game.click('formation-commander-officer-022');
-  await game.command('formation-confirm', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100, formation: 'snake' });
+  await game.click('btn-open-formation');
+  const opened = dispatchCommand(game.state, { type: 'openPrebattle', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100 });
+  game.state = opened.state; game.eventLog.push(...opened.eventLog);
+  const confirmed = dispatchCommand(game.state, { type: 'confirmPrebattle' }); game.state = confirmed.state; game.eventLog.push(...confirmed.eventLog);
+  if (await game.attr('prebattle-staging', 'data-mode') === 'active') await game.click('staging-confirm');
+  else await game.click('staging-defend');
 }
 
 test(`v3 UI layout audit (${browserName})`, async (t) => {
@@ -359,22 +357,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
       assert.ok(hud.scrollWidth <= 844 && hud.height <= 44, `landscape battle HUD overflow: ${JSON.stringify(hud)}`);
     });
     await harness.run(t, { width: 1280, height: 720 }, async (game) => {
-      await game.start('modernized', 14, { playerFactionId: 'faction-003', autoAi: true });
-      await game.city('city-009');
-      await game.click('dock-military');
-      await game.select('input-target-city', 'city-012');
-      await game.select('input-officer', 'officer-022');
-      await game.fill('input-amount', '100');
-      await game.click('btn-open-formation');
-      await game.click('formation-pick-snake');
-      const available = game.state.officers.filter((officer) => officer.cityId === 'city-009' && officer.troops > 0).slice(0, 2);
-      const slots = game.page.locator('[data-testid^="formation-slot-"] input');
-      for (let index = 0; index < await slots.count(); index++) {
-        const title = await game.get(`formation-slot-${index}`).innerText();
-        if (available.some((officer) => title.startsWith(officer.name))) await slots.nth(index).check();
-      }
-      await game.click('formation-commander-officer-022');
-      await game.command('formation-confirm', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100, formation: 'snake' });
+      await startV3Siege(game);
       await audit(game.page);
       if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '13-v3-battle-1280x720.png'), animations: 'disabled' });
     });

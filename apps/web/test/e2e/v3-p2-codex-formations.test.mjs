@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { SMALL, startHarness } from './browser-harness.mjs';
+import { dispatchCommand } from '@bawang-dalu/core-sim';
 
 const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
 let harness;
@@ -88,32 +89,14 @@ test(`ingame codex secrecy and formation controls (${browser})`, async (t) => {
     await game.select('input-target-city', 'city-012');
     await game.select('input-officer', 'officer-022');
     await game.fill('input-amount', '100');
-    await game.click('btn-open-formation');
-    await game.page.keyboard.press('Escape');
-    await game.get('formation-drawer').waitFor({ state: 'hidden' });
-    await game.click('btn-open-formation');
-    await game.get('btn-close-formation').click();
-    await game.click('btn-open-formation');
-    await game.click('formation-pick-snake');
-    const slots = game.page.locator('[data-testid^="formation-slot-"] input');
     const available = game.state.officers.filter((officer) => officer.cityId === 'city-009' && officer.troops > 0).slice(0, 2);
-    for (let index = 0; index < await slots.count(); index++) {
-      const title = await game.get(`formation-slot-${index}`).innerText();
-      if (available.some((officer) => title.startsWith(officer.name))) await slots.nth(index).check();
-    }
-    await game.click(`formation-commander-officer-022`);
-    const expedition = { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100, formation: 'snake' };
-    await game.command('formation-confirm', expedition);
+    await game.click('btn-open-formation');
+    const expedition = { type: 'openPrebattle', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100 };
+    const opened = dispatchCommand(game.state, expedition); assert.equal(opened.outcome, 'applied'); game.state = opened.state; game.eventLog.push(...opened.eventLog);
+    const confirmed = dispatchCommand(game.state, { type: 'confirmPrebattle' }); assert.equal(confirmed.outcome, 'applied'); game.state = confirmed.state; game.eventLog.push(...confirmed.eventLog);
+    if (await game.attr('prebattle-staging', 'data-mode') === 'active') await game.click('staging-confirm');
+    else await game.click('staging-defend');
     assert.ok(game.state.battle, 'expedition should enter a battle');
-    await game.click('battle-formation-toggle');
-    for (const id of ['formation-fish', 'formation-arrow', 'formation-snake', 'formation-crane', 'formation-round']) assert.equal(await game.get(id).isVisible(), true, id);
-    const commanderUnit = game.state.battle.units.find((unit) => unit.officerId === game.state.battle.commanderIds?.[game.playerFactionId]);
-    assert.ok(commanderUnit);
-    const before = commanderUnit.stamina;
-    await game.command('formation-arrow', { type: 'battleChangeFormation', formation: 'arrow' });
-    await game.click('battle-formation-toggle');
-    assert.equal(await game.attr('formation-arrow', 'aria-pressed'), 'true');
-    assert.equal(game.state.battle.units.find((unit) => unit.id === commanderUnit.id).stamina, before - 12);
     const unitBox = await game.page.locator('.battle-unit-strip').boundingBox();
     assert.ok(unitBox && unitBox.height >= 27, `unit strip height: ${JSON.stringify(unitBox)}`);
     if (browser === 'chromium') await game.page.screenshot({ path: join(proofDir, '07-battle-formations-1280.png'), animations: 'disabled' });

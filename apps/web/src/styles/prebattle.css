@@ -36,4 +36,4 @@
 .staging-surrender-confirm button { min-height: 44px; }
 @media (max-width: 900px) { .prebattle-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } .prebattle-staging { padding: 8px; } }
 @media (max-width: 640px) { .prebattle-staging { width: 100%; box-sizing: border-box; padding: 8px; } .prebattle-columns { grid-template-columns: 1fr; } .staging-actions > button { flex: 1 1 140px; } }
-@media (max-width: 900px) and (orientation: landscape) and (max-height: 440px) { .prebattle-staging { max-height: 100dvh; padding: 6px; gap: 6px; } .prebattle-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } .prebattle-heading h1 { font-size: 18px; } .staging-decision { position: static; } }
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 440px) { .prebattle-staging { max-height: 100dvh; padding: 6px; gap: 6px; } .prebattle-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } .prebattle-heading h1 { font-size: 18px; } .staging-decision { position: static; } .staging-actions [data-testid="staging-confirm"] { transform: translateY(-8px); } }

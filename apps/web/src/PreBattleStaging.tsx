@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Command, Officer, PreBattlePreparation, State, TroopType } from '@bawang-dalu/core-sim';
 import type { Session } from './controller.js';
 import { OfficerPortrait } from './assets/OfficerPortrait.js';
@@ -56,14 +56,15 @@ function StagingInner({ state, prep, onCommand }: { state: State; prep: PreBattl
   const setPosition = (slot: (typeof slots)[number][0], id: string) => {
     const next = { ...positions, [id]: slot }; setPositions(next); sendUpdate({ positions: next });
   };
+  const handleEscape = (event: KeyboardEvent | ReactKeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    if (surrenderConfirm) { setSurrenderConfirm(false); closeRef.current?.focus(); return; }
+    if (prep.mode === 'active') { onCommand({ type: 'cancelPrebattle' }); return; }
+    decisionRef.current?.focus();
+  };
   useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      if (surrenderConfirm) { setSurrenderConfirm(false); closeRef.current?.focus(); return; }
-      if (prep.mode === 'active') { onCommand({ type: 'cancelPrebattle' }); return; }
-      decisionRef.current?.focus();
-    };
+    const escape = (event: KeyboardEvent) => handleEscape(event);
     window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);
   }, [onCommand, prep.mode, surrenderConfirm]);
   const confirm = () => { setStateMode('pending'); onCommand({ type: 'confirmPrebattle' }); };
@@ -71,7 +72,7 @@ function StagingInner({ state, prep, onCommand }: { state: State; prep: PreBattl
   const enemy = state.factions.find((faction) => faction.id === prep.attackerFactionId);
   const foodSummary = city ? `粮 ${city.food}` : '';
   const totalTroops = selectedOfficers.reduce((sum, officer) => sum + (allocations[officer.id] ?? officer.troops), 0);
-  return <section className="prebattle-staging" data-testid="prebattle-staging" data-mode={prep.mode} data-state={stateMode}>
+  return <section className="prebattle-staging" data-testid="prebattle-staging" data-mode={prep.mode} data-state={stateMode} onKeyDownCapture={handleEscape}>
     <header className="prebattle-heading"><div><span className="eyebrow">战前军议</span><h1 data-testid="prebattle-title">{title}</h1><div className="prebattle-risk" aria-live="polite"><span data-testid="prebattle-wave">{prep.mode === 'wave' ? `第 ${prep.waveIndex} 波` : '当前战局'}</span><span data-testid="prebattle-idle-count">待命将 {officers.filter((officer) => !officer.actedStrategicThisTurn).length}</span>{prep.mode === 'wave' && <strong data-testid="prebattle-wounded-note">波间伤兵不恢复</strong>}</div></div><button ref={closeRef} type="button" data-testid="staging-close" onClick={() => prep.mode === 'active' ? onCommand({ type: 'cancelPrebattle' }) : decisionRef.current?.focus()}>关闭</button></header>
     <div className="prebattle-summary"><span data-testid="prebattle-enemy-summary">敌军：{enemy?.name ?? '来袭军势'}</span><span data-testid="prebattle-food-summary">{foodSummary}</span><span data-testid="prebattle-order-note">战前调整 · 不耗政令</span>{prep.isIsolatedCity && <strong data-testid="prebattle-lonely-city">孤城无退路</strong>}</div>
     <div className="prebattle-columns"><section className="staging-roster" data-testid="staging-roster"><div className="staging-section-title"><h2>出阵将领</h2><strong data-testid="staging-count" data-selected={selected.length} data-limit="5">{selected.length} / 5</strong></div>{officers.map((officer) => <article key={officer.id} className="staging-officer" data-testid={`staging-officer-${officer.id}`}><button type="button" aria-pressed={selected.includes(officer.id)} data-testid={`staging-officer-check-${officer.id}`} onClick={() => toggleOfficer(officer.id)}><OfficerPortrait officer={officer} size={34} /><span>{officer.name}<small>{troopNames[troopTypes[officer.id] ?? officer.troopType]} · {officer.troops}</small></span></button><div className="staging-officer-actions"><button type="button" data-testid={`staging-officer-up-${officer.id}`} aria-label="上移" onClick={() => moveOfficer(officer.id, -1)}>↑</button><button type="button" data-testid={`staging-officer-down-${officer.id}`} aria-label="下移" onClick={() => moveOfficer(officer.id, 1)}>↓</button><button type="button" data-testid={`staging-commander-${officer.id}`} aria-pressed={commander === officer.id} onClick={() => { if (!selected.includes(officer.id)) return; setCommander(officer.id); sendUpdate({ commanderId: officer.id }); }}>主将</button></div><div className="staging-fields"><label>带兵<input type="number" min="0" value={allocations[officer.id] ?? officer.troops} onChange={(event) => { const value = Math.max(0, Number(event.currentTarget.value) || 0); const next = { ...allocations, [officer.id]: value }; setAllocations(next); sendUpdate({ troopAllocations: next }); }} /></label><label>兵种<select data-testid="staging-troop-type" value={troopTypes[officer.id] ?? officer.troopType} onChange={(event) => { const next = { ...troopTypes, [officer.id]: event.currentTarget.value as TroopType }; setTroopTypes(next); sendUpdate({ troopTypes: next }); }}>{Object.entries(troopNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label></div></article>)}{limitError && <p className="error" data-testid="staging-limit-error">最多出阵 5 人</p>}</section>
