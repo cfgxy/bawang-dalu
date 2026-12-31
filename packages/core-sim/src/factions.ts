@@ -1,5 +1,6 @@
 import { drawUint32 } from './prng.js';
-import { seasonalFoodIncome, seasonalGoldIncome, monthlyFoodUse, commandQuotaForCityCount } from './nationalEconomy.js';
+import { monthlyFoodUse } from './nationalEconomy.js';
+import { computeSeasonalFoodV36, computeSeasonalGoldV36, computeFactionOrderBudget } from './v3Economy.js';
 import type { City, DiplomaticRelation, Officer, SimEvent, State } from './types.js';
 import { officerBirthYears } from './historicalOfficers.js';
 import { V3_SEASONAL_OVERFLOW_TRIM, v3FoodSoftCap, v3GoldSoftCap } from './v3Rules.js';
@@ -40,8 +41,8 @@ export function rollOverMonth(state: State): SimEvent[] {
       }
       city.population = Math.min(9999999, city.population + Math.floor(city.population * (.001 + .0015 * (city.order ?? 50) / 100)));
       for (const officer of stationed) officer.stamina = Math.min(100, officer.stamina + (shortage ? 10 : 22));
-      if (city.order !== undefined && nextMonth === 3) { const gain = seasonalGoldIncome(city.population, city.commerce, city.order, city.cityMultiplier ?? 1); city.gold = Math.min(999999, city.gold + gain); harvestCities.push(city.id); harvestTotal += gain; }
-      if (city.order !== undefined && nextMonth === 9) { const gain = seasonalFoodIncome(city.population, city.farm, city.order, city.cityMultiplier ?? 1); city.food = Math.min(999999, city.food + gain); harvestCities.push(city.id); harvestTotal += gain; }
+      if (city.order !== undefined && nextMonth === 3) { const gain = computeSeasonalGoldV36(city.population, city.commerce, city.order, city.cityMultiplier ?? 1); city.gold = Math.min(999999, city.gold + gain); harvestCities.push(city.id); harvestTotal += gain; }
+      if (city.order !== undefined && nextMonth === 9) { const gain = computeSeasonalFoodV36(city.population, city.farm, city.order, city.cityMultiplier ?? 1); city.food = Math.min(999999, city.food + gain); harvestCities.push(city.id); harvestTotal += gain; }
       if (nextMonth === 3) {
         const excess = Math.max(0, city.gold - v3GoldSoftCap(city, state.gameRules?.resourceTier));
         const trimmed = Math.floor(excess * V3_SEASONAL_OVERFLOW_TRIM);
@@ -83,7 +84,7 @@ export function rollOverMonth(state: State): SimEvent[] {
     if (died) events.push(...settleFactions(state));
   }
   const living = factionTurnOrder(state);
-  for (const faction of living) { faction.endedTurn = false; faction.commandsRemaining = commandQuotaForCityCount(state.cities.filter((city) => city.factionId === faction.id).length); }
+  for (const faction of living) { faction.endedTurn = false; faction.ordersUsedThisTurn = 0; for (const officer of state.officers) if (officer.factionId === faction.id) officer.actedStrategicThisTurn = false; const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }
   state.activeFactionId = living[0]?.id ?? state.activeFactionId;
   const step = state.step + 1;
   state.lastRestorePoint = { kind: 'month-start', month: state.month, step };
@@ -169,6 +170,7 @@ export function settleFactions(state: State): SimEvent[] {
     }
   }
   syncEquipmentOwnership(state);
+  for (const faction of state.factions) { const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }
   const player = state.factions.find((faction) => faction.player);
   if (!player || state.ended) return events;
   const defeated = !state.cities.some((city) => city.factionId === player.id);

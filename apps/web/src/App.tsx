@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { commandQuotaForCityCount, derivedOfficerAttributes, previewDuelAction, seasonalFoodIncome, seasonalGoldIncome } from '@bawang-dalu/core-sim';
+import { computeFactionOrderBudget, computeSeasonalFoodV36, computeSeasonalGoldV36, derivedOfficerAttributes, previewDuelAction } from '@bawang-dalu/core-sim';
 import type { Command, GameOptions, GameRules, RuleMode, ScenarioId, SimEvent } from '@bawang-dalu/core-sim';
 import { seedPrng, stateDigest } from '@bawang-dalu/core-sim';
 import { activeFactionId, importSession, isPlayerBattle, listAutoSaves, loadAutoSave, loadSession, MANUAL_AI_KEY, resolveNextAiHealSummary, runAi, runAiUntilPlayerWithSummary, runCommand, saveSession, startSession, type AiHealSummary } from './controller.js';
@@ -227,7 +227,9 @@ export function App() {
   const [audioOpen, setAudioOpen] = useState(false);
   const [hudCollapsed, setHudCollapsed] = useState(false);
   const [hudMenuOpen, setHudMenuOpen] = useState(false);
+  const [ordersHelpOpen, setOrdersHelpOpen] = useState(false);
   const overlayOpen = drawer !== null || audioOpen || chronicleOpen || customFactionOpen;
+  useEffect(() => { if (!ordersHelpOpen) return; const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setOrdersHelpOpen(false); }; document.addEventListener('keydown', close); return () => document.removeEventListener('keydown', close); }, [ordersHelpOpen]);
   useEffect(() => {
     const closeMenu = () => setHudMenuOpen(false);
     const outside = (event: PointerEvent) => { if (event.target instanceof Element && !event.target.closest('[data-testid="hud-menu-popover"], [data-testid="btn-hud-menu"]')) closeMenu(); };
@@ -369,7 +371,8 @@ export function App() {
   }
   const settlement = settlementIndex > dismissedSettlement ? session?.eventLog[settlementIndex] : undefined;
   const speedUI = <SpeedControls speed={speed} onSpeed={setSpeed} locked={locked} />;
-  const remaining = active?.commandsRemaining ?? 0;
+  const orderBudget = active ? computeFactionOrderBudget(state!, active.id) : { orderCap: 0, idleOfficerCount: 0, availableOrders: 0, ownCityCount: 0, ordersUsedThisTurn: 0 };
+  const remaining = orderBudget.availableOrders;
 
   const changeAudio = (change: () => void) => { change(); setAudioSnapshot(sound.getSnapshot()); setMuted(sound.muted); };
   const closeAudio = () => { sound.play('uiCancel'); setAudioOpen(false); };
@@ -395,14 +398,14 @@ export function App() {
           <div><dt>规则</dt><dd data-testid="hud-mode" data-mode={state.ruleMode}>{modeLabel[state.ruleMode]}</dd></div>
           <div><dt>日期</dt><dd data-testid="hud-date">{state.year} 年 {state.month + 1} 月</dd></div>
           <div><dt>行动方</dt><dd data-testid="hud-active-faction" data-faction={active?.id}>{active?.name ?? '中立'}</dd></div>
-          <div><dt>战略命令</dt><dd data-testid="hud-commands" className="command-tally"><span className="command-tokens" data-testid="command-tokens" aria-hidden="true">{Array.from({ length: commandQuotaForCityCount(state.cities.filter(({ factionId }) => factionId === player?.id).length) }, (_, n) => <i key={n} data-testid={`command-token-${n}`} data-ready={n < remaining} />)}</span><span data-testid="command-count">{remaining}</span></dd></div>
+          <div><dt>政令</dt><dd data-testid="hud-commands" className="command-tally"><button type="button" data-testid="hud-orders-help" aria-expanded={ordersHelpOpen} onClick={() => setOrdersHelpOpen((open) => !open)}>政令 {remaining} / <span data-testid="hud-orders-limit">{orderBudget.orderCap}</span> · 待命将 <span data-testid="hud-idle-officers">{orderBudget.idleOfficerCount}</span></button><span data-testid="hud-orders-available" hidden>{remaining}</span>{ordersHelpOpen && <small>己方城 {orderBudget.ownCityCount} · 待命将 {orderBudget.idleOfficerCount} · min(城数×5 - 已用, 待命将) <button type="button" aria-label="关闭政令说明" onClick={() => setOrdersHelpOpen(false)}>收起</button></small>}</dd></div>
           <div><dt>阶段</dt><dd data-testid="hud-phase" data-phase={state.phase}>{phaseLabel[state.phase]}</dd></div>
         </dl>
         <div className="season-income-bar" data-testid="season-income-bar">
           {(() => {
             const owned = state.cities.filter(({ factionId }) => factionId === player?.id);
-            const gold = owned.reduce((sum, city) => sum + seasonalGoldIncome(city.population, city.commerce, city.order ?? 50, city.cityMultiplier ?? 1), 0);
-            const food = owned.reduce((sum, city) => sum + seasonalFoodIncome(city.population, city.farm, city.order ?? 50, city.cityMultiplier ?? 1), 0);
+            const gold = owned.reduce((sum, city) => sum + computeSeasonalGoldV36(city.population, city.commerce, city.order ?? 50, city.cityMultiplier ?? 1), 0);
+            const food = owned.reduce((sum, city) => sum + computeSeasonalFoodV36(city.population, city.farm, city.order ?? 50, city.cityMultiplier ?? 1), 0);
             const goldMonths = (3 - state.month + 12) % 12;
             const foodMonths = (9 - state.month + 12) % 12;
             return <>

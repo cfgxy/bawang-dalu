@@ -3,6 +3,7 @@ import { validateStateInvariants } from './invariants.js';
 import { stateDigest } from './index.js';
 import { CONTENT_VERSION } from './v3Rules.js';
 import type { SaveEnvelope, State } from './types.js';
+import { computeFactionOrderBudget } from './v3Economy.js';
 import { SaveRejectedError as Rejection } from './types.js';
 
 const LEGACY_SAVE_MESSAGE = '旧版存档与当前版本不兼容，请开启新局。';
@@ -60,6 +61,8 @@ export function deserializeSave(payload: string): SaveEnvelope {
   } catch { throw new Rejection('PRNG mismatch', 'event-load-rejected'); }
   if (stateDigest(state) !== envelope.stateDigest) throw new Rejection('digest mismatch', 'event-load-rejected');
   normalizeBattleUnitCasualties(state);
+  for (const officer of state.officers) officer.actedStrategicThisTurn ??= false;
+  for (const faction of state.factions) { faction.ordersUsedThisTurn ??= 0; const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }
   let result;
   try { result = validateStateInvariants(state); } catch { throw new Rejection('malformed state', 'event-load-rejected'); }
   if (!result.valid) throw new Rejection(`invariant failure: ${result.errors.join(',')}`, 'event-load-rejected');

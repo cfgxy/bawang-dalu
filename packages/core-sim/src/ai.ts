@@ -34,8 +34,9 @@ function economyCandidates(state: State, factionId: string, reserve: number, con
     const targetGarrison = controlled ? (index === 0 ? 200 : 120) : 180;
     index += 1;
     const surplus = city.food - city.garrison - reserve;
-    const amount = Math.min(25, targetGarrison - city.garrison, Math.floor(surplus / 2));
-    if (amount > 0) candidates.push({ command: { type: 'levyTroops', factionId, cityId: city.id, amount }, score: 36 + amount / 2 });
+    const amount = Math.min(20, targetGarrison - city.garrison, Math.floor(surplus / 2));
+    const levyOfficer = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id && officer.factionId === factionId && !officer.actedStrategicThisTurn).sort((a, b) => b.baseAttributes.command - a.baseAttributes.command)[0];
+    if (amount > 0 && levyOfficer) candidates.push({ command: { type: 'levyTroops', factionId, cityId: city.id, officerId: levyOfficer.id, amount }, score: 36 + amount / 2 });
     if (surplus < 2) continue;
     for (const edge of state.edges) {
       const otherId = otherCity(edge, city.id);
@@ -59,13 +60,13 @@ export function chooseControlledCommand(state: State): Command {
   };
   for (const city of owned) {
     const officers = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id
-      && officer.factionId === factionId && officer.stamina >= 15);
+      && officer.factionId === factionId && officer.stamina >= 15 && !officer.actedStrategicThisTurn);
     const worker = officers.slice().sort((a, b) => (b.baseAttributes.charisma ?? 50) - (a.baseAttributes.charisma ?? 50)
       || a.id.localeCompare(b.id))[0];
     const consumption = monthlyCityConsumption(state, city);
     if ((city.order ?? 50) < 75 && worker) add({ type: 'pacifyCity', factionId, cityId: city.id, officerId: worker.id }, 120 + 75 - (city.order ?? 50));
     if (city.food < consumption * 3 && city.gold >= 20) add({ type: 'tradeFood', factionId, cityId: city.id, amount: 10, direction: 'buy' }, 112 + consumption * 3 - city.food);
-    if (city.garrison < 180 && !city.starving) add({ type: 'levyTroops', factionId, cityId: city.id, amount: Math.min(20, 180 - city.garrison) }, 88);
+    if (city.garrison < 180 && !city.starving && worker) add({ type: 'levyTroops', factionId, cityId: city.id, officerId: worker.id, amount: Math.min(20, 180 - city.garrison) }, 88);
     for (const officer of officers) {
       const delta = Math.min(20, officerCarryCap(officer) - officer.troops, city.garrison);
       if (delta >= 10) add({ type: 'assignTroops', factionId, cityId: city.id, officerId: officer.id, delta }, 75);

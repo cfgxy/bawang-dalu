@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  createGame, dispatchCommand, previewCommand, serializeSave, stateDigest, validateStateInvariants,
+  computeFactionOrderBudget, createGame, dispatchCommand, previewCommand, serializeSave, stateDigest, validateStateInvariants,
 } from '@bawang-dalu/core-sim';
 import {
   SAVE_SLOT, canRunAi, importSession, loadSession, previewSessionCommand, replayCommandLog,
@@ -164,7 +164,7 @@ test('modernized batch is atomic across cities and can be undone; classic reject
   assert.equal(applied.state.step, modern.state.step + 1);
   assert.ok(applied.state.cities[0].farm > modern.state.cities[0].farm);
   assert.ok(applied.state.cities[1].farm > modern.state.cities[1].farm);
-  assert.equal(applied.state.factions[0].commandsRemaining, 2);
+  assert.equal(applied.state.factions[0].commandsRemaining, computeFactionOrderBudget(applied.state, applied.state.factions[0].id).availableOrders);
   assert.equal(previewSessionCommand(applied, rewind).valid, true);
   const undone = runCommand(applied, rewind);
   assert.equal(last(undone).type, 'event-undo-accepted');
@@ -172,7 +172,8 @@ test('modernized batch is atomic across cities and can be undone; classic reject
   assert.deepEqual(undone.state.factions, modern.state.factions);
   assert.equal(previewSessionCommand(undone, rewind).reason, 'undo sealed');
   assert.equal(previewSessionCommand(runCommand(applied, handoff()), rewind).reason, 'undo sealed');
-  const levy = { type: 'levyTroops', factionId: player, cityId: 'city-001', amount: 500 };
+  const levyOfficer = modern.state.officers.find((item) => item.status === 'stationed' && item.cityId === 'city-001' && item.factionId === player);
+  const levy = { type: 'levyTroops', factionId: player, cityId: 'city-001', officerId: levyOfficer.id, amount: 10 };
   const invalid = { ...batch, commands: [{ ...levy, amount: 1_000_000_000 }, farm('city-002'), { ...levy, amount: 1_000_000_000 }] };
   assert.equal(previewSessionCommand(modern, levy).valid, true);
   assert.equal(previewSessionCommand(modern, invalid).valid, false);
@@ -257,6 +258,7 @@ for (const ending of ['unification', 'defeat']) {
     const launch = { type: 'dispatchExpedition', factionId: attacker, sourceCityId: source, targetCityId: target, commanderId: commander.id };
     targetCity.defense = 1;
     for (const officerId of targetCity.stationedOfficers) state.officers.find(({ id }) => id === officerId).troops = 1;
+    for (const faction of state.factions) { const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }
     assert.deepEqual(validateStateInvariants(state), { valid: true, errors: [] });
     const battle = runCommand(session, launch);
     assert.equal(battle.state.battle.type, 'siege');

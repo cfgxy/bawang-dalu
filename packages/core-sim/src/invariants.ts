@@ -1,6 +1,7 @@
 import { activeOfficer } from './factions.js';
 import type { State } from './types.js';
 import { formationProfiles } from './v3Formations.js';
+import { computeFactionOrderBudget } from './v3Economy.js';
 
 const nonNegativeInteger = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const mapCoordinate = (value: number | undefined) => typeof value === 'number' && value >= 0 && value <= 1;
@@ -220,8 +221,10 @@ export function validateStateInvariants(state: State) {
   if (state.phase === 'ended' !== state.ended) errors.push('ended phase mismatch');
   if ((state.phase === 'battle') !== (state.battle !== null)) errors.push('battle phase mismatch');
   if (cities.size === 0) errors.push('no cities');
+  for (const officer of state.officers) if (officer.actedStrategicThisTurn !== undefined && typeof officer.actedStrategicThisTurn !== 'boolean') errors.push(`invalid strategic action marker ${officer.id}`);
   for (const faction of state.factions) {
-    if (!nonNegativeInteger(faction.commandsRemaining) || faction.commandsRemaining > 8 || typeof faction.endedTurn !== 'boolean') errors.push(`invalid commands ${faction.id}`);
+    const budget = computeFactionOrderBudget(state, faction.id);
+    if (!nonNegativeInteger(faction.commandsRemaining) || faction.commandsRemaining > budget.orderCap || !nonNegativeInteger(faction.orderCap ?? -1) || faction.orderCap !== budget.orderCap || !nonNegativeInteger(faction.ordersUsedThisTurn ?? -1) || state.phase === 'strategic' && faction.commandsRemaining !== budget.availableOrders || typeof faction.endedTurn !== 'boolean') errors.push(`invalid commands ${faction.id}`);
     if (!faction.ended) {
       const leads = (id: string) => {
         const officer = officers.get(id);

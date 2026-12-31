@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  createGame, createNationalGame, dispatchCommand, previewCommand, drawUint32, seedPrng,
+  createGame, createNationalGame, computeFactionOrderBudget, dispatchCommand, previewCommand, drawUint32, seedPrng,
   settleBattle, validateStateInvariants,
 } from '@bawang-dalu/core-sim';
 
@@ -46,7 +46,7 @@ for (const success of [true, false]) test(`truce proposal ${success ? 'agreement
   const start = forceRoll(createNationalGame('modernized', 1), truce, success);
   const result = apply(start, truce);
   assert.equal(result.state.cities[0].gold, start.cities[0].gold - 60);
-  assert.equal(faction(result.state, player).commandsRemaining, 3);
+  assert.equal(faction(result.state, player).commandsRemaining, computeFactionOrderBudget(result.state, player).availableOrders);
   assert.equal(result.state.prng.cursor, 1);
   assert.equal(has(result, 'event-truce-agreed'), success);
   assert.equal(has(result, 'event-legal-attempt-failed'), !success);
@@ -75,7 +75,7 @@ for (const success of [true, false]) test(`surrender demand ${success ? 'hands o
   assert.equal(previewCommand(equalForce, demand).valid, false);
   const result = apply(forceRoll(initial, demand, success), demand);
   assert.equal(result.state.battle, null);
-  assert.equal(faction(result.state, player).commandsRemaining, 3);
+  assert.equal(faction(result.state, player).commandsRemaining, computeFactionOrderBudget(result.state, player).availableOrders);
   assert.equal(has(result, 'event-legal-attempt-failed'), !success);
   if (success) {
     assert.equal(city(result.state, 'city-021').factionId, player);
@@ -120,6 +120,7 @@ function prisonerState() {
   const target = officer(state, home.stationedOfficers.at(-1));
   home.stationedOfficers = home.stationedOfficers.filter((id) => id !== target.id);
   Object.assign(target, { status: 'captured', cityId: null, captorFactionId: player });
+  for (const faction of state.factions) { const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }
   valid(state);
   return { state, officerId: target.id };
 }
@@ -129,7 +130,7 @@ for (const success of [true, false]) test(`prisoner persuasion ${success ? 'join
   const cmd = { type: 'persuadePrisoner', factionId: player, officerId, cityId: 'city-023' };
   const setup = forceRoll(state, cmd, success);
   const result = apply(setup, cmd);
-  assert.equal(faction(result.state, player).commandsRemaining, 3);
+  assert.equal(faction(result.state, player).commandsRemaining, computeFactionOrderBudget(result.state, player).availableOrders);
   const person = officer(result.state, officerId);
   assert.equal(person.status, success ? 'stationed' : 'captured');
   assert.equal(person.captorFactionId, success ? null : player);

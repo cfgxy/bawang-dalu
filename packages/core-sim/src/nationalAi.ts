@@ -158,7 +158,7 @@ function addCityEconomyCandidates(state: State, factionId: string, source: City,
   if (source.food < consumption * 3 && source.gold >= 20 && marketLimit >= 10) candidates.push({ command: { type: 'tradeFood', ...base, amount: 10, direction: 'buy' }, score: 94 + (consumption * 3 - source.food) / 10 });
   else if (source.food > consumption * 6 && marketLimit >= 10) candidates.push({ command: { type: 'tradeFood', ...base, amount: 10, direction: 'sell' }, score: 42 });
   if (!shortFood && !source.starving && source.garrison < 600) candidates.push({
-    command: { type: 'levyTroops', ...base, amount: Math.min(100, 600 - source.garrison) },
+    command: { type: 'levyTroops', ...base, ...(bestWorker ? { officerId: bestWorker.id } : {}), amount: Math.min(100, 600 - source.garrison) },
     score: source.garrison < 400 ? bounded(76 + (400 - source.garrison) / 12, 76, 94) : 61,
   });
 }
@@ -316,7 +316,7 @@ export function chooseNationalCommand(state: State, factionId: string, difficult
       && relationBetween(state, factionId, city.factionId)?.status !== 'truce');
     const consumption = monthlyCityConsumption(state, source);
     const shortFood = source.food < consumption * 3;
-    const workers = commanders.filter((officer) => officer.stamina >= 15);
+    const workers = commanders.filter((officer) => officer.stamina >= 15 && !officer.actedStrategicThisTurn);
     const bestWorker = workers.slice().sort((a, b) => {
       const score = (officer: Officer) => (officer.baseAttributes.politics ?? 50) + (officer.baseAttributes.charisma ?? 50);
       return score(b) - score(a) || a.id.localeCompare(b.id);

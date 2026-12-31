@@ -30,7 +30,7 @@ export interface City {
   order?: number; cityMultiplier?: number; starving?: boolean; cooldownMonths?: number;
   x?: number; y?: number; region?: string; rank?: CityRank; delegation?: DelegationPolicy | null;
 }
-export interface Faction { id: string; name: string; rulerOfficerId: string; successorOfficerId: string | null; player: boolean; endedTurn: boolean; commandsRemaining: number; ended?: boolean; }
+export interface Faction { id: string; name: string; rulerOfficerId: string; successorOfficerId: string | null; player: boolean; endedTurn: boolean; commandsRemaining: number; orderCap?: number; ordersUsedThisTurn?: number; ended?: boolean; }
 export interface Officer {
   id: string; name: string; factionId: string | null; cityId: string | null; expeditionUnitId: string | null; captorFactionId: string | null;
   status: OfficerStatus; baseAttributes: { martial: number; intellect: number; command: number; defense: number; politics?: number; charisma?: number };
@@ -39,7 +39,7 @@ export interface Officer {
   experience: number; level: number; troopLimit: number; troops: number; stamina: number; troopType: TroopType;
   tacticIds: string[]; equipmentIds: string[]; statusEffects: StatusEffect[];
   morale?: number; compatibility?: number; nativePlace?: string; sourceRef?: string; discovered?: boolean;
-  discoveryCityId?: string | null; availableFromYear?: number; shakenMonths?: number;
+  discoveryCityId?: string | null; availableFromYear?: number; shakenMonths?: number; actedStrategicThisTurn?: boolean;
 }
 export interface Equipment { id: string; name: string; category: 'weapon' | 'armor' | 'mount' | 'book' | 'aid'; defenseModifier: number; martialModifier?: number; intellectModifier?: number; commandModifier?: number; politicsModifier?: number; movementModifier?: number; holderOfficerId: string | null; ownerType?: 'officer' | 'cityVault' | 'factionVault' | 'lost'; ownerCityId?: string | null; ownerFactionId?: string | null; discoveryCityId?: string | null; }
 export interface Tactic { id: string; name: string; category: 'control' | 'support'; range: number; staminaCost: number; effect?: StatusEffect['kind']; }
@@ -74,7 +74,7 @@ export type DomesticCommand =
   | { type: 'developFarm' | 'developCommerce'; factionId: string; cityId: string; officerId?: string }
   | { type: 'pacifyCity'; factionId: string; cityId: string; officerId?: string }
   | { type: 'buildDefense'; factionId: string; cityId: string; officerId?: string }
-  | { type: 'levyTroops'; factionId: string; cityId: string; amount: number };
+  | { type: 'levyTroops'; factionId: string; cityId: string; officerId?: string; amount: number };
 export type Command =
   | { type: 'sample' } | { type: 'cancel' }
   | DomesticCommand
@@ -116,7 +116,7 @@ export type Command =
   | { type: 'battleRetreat'; unitId?: string }
   | { type: 'battleEndTurn' };
 export interface Transition { outcome: 'applied' | 'invalid' | 'cancelled'; state: State; eventLog: SimEvent[]; reason?: string; }
-export interface CommandPreview { valid: boolean; reason?: string; damageBounds?: { min: number; max: number }; successProbability?: number; reachable?: Array<{ x: number; y: number }>; chainAssists?: string[]; recoverableWounded?: number; }
+export interface CommandPreview { valid: boolean; reason?: string; levyCap?: number; maxAffordableAmount?: number; goldCost?: number; foodCost?: number; orderDelta?: number; populationDelta?: number; damageBounds?: { min: number; max: number }; successProbability?: number; reachable?: Array<{ x: number; y: number }>; chainAssists?: string[]; recoverableWounded?: number; }
 export interface TacticFactor { key: string; label: string; delta: number; }
 export interface TacticForecast {
   valid: boolean; reason?: string; chance: number | null; factors: TacticFactor[];

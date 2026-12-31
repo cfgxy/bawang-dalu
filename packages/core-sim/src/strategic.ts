@@ -8,6 +8,7 @@ import { activeOfficer, factionTurnOrder, relationBetween, returnPrisoner, rollO
 import { initializeV3FireBattle } from './v3Fire.js';
 import { traitIdForOfficer } from './v3Traits.js';
 import { validFormation } from './v3Formations.js';
+import { computeFactionOrderBudget, previewLevyV36 } from './v3Economy.js';
 import { defenderSupplyCostPerRound, expeditionSupplyCostPerRound, V3_DEFAULT_SUPPLY_ROUNDS, V3_GARRISON_MOBILIZE_CAP, V3_GARRISON_MOBILIZE_RATIO } from './v3Rules.js';
 import type { City, Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile, RearDelegationPolicy } from './types.js';
 
@@ -91,6 +92,7 @@ export function event(state: State, type: string, extra: Record<string, unknown>
 export function illegal(state: State, reason: string): Transition { return { outcome: 'invalid', state, eventLog: [{ type: 'event-illegal-command', step: state.step, reason }], reason }; }
 function applied(state: State, item: State, events: SimEvent[]): Transition {
   syncEquipmentOwnership(item);
+  for (const faction of item.factions) { const budget = computeFactionOrderBudget(item, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }
   item.step += 1;
   item.events = state.events.concat(events);
   return { outcome: 'applied', state: item, eventLog: events };
@@ -102,10 +104,19 @@ function commandGate(state: State, factionId: string, requiresQuota = true) {
   const faction = factionFor(state, factionId);
   if (state.phase !== 'strategic') return 'not strategic phase';
   if (!faction || faction.id !== state.activeFactionId) return 'out-of-turn faction';
-  if (requiresQuota && faction.commandsRemaining <= 0) return 'no commands remaining';
+  if (requiresQuota && computeFactionOrderBudget(state, factionId).availableOrders <= 0) return 'no commands remaining';
   if (faction.ended || faction.endedTurn) return 'faction turn ended';
   return null;
 }
+function consumeStrategicOrder(state: State, factionId: string, preferredOfficerId?: string) {
+  const faction = factionFor(state, factionId); if (!faction) return;
+  const officer = state.officers.find((item) => item.id === preferredOfficerId && item.factionId === factionId && item.status === 'stationed' && !item.actedStrategicThisTurn)
+    ?? state.officers.find((item) => item.factionId === factionId && item.status === 'stationed' && !item.actedStrategicThisTurn);
+  if (officer) officer.actedStrategicThisTurn = true;
+  faction.ordersUsedThisTurn = (faction.ordersUsedThisTurn ?? 0) + 1;
+  const budget = computeFactionOrderBudget(state, factionId); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders;
+}
+function commandOfficer(command: object): string | undefined { return 'officerId' in command && typeof command.officerId === 'string' ? command.officerId : undefined; }
 function saveUndo(before: State, next: State) {
   if (next.ruleMode === 'modernized') next.undoState = strategicDraft(before);
 }
@@ -275,7 +286,7 @@ function dispatch(state: State, command: Extract<Command, { type: 'dispatchExped
   const sides = createExpeditionBattle(state, next, command, source, target, built, supply, troops);
   next.phase = 'battle';
   next.undoState = null;
-  factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  consumeStrategicOrder(next, command.factionId, command.commanderId);
   const events = [
     event(state, 'event-dispatch-departure', { ...sides, commanderId: commander.id, officerIds: ids, troops, supplyFood: supply }),
     event(state, 'event-battle-encounter', { ...sides, battleType: next.battle!.type }),
@@ -295,7 +306,7 @@ function isDomestic(command: Command): command is DomesticCommand {
 function isNational(_state: State) { return true; }
 function nationalWorker(draft: State, city: ReturnType<typeof cityFor>, command: DomesticCommand) {
   if (!city) return undefined;
-  const officers = draft.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id && officer.factionId === city.factionId && officer.stamina >= 15);
+  const officers = draft.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id && officer.factionId === city.factionId && officer.stamina >= 15 && !officer.actedStrategicThisTurn);
   const explicitOfficerId = (command as DomesticCommand & { officerId?: string }).officerId;
   const chosen = explicitOfficerId ? officers.find((officer) => officer.id === explicitOfficerId) : officers.sort((a, b) => {
     const score = (officer: typeof a) => command.type === 'buildDefense' ? officer.baseAttributes.command : command.type === 'pacifyCity' ? (officer.baseAttributes.charisma ?? 50) : (officer.baseAttributes.politics ?? 50);
@@ -309,14 +320,16 @@ function performDomestic(draft: State, command: DomesticCommand, apply = true) {
   const gate = commandGate(draft, command.factionId); if (gate) return gate;
   const city = cityFor(draft, command.cityId); if (!city || city.factionId !== command.factionId) return 'city not owned';
   if (isNational(draft)) {
-    const worker = command.type === 'levyTroops' ? undefined : nationalWorker(draft, city, command);
+    if (command.officerId && draft.officers.find((officer) => officer.id === command.officerId)?.actedStrategicThisTurn) return '该将领本回合已执行政令';
+    const worker = command.type === 'levyTroops' ? draft.officers.find((officer) => officer.id === command.officerId && officer.status === 'stationed' && officer.cityId === city.id && officer.factionId === city.factionId && !officer.actedStrategicThisTurn) : nationalWorker(draft, city, command);
     if (command.type !== 'levyTroops' && !worker) return 'no qualified stationed officer';
+    if (command.type !== 'levyTroops' && worker?.actedStrategicThisTurn) return '该将领本回合已执行政令';
     if (command.type === 'levyTroops') {
+      if (!worker) return command.officerId ? '该将领本回合已执行政令' : 'no qualified stationed officer';
       if (city.starving) return 'city starving';
-      if (!Number.isInteger(command.amount) || command.amount <= 0 || command.amount % 10 !== 0 || (city.order ?? 50) < 20) return 'invalid levy';
-      const cap = Math.min(10000, Math.floor(city.population / 30) + city.farm * 5);
-      if (city.garrison + command.amount > cap || city.gold < Math.ceil(command.amount * .2) || city.food < Math.ceil(command.amount * .05)) return 'invalid levy';
-      if (apply) { city.gold -= Math.ceil(command.amount * .2); city.food -= Math.ceil(command.amount * .05); city.garrison += command.amount; city.order = Math.max(0, (city.order ?? 50) - Math.min(5, Math.ceil(command.amount / 200))); }
+      const preview = previewLevyV36(city, worker);
+      if (!Number.isInteger(command.amount) || command.amount <= 0 || command.amount % 10 !== 0 || command.amount > preview.levyCap || command.amount > preview.maxAffordableAmount) return 'invalid levy';
+      if (apply) { city.gold -= Math.ceil(command.amount * .2); city.food -= Math.ceil(command.amount * .08); city.garrison += command.amount; city.population -= command.amount; city.order = Math.max(0, (city.order ?? 50) - Math.max(1, Math.min(8, Math.ceil(command.amount / 80)))); }
     } else if (command.type === 'developFarm' || command.type === 'developCommerce') {
       const costGold = command.type === 'developFarm' ? 20 : 25, costFood = command.type === 'developFarm' ? 10 : 5;
       if (city.gold < costGold || city.food < costFood || city.farm >= 100 && command.type === 'developFarm' || city.commerce >= 100 && command.type === 'developCommerce') return 'development unavailable';
@@ -344,7 +357,7 @@ function performDomestic(draft: State, command: DomesticCommand, apply = true) {
       const amount = clamp(8, 22, 8 + Math.floor(worker!.baseAttributes.command / 30) + Math.floor((worker!.baseAttributes.politics ?? 50) / 50));
       if (apply) { city.gold -= 30; city.food -= 5; city.defense = Math.min(defenseCap, city.defense + amount); city.fortified = true; worker!.stamina -= 15; }
     }
-    if (apply) factionFor(draft, command.factionId)!.commandsRemaining -= 1;
+    if (apply) consumeStrategicOrder(draft, command.factionId, worker?.id);
     return null;
   }
   if (command.type === 'levyTroops') {
@@ -357,7 +370,7 @@ function performDomestic(draft: State, command: DomesticCommand, apply = true) {
     if (city.gold < 20) return 'development unavailable';
     if (apply) { city.gold -= 20; if (command.type === 'developFarm') city.farm = Math.min(100, city.farm + 1); else if (command.type === 'developCommerce') city.commerce = Math.min(100, city.commerce + 1); }
   }
-  if (apply) factionFor(draft, command.factionId)!.commandsRemaining -= 1;
+  if (apply) consumeStrategicOrder(draft, command.factionId);
   return null;
 }
 
@@ -488,7 +501,7 @@ function transport(state: State, command: Extract<Command, { type: 'transportSup
   const next = strategicDraft(state); saveUndo(state, next); const source = cityFor(next, from.id)!; const target = cityFor(next, to.id)!; const faction = factionFor(next, command.factionId)!;
   if (resource === 'food') { source.food -= command.amount; target.food = Math.min(999999, target.food + Math.max(0, command.amount - loss)); }
   else { source.gold -= command.amount; target.gold = Math.min(999999, target.gold + Math.max(0, command.amount - loss)); }
-  faction.commandsRemaining -= 1;
+  consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type, factionId: command.factionId, cityId: from.id, targetCityId: to.id, amount: command.amount, resource, loss })]);
 }
 function trade(state: State, command: Extract<Command, { type: 'tradeFood' }>): Transition {
@@ -498,7 +511,7 @@ function trade(state: State, command: Extract<Command, { type: 'tradeFood' }>): 
   if (used + command.amount > Math.floor(city.population / 100)) return illegal(state, 'monthly market limit');
   let detail; try { detail = calculateTradeFood(city, state.month, command.amount, command.direction, monthlyCityConsumption(state, city)); } catch { return illegal(state, 'invalid market trade'); }
   if (command.direction === 'buy' && city.gold + detail.goldDelta < 0 || command.direction === 'sell' && city.food + detail.foodDelta < 0) return illegal(state, 'insufficient market resource');
-  const next = strategicDraft(state); saveUndo(state, next); const target = cityFor(next, city.id)!; target.gold = Math.min(999999, target.gold + detail.goldDelta); target.food = Math.min(999999, target.food + detail.foodDelta); factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  const next = strategicDraft(state); saveUndo(state, next); const target = cityFor(next, city.id)!; target.gold = Math.min(999999, target.gold + detail.goldDelta); target.food = Math.min(999999, target.food + detail.foodDelta); consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   return applied(state, next, [event(state, 'event-market-trade', { command: command.type, factionId: command.factionId, cityId: city.id, amount: command.amount, direction: command.direction, year: state.year, month: state.month, buyPrice: detail.buyPrice, sellPrice: detail.sellPrice })]);
 }
 function assignTroops(state: State, command: Extract<Command, { type: 'assignTroops' }>): Transition {
@@ -511,7 +524,7 @@ function assignTroops(state: State, command: Extract<Command, { type: 'assignTro
   if (command.delta < 0 && (officer.troops < amount || city.garrison + amount > 10000)) return illegal(state, 'invalid troop return');
   const next = strategicDraft(state); saveUndo(state, next); const c = cityFor(next, city.id)!; const o = next.officers.find((item) => item.id === officer.id)!;
   if (command.delta > 0) { c.garrison -= amount; o.troops += amount; } else { o.troops -= amount; c.garrison += amount; }
-  c.food -= foodCost; factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  c.food -= foodCost; consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type, officerId: officer.id, cityId: city.id, delta: command.delta })]);
 }
 function refillCityTroops(state: State, command: Extract<Command, { type: 'refillCityTroops' }>): Transition {
@@ -520,7 +533,7 @@ function refillCityTroops(state: State, command: Extract<Command, { type: 'refil
   const city = cityFor(state, command.cityId);
   if (!city || city.factionId !== command.factionId) return illegal(state, 'invalid refill city');
   const candidates = state.officers.filter((officer) => officer.status === 'stationed' && officer.factionId === command.factionId && officer.cityId === city.id
-    && (command.officerId === undefined || officer.id === command.officerId))
+    && !officer.actedStrategicThisTurn && (command.officerId === undefined || officer.id === command.officerId))
     .sort((a, b) => b.baseAttributes.command - a.baseAttributes.command || a.id.localeCompare(b.id));
   if (command.officerId !== undefined && !candidates.some((officer) => officer.id === command.officerId)) return illegal(state, 'invalid refill officer');
   if (candidates.length === 0) return illegal(state, '驻将均已满编');
@@ -552,7 +565,7 @@ function refillCityTroops(state: State, command: Extract<Command, { type: 'refil
   const transferred = moved.reduce((sum, item) => sum + item.amount, 0);
   const foodCost = Math.ceil(transferred / 100);
   target.food -= foodCost;
-  factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type, factionId: command.factionId, cityId: city.id, transferred, foodCost, officers: moved })]);
 }
 function moveOfficer(state: State, command: Extract<Command, { type: 'moveOfficer' }>): Transition {
@@ -563,18 +576,18 @@ function moveOfficer(state: State, command: Extract<Command, { type: 'moveOffice
   if (!withTroops && source.garrison + officer.troops > 10000 || source.food < cost) return illegal(state, 'insufficient movement food');
   const next = strategicDraft(state); saveUndo(state, next); const from = cityFor(next, source.id)!; const to = cityFor(next, target.id)!; const person = next.officers.find((item) => item.id === officer.id)!;
   from.stationedOfficers = from.stationedOfficers.filter((id) => id !== person.id); to.stationedOfficers.push(person.id); from.food -= cost; person.cityId = to.id; if (!withTroops) { from.garrison += person.troops; person.troops = 0; }
-  factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type, officerId: person.id, fromCityId: from.id, toCityId: to.id, distance: d, foodCost: cost })]);
 }
 function selectWorker(state: State, city: ReturnType<typeof cityFor>, explicit?: string) {
   if (!city) return undefined;
-  const valid = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id && officer.factionId === city.factionId && officer.stamina >= 15);
-  return (explicit ? valid.find((item) => item.id === explicit) : valid.sort((a, b) => (b.baseAttributes.politics ?? 0) + (b.baseAttributes.charisma ?? 0) - (a.baseAttributes.politics ?? 0) - (a.baseAttributes.charisma ?? 0) || a.id.localeCompare(b.id))[0]);
+  const valid = state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === city.id && officer.factionId === city.factionId && officer.stamina >= 15 && !officer.actedStrategicThisTurn);
+  return (explicit ? state.officers.find((item) => item.id === explicit && item.status === 'stationed' && item.cityId === city.id && item.factionId === city.factionId && item.stamina >= 15 && !item.actedStrategicThisTurn) : valid.sort((a, b) => (b.baseAttributes.politics ?? 0) + (b.baseAttributes.charisma ?? 0) - (a.baseAttributes.politics ?? 0) - (a.baseAttributes.charisma ?? 0) || a.id.localeCompare(b.id))[0]);
 }
 function searchCity(state: State, command: Extract<Command, { type: 'searchCity' }>): Transition {
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate); const city = cityFor(state, command.cityId); const worker = selectWorker(state, city, command.officerId);
   if (!isNational(state) || !city || city.factionId !== command.factionId || !worker || city.gold < 20 || city.food < 10) return illegal(state, 'invalid search');
-  const next = strategicDraft(state); saveUndo(state, next); const c = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === worker.id)!; c.gold -= 20; c.food -= 10; person.stamina -= 15; factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  const next = strategicDraft(state); saveUndo(state, next); const c = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === worker.id)!; c.gold -= 20; c.food -= 10; person.stamina -= 15; consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   const candidate = next.officers.filter((item) => item.status === 'inactive' && !item.discovered && item.discoveryCityId === city.id && state.year >= (item.availableFromYear ?? 200)).sort((a, b) => a.id.localeCompare(b.id))[0];
   const gear = next.equipment.filter((item) => item.ownerType === 'lost' && item.discoveryCityId === city.id).sort((a, b) => a.id.localeCompare(b.id))[0];
   const events: SimEvent[] = [];
@@ -637,7 +650,7 @@ function rewardOfficer(state: State, command: Extract<Command, { type: 'rewardOf
   if (command.reward === 'gold' && city.gold < cost || command.reward === 'food' && (command.amount < 30 || city.food < cost)) return illegal(state, 'insufficient reward resource');
   const next = strategicDraft(state); saveUndo(state, next); const c = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === officer.id)!;
   if (command.reward === 'gold') { c.gold -= cost; person.loyalty = Math.min(100, person.loyalty + clamp(5, 20, 5 + Math.floor((ruler?.baseAttributes.charisma ?? 50) / 20) + Math.floor(command.amount / 50))); } else { c.food -= cost; person.loyalty = Math.min(100, person.loyalty + 5); }
-  person.shakenMonths = 0; factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  person.shakenMonths = 0; consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   return applied(state, next, [event(state, 'event-officer-rewarded', { officerId: person.id, reward: command.reward, amount: command.amount })]);
 }
 
@@ -648,14 +661,14 @@ function recruit(state: State, command: Extract<Command, { type: 'recruitOfficer
   if (!city || city.factionId !== command.factionId || city.stationedOfficers.length >= (isNational(state) ? 6 : 4) || !officer || officer.status !== 'inactive' || officer.factionId !== null
     || isNational(state) && (!officer.discovered || !targetCity || targetCity.factionId !== command.factionId && !targetCity.edges.some((edgeId) => city.edges.includes(edgeId)) || city.gold < 30 || city.food < 10)) return illegal(state, 'invalid recruit');
   if (!isNational(state)) {
-    const next = strategicDraft(state); saveUndo(state, next); const target = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === officer.id)!; target.stationedOfficers.push(person.id); person.status = 'stationed'; person.factionId = command.factionId; person.cityId = city.id; person.troops = 0; person.stamina = 100; factionFor(next, command.factionId)!.commandsRemaining -= 1;
+    const next = strategicDraft(state); saveUndo(state, next); const target = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === officer.id)!; target.stationedOfficers.push(person.id); person.status = 'stationed'; person.factionId = command.factionId; person.cityId = city.id; person.troops = 0; person.stamina = 100; consumeStrategicOrder(next, command.factionId, commandOfficer(command));
     return applied(state, next, [event(state, 'event-command-commit', { command: command.type, factionId: command.factionId, cityId: city.id, officerId: officer.id })]);
   }
   const recruiter = state.officers.filter((item) => item.status === 'stationed' && item.cityId === city.id && item.factionId === command.factionId).sort((a, b) => (b.baseAttributes.charisma ?? 50) - (a.baseAttributes.charisma ?? 50))[0];
   if (!recruiter) return illegal(state, 'no stationed recruiter');
   const ruler = state.officers.find((item) => item.id === factionFor(state, command.factionId)!.rulerOfficerId);
   const chance = clamp(5, 90, 45 + Math.floor(((recruiter?.baseAttributes.charisma ?? 50) + (ruler?.baseAttributes.charisma ?? 50)) / 4) + Math.floor((city.order ?? 50) / 10) + 10 - Math.floor(officer.loyalty / 2) - Math.abs((recruiter?.compatibility ?? 50) - (officer.compatibility ?? 50)) * 2);
-  const next = strategicDraft(state); saveUndo(state, next); const target = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === officer.id)!; const draw = drawUint32(next.prng); next.prng = draw.next; target.gold -= 30; target.food -= 10; factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  const next = strategicDraft(state); saveUndo(state, next); const target = cityFor(next, city.id)!; const person = next.officers.find((item) => item.id === officer.id)!; const draw = drawUint32(next.prng); next.prng = draw.next; target.gold -= 30; target.food -= 10; consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   if (draw.value % 100 < chance) { target.stationedOfficers.push(person.id); person.status = 'stationed'; person.factionId = command.factionId; person.cityId = city.id; person.troops = 0; person.stamina = 100; return applied(state, next, [event(state, 'event-officer-recruited', { factionId: command.factionId, officerId: person.id, cityId: city.id, chance })]); }
   return applied(state, next, [event(state, 'event-legal-attempt-failed', { command: command.type, officerId: person.id, cityId: city.id, chance })]);
 }
@@ -665,14 +678,14 @@ function transferEquipment(state: State, command: Extract<Command, { type: 'tran
   const holder = equipment.holderOfficerId ? state.officers.find((item) => item.id === equipment.holderOfficerId) : undefined;
   if (holder && (holder.factionId !== command.factionId || holder.status !== 'stationed' || holder.id === officer.id || isNational(state) && pathDistance(state, holder.cityId!, officer.cityId!, command.factionId) === undefined)) return illegal(state, 'invalid equipment transfer');
   if (officer.equipmentIds.some((id) => id !== equipment.id && state.equipment.find((item) => item.id === id)?.category === equipment.category)) return illegal(state, 'equipment slot occupied');
-  const next = strategicDraft(state); saveUndo(state, next); const item = next.equipment.find((value) => value.id === equipment.id)!; if (item.holderOfficerId) { const old = next.officers.find((value) => value.id === item.holderOfficerId); if (old) old.equipmentIds = old.equipmentIds.filter((id) => id !== item.id); } item.holderOfficerId = officer.id; item.ownerType = 'officer'; item.ownerCityId = officer.cityId; item.ownerFactionId = command.factionId; const recipient = next.officers.find((value) => value.id === officer.id)!; if (!recipient.equipmentIds.includes(item.id)) recipient.equipmentIds.push(item.id); factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  const next = strategicDraft(state); saveUndo(state, next); const item = next.equipment.find((value) => value.id === equipment.id)!; if (item.holderOfficerId) { const old = next.officers.find((value) => value.id === item.holderOfficerId); if (old) old.equipmentIds = old.equipmentIds.filter((id) => id !== item.id); } item.holderOfficerId = officer.id; item.ownerType = 'officer'; item.ownerCityId = officer.cityId; item.ownerFactionId = command.factionId; const recipient = next.officers.find((value) => value.id === officer.id)!; if (!recipient.equipmentIds.includes(item.id)) recipient.equipmentIds.push(item.id); consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type, factionId: command.factionId, cityId: officer.cityId, officerId: officer.id })]);
 }
 function changeTroopType(state: State, command: Extract<Command, { type: 'changeTroopType' }>): Transition {
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate); const officer = state.officers.find((item) => item.id === command.officerId);
   if (!officer || officer.status !== 'stationed' || officer.factionId !== command.factionId || !(['mobile', 'guard', 'naval', 'archer'] as const).includes(command.troopType)) return illegal(state, 'invalid troop type change');
   if (officer.troopType === command.troopType) return illegal(state, 'same troop type');
-  const next = strategicDraft(state); saveUndo(state, next); next.officers.find((item) => item.id === officer.id)!.troopType = command.troopType; factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  const next = strategicDraft(state); saveUndo(state, next); next.officers.find((item) => item.id === officer.id)!.troopType = command.troopType; consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   return applied(state, next, [event(state, 'event-command-commit', { command: command.type, factionId: command.factionId, cityId: officer.cityId, officerId: officer.id })]);
 }
 
@@ -716,7 +729,7 @@ function attemptPersuasion(state: State, command: PersuasionCommand): Transition
   const plan = persuasionPlan(state, command); if ('reason' in plan) return illegal(state, plan.reason);
   const next = strategicDraft(state);
   next.undoState = null;
-  factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   if (plan.treasury) cityFor(next, plan.treasury)!.gold -= truceGold;
   const draw = drawUint32(next.prng); next.prng = draw.next;
   const success = draw.value % 100 < plan.chance;
@@ -760,7 +773,7 @@ function disposePrisoner(state: State, command: Extract<Command, { type: 'releas
   const next = strategicDraft(state); saveUndo(state, next);
   const exile = command.type === 'dismissPrisoner';
   returnPrisoner(next, next.officers.find(({ id }) => id === officer.id)!, exile);
-  factionFor(next, command.factionId)!.commandsRemaining -= 1;
+  consumeStrategicOrder(next, command.factionId, commandOfficer(command));
   return applied(state, next, [event(state, exile ? 'event-prisoner-dismissed' : 'event-prisoner-released', { officerId: officer.id, factionId: command.factionId, command: command.type })]);
 }
 
@@ -785,7 +798,12 @@ export function previewStrategicCommand(state: State, command: Command): Command
   if (command.type === 'endFactionTurn' || isDomestic(command)) {
     const reason = state.phase === 'ended' ? 'game ended' : command.type === 'endFactionTurn'
       ? endTurnRejection(state, command.factionId) : performDomestic(state, command, false);
-    return reason ? { valid: false, reason } : { valid: true };
+    if (reason) return { valid: false, reason };
+    if (command.type === 'levyTroops') {
+      const city = cityFor(state, command.cityId); const officer = state.officers.find((item) => item.id === command.officerId);
+      if (city && officer) return { valid: true, ...previewLevyV36(city, officer) };
+    }
+    return { valid: true };
   }
   // Other strategic commands only need an isolated scratch draft for legality.
   const result = dispatchStrategicCommand({ ...state, events: [], undoState: null, undoAudit: [], awards: [] }, command);
@@ -805,6 +823,8 @@ export function dispatchStrategicCommand(state: State, command: Command): Transi
     return applied(state, next, [event(state, 'event-undo-accepted', audit)]);
   }
   if (state.phase === 'ended') return illegal(state, 'game ended');
+  const actingOfficerId = command.type === 'developFarm' || command.type === 'developCommerce' || command.type === 'pacifyCity' || command.type === 'buildDefense' || command.type === 'levyTroops' || command.type === 'assignTroops' || command.type === 'refillCityTroops' || command.type === 'transferEquipment' || command.type === 'searchCity' || command.type === 'rewardOfficer' || command.type === 'moveOfficer' || command.type === 'changeTroopType' ? command.officerId : undefined;
+  if (actingOfficerId && state.officers.find((officer) => officer.id === actingOfficerId)?.actedStrategicThisTurn) return illegal(state, '该将领本回合已执行政令');
   if (command.type === 'endFactionTurn') return endTurn(state, command);
   if (command.type === 'dispatchExpedition') return dispatch(state, command);
   if (command.type === 'setDelegation' || command.type === 'clearDelegation') return setDelegation(state, command);

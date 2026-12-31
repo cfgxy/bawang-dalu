@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
-import { createBattlePreview, evaluateRearCities, marketFoodPrices, monthlyCityConsumption, officerCarryCap } from '@bawang-dalu/core-sim';
+import { createBattlePreview, evaluateRearCities, marketFoodPrices, monthlyCityConsumption, officerCarryCap, previewLevyV36 } from '@bawang-dalu/core-sim';
 import type { City, Command, DelegationPolicy, DomesticCommand, FormationId, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
@@ -22,7 +22,8 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const factionId = state.activeFactionId;
   const [target, setTarget] = useState('');
   const [officer, setOfficer] = useState('');
-  const [amount, setAmount] = useState('100');
+  const [amount, setAmount] = useState('0');
+  const [levyOfficerId, setLevyOfficerId] = useState('');
   const [equipment, setEquipment] = useState('');
   const [troopType, setTroopType] = useState<TroopType>('mobile');
   const [queue, setQueue] = useState<DomesticCommand[]>([]);
@@ -58,7 +59,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     return () => document.removeEventListener('keydown', escape);
   }, [detail]);
   useEffect(() => {
-    setTarget(''); setAmount('100'); setEquipment(''); setTroopType('mobile'); setQueue([]); setPolicy('');
+    setTarget(''); setAmount('0'); setLevyOfficerId(''); setEquipment(''); setTroopType('mobile'); setQueue([]); setPolicy('');
     setDetail(''); setWithTroops(true); setTransportResource('food');
     setFormationOpen(false);
     setFormation([]);
@@ -88,6 +89,10 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
   const formationCandidates = stationed.filter(({ troops }) => troops > 0);
   const officerId = officer || stationed.find(({ stamina }) => stamina >= 15)?.id || city.stationedOfficers[0] || '';
   const selectedOfficer = state.officers.find(({ id }) => id === officerId);
+  const levyCandidates = stationed.filter((item) => !item.actedStrategicThisTurn).sort((a, b) => b.baseAttributes.command - a.baseAttributes.command || a.id.localeCompare(b.id));
+  const levyOfficer = levyCandidates.find((item) => item.id === levyOfficerId) ?? levyCandidates[0];
+  const levyPreview = levyOfficer ? previewLevyV36(city, levyOfficer) : null;
+  useEffect(() => { if (levyOfficer) setAmount(String(levyPreview?.maxAffordableAmount ?? 0)); else setAmount('0'); }, [city.id, levyOfficer?.id]);
   const rulerOfficerId = state.factions.find(({ id }) => id === factionId)?.rulerOfficerId;
   const eligibleRewardOfficers = stationed.filter(({ id, loyalty }) => id !== rulerOfficerId && loyalty < 100);
   const selectedRewardOfficer = eligibleRewardOfficers.find(({ id }) => id === selectedOfficer?.id);
@@ -134,7 +139,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-move-officer', label: '调动将领', command: { type: 'moveOfficer', factionId, officerId, toCityId, withTroops } },
     { id: 'action-search-city', label: '寻访名士', command: { type: 'searchCity', ...shared, officerId } },
     { id: 'action-reward-officer', label: rewardOfficer ? `赏赐 ${rewardOfficer.name} · 忠${rewardOfficer.loyalty}` : '无可赏赐将领', command: { type: 'rewardOfficer', factionId, officerId: rewardOfficerId, reward: 'gold', amount: quantity } },
-    { id: 'action-levy-troops', label: '征募守军', command: { type: 'levyTroops', ...shared, amount: quantity } },
+    { id: 'action-levy-troops', label: '征募守军', command: { type: 'levyTroops', ...shared, officerId: levyOfficer?.id ?? '', amount: quantity } },
     { id: 'action-transport-supply', label: transportResource === 'food' ? '运输粮草' : '运输金钱', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity, resource: transportResource } },
     { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId: recruitOfficerId } },
     { id: 'action-transfer-equipment', label: '调配装备', command: { type: 'transferEquipment', factionId, officerId, equipmentId } },
@@ -198,7 +203,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
       const item = state.officers.find((entry) => entry.id === id);
       return item && <button type="button" key={id} className="roster-chip" data-testid={`roster-officer-${id}`} aria-expanded={detail?.id === id} aria-pressed={officerId === id}
         disabled={Boolean(session.ending)} onClick={(event) => { openingChip.current = event.currentTarget; setOfficer(id); setDetail(id); }}><OfficerPortrait officer={item} size={28} />
-        <span>{item.name}<small>{troopLabel[item.troopType]} · {equipmentSummary(state, item.equipmentIds)}</small></span></button>;
+        <span>{item.name}<small>{item.actedStrategicThisTurn ? '本轮已令' : '待命'} · {troopLabel[item.troopType]} · {equipmentSummary(state, item.equipmentIds)}</small></span></button>;
     })}</div>
     {detail && <OfficerDetail state={state} officer={detail} onClose={closeDetail} />}
     {readOnlyDock && <><p className="preview-status" data-testid="preview-reason">{city.factionId ? '敌城不可施政' : '无主城，可从邻城出征'}</p><section className="city-road-summary" aria-label="相邻道路"><strong>相邻道路</strong><span>{routes.size ? [...routes.keys()].map((id) => state.cities.find((item) => item.id === id)?.name).filter(Boolean).join(' · ') : '暂无相邻城池'}</span></section></>}
@@ -213,6 +218,8 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
         {officerGroups.map(([label, group]) => <optgroup key={label} label={label}>{group.map((item) => <option key={item.id} value={item.id}>{item.name}{item.courtesyName && ` 字 ${item.courtesyName}`} · {troopLabel[item.troopType]} · {officerStatusLabel[item.status]}{item.cityId && `／${state.cities.find((place) => place.id === item.cityId)?.name ?? '无驻地'}`}</option>)}</optgroup>)}
       </SelectField>
       <label className="field">数量<input type="number" data-testid="input-amount" min={1} step={1} value={amount} onChange={(event) => setAmount(event.currentTarget.value)} /></label>
+      <label className="field">征兵执行将<select data-testid="levy-officer-select" value={levyOfficer?.id ?? ''} disabled={!levyCandidates.length} onChange={(event) => { setLevyOfficerId(event.currentTarget.value); const candidate = levyCandidates.find((item) => item.id === event.currentTarget.value); if (candidate) setAmount(String(previewLevyV36(city, candidate).maxAffordableAmount)); }}><option value="">{levyCandidates.length ? '选择待命将领' : '无可行动将领'}</option>{levyCandidates.map((item) => <option key={item.id} value={item.id}>{item.name} · 统帅 {item.baseAttributes.command}</option>)}</select></label>
+      {levyPreview && <p className="field" data-testid="levy-preview">人口 <span data-testid="levy-population">{city.population}</span> · 民忠 <span data-testid="levy-loyalty">{city.order ?? 50}</span> · 本次上限 <span data-testid="levy-cap">{levyPreview.levyCap}</span> · 金 <span data-testid="levy-cost-gold">{levyPreview.goldCost}</span> · 粮 <span data-testid="levy-cost-food">{levyPreview.foodCost}</span> · 民忠变化 <span data-testid="levy-cost-loyalty">-{levyPreview.orderDelta}</span></p>}
       <SelectField id="input-equipment" label="调配装备" value={equipmentId} change={setEquipment}>{equipmentOptions.map((item) => {
         const ownership = item.holderOfficerId ? `随身·${officerName(item.holderOfficerId)}` : item.ownerType === 'cityVault'
           ? `城库·${state.cities.find((place) => place.id === item.ownerCityId)?.name ?? '未知城池'}` : item.ownerType === 'factionVault'

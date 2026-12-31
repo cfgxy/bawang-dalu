@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  activeFormation, computeNationalStrike, createGame, dispatchCommand, formationAttackBonus, formationProfiles,
+  activeFormation, computeFactionOrderBudget, computeNationalStrike, createGame, dispatchCommand, formationAttackBonus, formationProfiles,
   loadSave, previewCommand, officerTraitIds, serializeSave, traitIdForOfficer, validateStateInvariants,
 } from '../dist/index.js';
 
@@ -182,6 +182,9 @@ test('statecraft gives one monthly commerce bonus and save/load does not reset i
   assert.equal(first.outcome, 'applied', first.reason);
   assert.equal(first.state.cities.find((item) => item.id === city.id).commerce, 76);
   state = loadSave(serializeSave(first.state));
+  state.officers.find((item) => item.id === 'officer-003').actedStrategicThisTurn = false;
+  state.factions.find((item) => item.id === state.activeFactionId).ordersUsedThisTurn = 0;
+  state.factions.find((item) => item.id === state.activeFactionId).commandsRemaining = computeFactionOrderBudget(state, state.activeFactionId).availableOrders;
   const second = dispatchCommand(state, { type: 'developCommerce', factionId: state.activeFactionId, cityId: city.id, officerId: 'officer-003' });
   assert.equal(second.outcome, 'applied', second.reason);
   assert.equal(second.state.cities.find((item) => item.id === city.id).commerce, 89);

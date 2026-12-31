@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { createGame, serializeSave } from '@bawang-dalu/core-sim';
+import { computeFactionOrderBudget, createGame, serializeSave } from '@bawang-dalu/core-sim';
 import { SMALL, startHarness } from './browser-harness.mjs';
 
 const browser = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
@@ -17,6 +17,7 @@ test(`personnel dock shows prisoner shortcuts and live success odds (${browser})
     const prisoner = state.officers.find((item) => item.factionId === enemy.id && item.id !== enemy.rulerOfficerId && item.id !== enemy.successorOfficerId && item.status !== 'dead');
     for (const place of state.cities) place.stationedOfficers = place.stationedOfficers.filter((id) => id !== prisoner.id);
     prisoner.status = 'captured'; prisoner.captorFactionId = faction.id; prisoner.cityId = null;
+    for (const owner of state.factions) { const budget = computeFactionOrderBudget(state, owner.id); owner.orderCap = budget.orderCap; owner.commandsRemaining = budget.availableOrders; }
     await game.page.evaluate((save) => localStorage.setItem('bawang-dalu:save', save), serializeSave(state));
     await game.click('btn-open-load');
     await game.click('btn-load-local');

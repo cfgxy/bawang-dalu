@@ -12,8 +12,8 @@ const categories: Record<string, { id: string; title: string }> = {
   rewardOfficer: { id: 'recruit', title: '赏赐' }, levyTroops: { id: 'military', title: '点兵' }, assignTroops: { id: 'military', title: '调将' },
   moveOfficer: { id: 'military', title: '调将' }, dispatchExpedition: { id: 'military', title: '出征' },
 };
-const fields = ['farm', 'commerce', 'order', 'defense', 'garrison', 'food', 'gold'] as const;
-const labels: Record<(typeof fields)[number], string> = { farm: '农田', commerce: '商贸', order: '民忠', defense: '城防', garrison: '守军', food: '粮草', gold: '金帛' };
+const fields = ['farm', 'commerce', 'order', 'defense', 'garrison', 'food', 'gold', 'population'] as const;
+const labels: Record<(typeof fields)[number], string> = { farm: '农田', commerce: '商贸', order: '民忠', defense: '城防', garrison: '守军', food: '粮草', gold: '金帛', population: '人口' };
 
 function cityFor(state: State, command: Command) {
   const id = 'cityId' in command ? command.cityId : 'sourceCityId' in command ? command.sourceCityId : '';
@@ -71,6 +71,7 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss, onNextSte
     <div className="result-art">{illustration(category.id)}{officer && <OfficerPortrait officer={officer} size={56} />}</div>
     <div className="result-copy"><div className="result-heading"><strong>{category.title} · {commandLabel(command.type)}</strong><button type="button" data-testid="result-dismiss" aria-label="收起结果" onClick={onDismiss}>收起</button></div>
       {searchEvent && <aside className="search-clue" data-testid="search-clue"><strong>寻访回报</strong><span>实付 {typeof searchEvent.paidGold === 'number' ? searchEvent.paidGold : 20} 金</span>{typeof searchEvent.refundGold === 'number' && searchEvent.refundGold > 0 && <span>返还 {searchEvent.refundGold} 金</span>}{searchCityName && <span>情报线索：{searchCityName} 尚有未访名士</span>}{typeof searchEvent.clueMessage === 'string' && <span>当前无可核线索</span>}</aside>}
+      {command.type === 'levyTroops' && beforeCity && afterCity && <p data-testid="result-levy-summary">实际征募量 {afterCity.garrison - beforeCity.garrison} · 民忠变化 {(afterCity.order ?? 0) - (beforeCity.order ?? 0)}</p>}
       {beforeCity && afterCity && <div className="result-values">{fields.map((field) => {
         const oldValue = beforeCity[field] ?? 0; const newValue = afterCity[field] ?? 0; const delta = newValue - oldValue;
         return <span key={field} data-testid={`result-delta-${field}`}><span>{labels[field]} {oldValue} → {newValue}</span>{' '}<b>{delta > 0 ? `+${delta}` : delta}</b></span>;

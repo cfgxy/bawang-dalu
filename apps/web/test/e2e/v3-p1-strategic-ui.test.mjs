@@ -22,17 +22,22 @@ test(`military roster selection, refill and troop change stay explicit (${browse
     assert.equal(await game.attr(`military-pick-${officer.id}`, 'aria-pressed'), 'true');
     assert.match(await game.text('action-refill-officer'), new RegExp(officer.name));
     await game.click('action-refill-officer');
+    assert.match(await game.text(`military-pick-${officer.id}`), /本轮已令/);
+    assert.equal(await game.get('action-refill-officer').isEnabled(), false, 'spent officer cannot be assigned again this round');
     assert.match(await game.text(`military-pick-${officer.id}`), new RegExp(`${officer.name}.*\\d+\\/`));
     await game.select('input-troop-type', officer.troopType);
     assert.equal(await game.get('action-change-troop-type').isEnabled(), false, 'same troop type is disabled');
     const sameTypeStep = game.state.step;
     assert.equal(game.state.step, sameTypeStep, 'same-type click consumes no command');
-    const replacement = officer.troopType === 'archer' ? 'guard' : 'archer';
+    const nextOfficer = game.state.officers.find((item) => item.cityId === 'city-001' && item.status === 'stationed' && item.id !== officer.id && !item.actedStrategicThisTurn);
+    assert.ok(nextOfficer, 'another waiting officer should be available for the next command');
+    await game.click(`military-pick-${nextOfficer.id}`);
+    const replacement = nextOfficer.troopType === 'archer' ? 'guard' : 'archer';
     await game.select('input-troop-type', replacement);
     assert.equal(await game.get('input-troop-type').inputValue(), replacement);
-    assert.match(await game.text('action-change-troop-type'), new RegExp(`${officer.name}.*${replacement === 'archer' ? '弓兵' : '步兵'}`));
+    assert.match(await game.text('action-change-troop-type'), new RegExp(`${nextOfficer.name}.*${replacement === 'archer' ? '弓兵' : '步兵'}`));
     await game.click('action-change-troop-type');
-    assert.match(await game.text(`military-pick-${officer.id}`), new RegExp(`${replacement === 'archer' ? '弓兵' : '步兵'}`));
+    assert.match(await game.text(`military-pick-${nextOfficer.id}`), new RegExp(`${replacement === 'archer' ? '弓兵' : '步兵'}`));
   });
 });
 

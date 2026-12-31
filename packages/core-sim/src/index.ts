@@ -115,3 +115,5 @@ export function stateDigest(state: State): string {
 }
 
 export { computeReachableTiles, settleBattle };
+
+export * from './v3Economy.js';
