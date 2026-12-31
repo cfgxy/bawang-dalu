@@ -116,7 +116,7 @@ test(`FE floating battle flow and viewport geometry (${browser})`, { timeout: 12
     const escapeStep = game.state.step;
     await game.page.keyboard.press('Escape');
     assert.equal(game.state.step, escapeStep, 'Escape cancels the move preview without dispatching a command');
-    assert.equal(await game.get('battle-float-menu').count(), 0);
+    assert.equal(await game.get('battle-float-menu').count(), 1, 'Escape cancels the target preview and returns to the action menu');
     await game.click(`unit-btn-${attackPlan.actor.id}`);
     await game.click(`tile-btn-${attackPlan.moveTo.x}-${attackPlan.moveTo.y}`);
     assert.ok(await game.get('battle-float-menu').isVisible());

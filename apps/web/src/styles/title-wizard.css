@@ -95,7 +95,7 @@ h1, h2, h3, .brand strong, .chapter-title, .title-hero h1, .title-menu button, .
 .intro:has(.newgame-rules) .intro-actions button { min-height: 32px; padding: 3px 5px; font-size: .75rem; white-space: nowrap; }
 
 
-.title-screen { position: relative; min-height: 100dvh; overflow: hidden; background: var(--palette-09); color: var(--palette-01); }
+.title-screen { position: relative; min-height: 100dvh; overflow: hidden; overflow-y: auto; background: var(--palette-09); color: var(--palette-01); }
 
 .title-relief { position: absolute; inset: 0; overflow: hidden; background: var(--palette-12); }
 
@@ -114,6 +114,15 @@ h1, h2, h3, .brand strong, .chapter-title, .title-hero h1, .title-menu button, .
 .title-menu button { min-height: 46px; }
 
 .title-menu .primary { grid-column: 1 / -1; min-height: 52px; }
+
+@media (max-height: 480px) {
+  .title-copy { min-height: 100dvh; padding: 10px 24px; gap: 7px; justify-content: center; }
+  .title-copy h1 { margin: 0; font-size: 42px; line-height: 1; }
+  .title-hook { margin: 0; font-size: 14px; line-height: 1.25; }
+  .title-menu { gap: 5px; }
+  .title-menu button { min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+  .title-menu .primary { min-height: 40px; }
+}
 
 .newgame { min-height: 100dvh; padding: 12px; place-items: start center; }
 

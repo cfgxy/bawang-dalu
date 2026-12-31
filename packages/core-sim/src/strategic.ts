@@ -29,6 +29,27 @@ export function estimateCityDefenseForce(state: State, cityId: string) {
   return { stationedOfficers: defenders.length, stationedTroops, projectedMobilized, reserveGarrison: Math.max(0, city.garrison - projectedMobilized), totalFieldTroops: defenders.length ? stationedTroops + projectedMobilized : city.garrison, gateCount: map.gates?.length ?? 0, wallDefense: city.defense };
 }
 
+function prebattlePlacementTile(battle: NonNullable<State['battle']>, slot: string, reserved: Set<string>, side: 'attacker' | 'defender') {
+  const gate = (battle.gates ?? []).slice().sort((a, b) => Math.abs(a.x - 4) + Math.abs(a.y - 3) - (Math.abs(b.x - 4) + Math.abs(b.y - 3)) || a.y - b.y || a.x - b.x)[0] ?? { x: 4, y: 3 };
+  const camp = battle.defenderCamp ?? { x: 7, y: 3 };
+  return battle.tiles.filter((tile) => tile.terrain !== 'wall' && tile.terrain !== 'water' && tile.terrain !== 'gate'
+    && (side === 'attacker' ? tile.x <= 4 : tile.x >= 4) && !reserved.has(`${tile.x},${tile.y}`))
+    .sort((a, b) => {
+      const score = (tile: BattleTile) => {
+        if (side === 'attacker') {
+          const penalty = tile.x > 4 ? 100 : 0;
+          return slot === 'front' ? penalty + (4 - tile.x) + Math.abs(tile.y - 3) * 0.1
+            : slot === 'rear' ? penalty + tile.x + Math.abs(tile.y - 3) * 0.1
+              : penalty + Math.abs(tile.y - 3) + Math.abs(tile.x - 2);
+        }
+        if (slot === 'gate') return (tile.x <= gate.x ? 0 : 100) + Math.abs(tile.x - gate.x) + Math.abs(tile.y - gate.y);
+        if (slot === 'inner') return (tile.x < 6 ? 100 : 0) + Math.abs(tile.x - camp.x) + Math.abs(tile.y - camp.y);
+        return (tile.x < 4 ? 100 : 0) + (tile.y === 0 || tile.y === 6 ? 0 : 20) + (8 - tile.x);
+      };
+      return score(a) - score(b) || (side === 'defender' && slot === 'gate' ? Math.abs(a.y - gate.y) - Math.abs(b.y - gate.y) : 0) || a.y - b.y || a.x - b.x;
+    })[0];
+}
+
 export function cloneState<T>(value: T): T {
   if (!value || typeof value !== 'object' || !('scenarioId' in value) || !('undoState' in value) || !('events' in value) || !('cities' in value)) {
     return JSON.parse(JSON.stringify(value)) as T;
@@ -1090,18 +1111,14 @@ function prebattleCommand(state: State, command: Command): Transition {
         if (!officer || officer.status !== 'stationed' || officer.cityId !== target.id || officer.troops <= 0) continue;
         target.stationedOfficers = target.stationedOfficers.filter((id) => id !== officerId);
         const old = battle.units.filter((unit) => unit.factionId === prep.defenderFactionId && unit.eliminated)[index];
-        const fallback = battle.tiles.filter((tile) => tile.terrain !== 'wall' && tile.terrain !== 'water')
-          .sort((a, b) => b.x - a.x || a.y - b.y).find((tile) => !reserved.has(`${tile.x},${tile.y}`));
+        const fallback = prebattlePlacementTile(battle, 'inner', reserved, 'defender');
         officer.status = 'on-expedition'; officer.cityId = null; officer.expeditionUnitId = `wave-${prep.waveIndex}-${officer.id}`;
         const amount = prep.troopAllocations[officerId] ?? officer.troops;
         if (battle.economyLedger) { battle.economyLedger.preTotal.troops += amount; battle.economyLedger.cityVault.troops += amount; }
         const slot = prep.positions[officerId];
-        const slotPosition = slot ? battle.tiles.filter((tile) => tile.terrain !== 'wall' && tile.terrain !== 'water' && tile.terrain !== 'gate')
-          .sort((a, b) => {
-            const score = (tile: BattleTile) => slot === 'gate' ? Math.abs(tile.x - 6) + Math.abs(tile.y - 3) : slot === 'inner' ? Math.abs(tile.x - 7) + Math.abs(tile.y - 3) : (tile.y === 0 || tile.y === 6 ? 0 : 100) + Math.abs(tile.x - 7);
-            return score(a) - score(b) || a.y - b.y || a.x - b.x;
-          }).find((tile) => !reserved.has(`${tile.x},${tile.y}`)) : undefined;
-        const position = slotPosition ?? (old && !reserved.has(`${old.x},${old.y}`) ? old : fallback);
+        const slotPosition = prebattlePlacementTile(battle, slot ?? ['gate', 'inner', 'flank'][index % 3] ?? 'inner', reserved, 'defender');
+        const oldTile = old && battle.tiles.find((tile) => tile.x === old.x && tile.y === old.y);
+        const position = slotPosition ?? (old && old.x >= 4 && oldTile && oldTile.terrain !== 'wall' && oldTile.terrain !== 'water' && oldTile.terrain !== 'gate' && !reserved.has(`${old.x},${old.y}`) ? old : fallback);
         if (!position) return illegal(state, '没有可用守军位置');
         const unit: BattleUnit = { id: officer.expeditionUnitId, officerId, factionId: prep.defenderFactionId, x: position.x, y: position.y,
           troops: amount, initialTroops: amount, maxTroops: officer.troopLimit, woundedTroops: 0, killedTroops: 0, stamina: officer.stamina, acted: false, statusEffects: [],
@@ -1111,7 +1128,9 @@ function prebattleCommand(state: State, command: Command): Transition {
       }
       if (!battle.units.some((unit) => unit.factionId === prep.defenderFactionId && unit.troops > 0) && target.garrison > 0) {
         const amount = target.garrison; target.garrison = 0;
-        battle.units.push({ id: `wave-${prep.waveIndex}-garrison`, officerId: null, factionId: prep.defenderFactionId, x: 7, y: 3,
+        const position = prebattlePlacementTile(battle, 'inner', reserved, 'defender');
+        if (!position) return illegal(state, '没有可用守军位置');
+        battle.units.push({ id: `wave-${prep.waveIndex}-garrison`, officerId: null, factionId: prep.defenderFactionId, x: position.x, y: position.y,
           troops: amount, initialTroops: amount, maxTroops: amount, woundedTroops: 0, killedTroops: 0, stamina: 100, acted: false, statusEffects: [],
           weaponDurability: 0, maxDurability: 0, healingItems: 0, maxHealingItems: 0 });
       }
@@ -1144,17 +1163,12 @@ function prebattleCommand(state: State, command: Command): Transition {
     if (prep.mode === 'active') { battle.attackerCarriedGold = prep.carriedGold; if (battle.economyLedger) { battle.economyLedger.preTotal.gold += prep.carriedGold; battle.economyLedger.carried.gold += prep.carriedGold; } }
     const reserved = new Set(battle.units.filter((unit) => unit.troops > 0).map((unit) => `${unit.x},${unit.y}`));
     const slots = prep.mode === 'active' ? ['front', 'main', 'rear'] : ['gate', 'inner', 'flank'];
-    const candidates = (slot: string) => battle.tiles.filter((tile) => tile.terrain !== 'wall' && tile.terrain !== 'water' && tile.terrain !== 'gate')
-      .sort((a, b) => {
-        const score = (tile: BattleTile) => slot === 'front' ? tile.x : slot === 'rear' ? -tile.x : slot === 'main' ? Math.abs(tile.y - 3) + Math.abs(tile.x - 3) : slot === 'inner' ? (tile.x < 5 ? 100 : 0) + Math.abs(tile.y - 3) : slot === 'flank' ? (tile.y === 0 || tile.y === 6 ? 0 : 100) + tile.x : tile.x;
-        return score(a) - score(b) || a.y - b.y || a.x - b.x;
-      });
     for (const officerId of prep.selectedOfficerIds) {
       const placementFactionId = prep.mode === 'active' ? prep.attackerFactionId : prep.defenderFactionId;
       const unit = battle.units.find((item) => item.officerId === officerId && item.factionId === placementFactionId);
       const slot = prep.positions[officerId] ?? slots[prep.selectedOfficerIds.indexOf(officerId) % slots.length] ?? 'main';
       if (!unit) continue;
-      const tile = candidates(slot).find((point) => !reserved.has(`${point.x},${point.y}`));
+      const tile = prebattlePlacementTile(battle, slot, reserved, prep.mode === 'active' ? 'attacker' : 'defender');
       if (tile) { reserved.delete(`${unit.x},${unit.y}`); unit.x = tile.x; unit.y = tile.y; reserved.add(`${tile.x},${tile.y}`); }
     }
     return result;
