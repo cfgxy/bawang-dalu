@@ -12,11 +12,10 @@ test('dashboard prisoner filtering requires captured status and shows the three 
   assert.match(dashboard, /成功概率 \{percentage\(preview\.successProbability\)\}/);
 });
 
-test('city personnel shortcuts are hidden without prisoners and expose badge, persuade, release, and dismiss actions', () => {
-  const tabs = source('../../src/CityCommandTabs.tsx');
-  assert.match(tabs, /officer\.status === 'captured' && officer\.captorFactionId === factionId\)\.length > 0/);
-  assert.match(tabs, /className="count-badge"/);
-  assert.match(tabs, /劝降登庸/);
-  assert.match(tabs, /action-release-prisoner-/);
-  assert.match(tabs, /action-dismiss-prisoner-/);
+test('strategic prisoner action exposes persuade, release, and dismiss commands in the focused view', () => {
+  const panel = source('../../src/StrategicPanel.tsx');
+  assert.match(panel, /action === 'prisoners'/);
+  assert.match(panel, /action-persuade-prisoner-/);
+  assert.match(panel, /action-release-prisoner-/);
+  assert.match(panel, /action-dismiss-prisoner-/);
 });

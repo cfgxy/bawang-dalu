@@ -62,11 +62,11 @@ function PrisonerCard({ session, onCommand, player, officer, cities }: CommandPr
   </article>;
 }
 
-export function Dashboard({ session, onCommand, onJump, onReject }: CommandProps & {
-  onJump: (id: string) => void; onReject: () => void;
+export function Dashboard({ session, onCommand, onJump, onReject, initialTab = 'cities' }: CommandProps & {
+  onJump: (id: string) => void; onReject: () => void; initialTab?: 'cities' | 'officers' | 'diplomacy';
 }) {
   const { state } = session;
-  const [tab, setTab] = useState<Tab>('cities');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [ownerFilter, setOwner] = useState('all');
   const [region, setRegion] = useState('');
   const [query, setQuery] = useState('');

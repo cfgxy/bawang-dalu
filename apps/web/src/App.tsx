@@ -48,15 +48,18 @@ function Layout({ stage, panel, panelOpen = false, activeDock = null, cityCardCo
     <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} data-city-collapsed={cityCardCollapsed} data-active-dock={activeDock ?? 'none'} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
 }
 
-function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, news, onDismissNews, overlayOpen, onOpenChronicle, focus, onClearFocus, ...props }: CommandsProps & {
+function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, news, onDismissNews, overlayOpen, onOpenChronicle, focus, onClearFocus, initialDock, restoredTarget, onConsumeRestoredTarget, prebattlePending, pendingId, onResumePrebattle, onOpenDashboard, onOpenCodex, ...props }: CommandsProps & {
   cityId: string; onCity: (id: string) => void; speed: ReactNode; settlement?: SimEvent; onDismissSettlement: () => void;
   manualAi: boolean; onManualAi: (enabled: boolean) => void;
   result: ResultSnapshot | null; onResultDismiss: () => void; onReselect: () => void;
   news: WorldNews | null; onDismissNews: () => void; overlayOpen: boolean; onOpenChronicle: () => void; focus: string; onClearFocus: () => void;
+  initialDock?: 'domestic' | 'personnel' | 'military' | 'diplomacy' | 'intel' | null; restoredTarget?: { cityId: string; targetCityId: string } | null | undefined; onConsumeRestoredTarget: () => void;
+  prebattlePending?: boolean; pendingId?: string; onResumePrebattle: () => void; onOpenDashboard: () => void; onOpenCodex: () => void;
 }) {
   const { state, ending, eventLog } = props.session;
   const briefingRef = useRef<HTMLDetailsElement>(null);
   const briefing = buildMonthlyBriefing(state, eventLog);
+  const player = state.factions.find(({ player }) => player);
   const jumpToBriefing = () => {
     const details = briefingRef.current;
     if (!details) return;
@@ -66,19 +69,19 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
   };
   const [summaryHost, setSummaryHost] = useState<HTMLDivElement | null>(null);
   const [cityCardCollapsed, setCityCardCollapsed] = useState(false);
-  const [activeDock, setActiveDock] = useState<'domestic' | 'personnel' | 'military' | 'diplomacy' | 'intel' | null>(null);
+  const [activeDock, setActiveDock] = useState<'domestic' | 'personnel' | 'military' | 'diplomacy' | 'intel' | null>(initialDock ?? null);
   const dockButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || overlayOpen) return;
-      if (activeDock) { event.preventDefault(); setActiveDock(null); dockButtons.current[activeDock]?.focus(); }
-      else if (result) { event.preventDefault(); onResultDismiss(); }
+      if (activeDock) return;
+      if (result) { event.preventDefault(); onResultDismiss(); }
       else if (news) { event.preventDefault(); onDismissNews(); }
     };
     document.addEventListener('keydown', escape); return () => document.removeEventListener('keydown', escape);
   }, [activeDock, overlayOpen, result, news, onResultDismiss, onDismissNews]);
-  useEffect(() => { setActiveDock(null); }, [cityId]);
-  const player = state.factions.find(({ player }) => player);
+  const previousCityId = useRef(cityId);
+  useEffect(() => { if (previousCityId.current !== cityId) { previousCityId.current = cityId; if (activeDock && !state.cities.find((item) => item.id === cityId && item.factionId === player?.id)) setActiveDock(null); } }, [cityId, activeDock, state.cities, player?.id]);
   const city = state.cities.find((item) => item.id === cityId) ?? state.cities.find(({ factionId }) => factionId === player?.id) ?? state.cities[0];
   if (!city) return null;
   const playerOwnsCity = city.factionId === player?.id;
@@ -91,26 +94,20 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
     </div>}
     {focus && <button type="button" className="focus-pill" data-testid="focus-pill" onClick={onClearFocus}>焦点：{focus} · 清除</button>}
     {news && <aside className="world-news-bar" data-testid="world-news-bar" data-dock-open={activeDock !== null} data-overlay-open={overlayOpen || Boolean(result)}><span>{news.summary}{news.impact ? ` · ${news.impact}` : ''}</span><button type="button" onClick={() => document.querySelector<HTMLButtonElement>(`[data-testid="city-btn-${news.focusCityId}"]`)?.click()}>定位</button><button type="button" data-testid="btn-recent-chronicle" onClick={onOpenChronicle}>近三月战报</button><button type="button" data-testid="btn-world-news-dismiss" onClick={onDismissNews}>收起</button></aside>}
-    {result && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} onNextStep={(dock) => setActiveDock(dock)} />}
+    {result && <ResultCard result={result} onCommand={props.onCommand} onReselect={onReselect} onDismiss={onResultDismiss} onNextStep={(dock, action) => { setActiveDock(dock); if (action === 'expedition' || action === 'recruit-officer') setTimeout(() => document.querySelector<HTMLButtonElement>(`[data-testid="submenu-action-${action}"]`)?.click(), 0); }} />}
     <StrategicMap state={state} selectedCity={city.id} news={news} onCity={(id) => { setCityCardCollapsed(false); onCity(id); }} onEmptyTap={() => { setActiveDock(null); setCityCardCollapsed(true); }} locked={Boolean(ending)} summaryHost={summaryHost} />
+    {prebattlePending && <aside className="prebattle-pending" data-testid="prebattle-pending" data-pending-id={pendingId}><span>待决未处理 · AI 已暂停</span><button type="button" data-testid="prebattle-resume" onClick={onResumePrebattle}>继续整备</button></aside>}
     <div className="stage-key" aria-label="势力图例">
       {state.factions.filter(({ ended }) => !ended).map(({ id, name }) => <span key={id}><FactionEmblem factionId={id} name={name} size={19} {...(state.customFactionMeta ? { customMeta: state.customFactionMeta } : {})} />{name}</span>)}
       <span><FactionEmblem factionId={null} name="中立" size={19} />中立</span>
     </div>
     <div className="map-grammar" aria-label="舆图标记"><span>■ 都城　● 郡治　◇ 关隘　□ 无主</span><span><i className="supply" />可补给　<i className="hostile" />敌境　<i className="truce" />停战　<i className="neutral" />无主　<i className="pass" />山隘</span></div>
     <nav className="strategic-dock" aria-label="战略指令">
-      {(['domestic', 'personnel', 'military', 'diplomacy', 'intel'] as const).map((key) => <button ref={(node) => { dockButtons.current[key] = node; }} type="button" key={key} data-testid={`dock-${key}`} aria-expanded={activeDock === key} aria-pressed={activeDock === key} onClick={() => setActiveDock((open) => open === key ? null : key)}>{({ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' })[key]}</button>)}
-      <div className="dock-end" data-testid="end-turn"><button type="button" data-testid="action-end-turn" disabled={Boolean(ending)} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button></div>
+      {(['domestic', 'personnel', 'military', 'diplomacy', 'intel'] as const).map((key) => <button ref={(node) => { dockButtons.current[key] = node; }} type="button" key={key} data-testid={`dock-${key}`} aria-expanded={activeDock === key} aria-pressed={activeDock === key} onClick={() => setActiveDock(key)}>{({ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' })[key]}</button>)}
+      <div className="dock-end" data-testid="end-turn"><button type="button" data-testid="action-end-turn" disabled={Boolean(ending) || state.phase === 'prebattle'} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button></div>
     </nav>
   </>} panel={<>
-    {!activeDock && <button className="city-card-expand" type="button" data-testid="btn-city-card-expand" disabled={Boolean(ending)} onClick={() => setCityCardCollapsed(false)}>{city.name} ▾</button>}
-    {activeDock && <div className="inspector-sticky-header"><strong>{city.name} · {{ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' }[activeDock]}</strong><button className="drawer-close" type="button" data-testid="btn-dock-close" aria-label="收起指令抽屉" onClick={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }}>收起 ×</button></div>}
-    {activeDock === 'diplomacy' && <section className="dock-content" data-dock-content="diplomacy"><h2>外交与俘虏</h2><p>查看势力关系、停战协定与俘虏处置。</p><button data-testid="dock-open-diplomacy" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览外交</button></section>}
-    {activeDock === 'intel' && <section className="dock-content" data-dock-content="intel"><h2>军情摘要</h2>{briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} onOpenChronicle={onOpenChronicle} />}{state.gameRules && <p data-testid="game-rules-summary">规则：{state.gameRules.noAgingDeath ? '不老死' : '允许老死'} · {state.gameRules.noBattleDeath ? '不战死' : '允许战死'} · 资源{state.gameRules.resourceTier === 'tight' ? '紧缩 90%' : state.gameRules.resourceTier === 'abundant' ? '丰裕 110%' : '标准 100%'}</p>}<RearDelegationPanel session={props.session} onCommand={props.onCommand} /><button data-testid="dock-open-dashboard" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-dashboard"]')?.click()}>打开总览</button><button data-testid="btn-codex" onClick={() => document.querySelector<HTMLButtonElement>('[data-testid="btn-open-codex-session"]')?.click()}>群英图鉴</button><button data-testid="dock-toggle-manual-ai" aria-pressed={manualAi} onClick={() => onManualAi(!manualAi)}>自动推演：{manualAi ? '关闭' : '开启'}</button></section>}
-    {activeDock === 'domestic' && playerOwnsCity && <section className="dock-content" data-dock-content="domestic"><h2>城池内政与米市</h2><p>发展农田、商贸、安抚、城防、买卖粮草、批量内政与委任。</p></section>}
-    {activeDock === 'personnel' && playerOwnsCity && <section className="dock-content" data-dock-content="personnel"><h2>寻访名士</h2><p>登庸、赏赐、调将与装备调配。</p></section>}
-    {activeDock === 'military' && playerOwnsCity && <section className="dock-content" data-dock-content="military"><h2>征募守军</h2><p>编兵、换兵种、运补给、编队出征</p></section>}
-    {activeDock !== 'diplomacy' && activeDock !== 'intel' && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} onCollapseCityCard={() => setCityCardCollapsed(true)} onOpenRearDelegation={() => setActiveDock('intel')} hideEndTurn />}
+    {!prebattlePending && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} onClose={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }} onOpenDashboard={onOpenDashboard} onOpenCodex={onOpenCodex} restoredTarget={restoredTarget} onConsumeRestoredTarget={onConsumeRestoredTarget} />}
   </>} panelOpen={activeDock !== null} activeDock={activeDock} cityCardCollapsed={cityCardCollapsed} />;
 }
 
@@ -132,7 +129,7 @@ function Dialog({ testId, label, children, onDismiss, ending, placement = '', cl
   return <dialog ref={ref} data-testid={testId} data-ending={ending ?? undefined} aria-label={label}
     className={`dialog ${placement}`} onCancel={(event) => { event.preventDefault(); if (!ending) onDismiss?.(); }} onClick={(event) => { if (event.target === event.currentTarget && !ending) onDismiss?.(); }}>
     <header className="dialog-sticky-header"><strong>{label}</strong>{!ending && <button type="button" data-testid={closeTestId ?? `${testId}-close`} aria-label="收起弹窗" onClick={onDismiss}>关闭 ×</button>}</header>
-    {children}
+    <div className="dialog-body">{children}</div>
   </dialog>;
 }
 
@@ -211,8 +208,12 @@ export function App() {
   const [seed, setSeed] = useState('1');
   const [generation, setGeneration] = useState(0);
   const [drawer, setDrawer] = useState<Drawer | null>(null);
+  const [dashboardTab, setDashboardTab] = useState<'cities' | 'officers' | 'diplomacy'>('cities');
   const [customFactionOpen, setCustomFactionOpen] = useState(false);
   const [cityId, setCityId] = useState('');
+  const [prebattleMinimized, setPrebattleMinimized] = useState(false);
+  const [prebattlePendingId, setPrebattlePendingId] = useState('');
+  const [strategicRoute, setStrategicRoute] = useState<{ cityId: string; targetCityId: string } | null>(null);
   const [dismissedSettlement, dismissSettlement] = useState(-1);
   const [speed, setSpeed] = useState<Speed>('1x');
   const [feedback, setFeedback] = useState<CombatFeedback | null>(null);
@@ -246,6 +247,8 @@ export function App() {
   const [notice, setNotice] = useState('');
   const [json, setJson] = useState('');
   const state = session?.state;
+  const currentPendingId = state?.phase === 'prebattle' && state.prebattle ? `${state.prebattle.mode}:${state.prebattle.sourceCityId}:${state.prebattle.targetCityId}:${state.prebattle.waveIndex}:${state.prebattle.attackerFactionId}` : '';
+  useEffect(() => { if (currentPendingId !== prebattlePendingId) { setPrebattlePendingId(currentPendingId); setPrebattleMinimized(false); } }, [currentPendingId, prebattlePendingId]);
   const pending = state?.battle?.pendingDuel;
   const activeDuel = state?.battle?.activeDuel?.status === 'active' ? state.battle.activeDuel : null;
   const ending = session?.ending;
@@ -312,10 +315,15 @@ export function App() {
   function changeManualAi(enabled: boolean) {
     setManualAi(enabled);
     try { browserStorage.setItem(MANUAL_AI_KEY, String(enabled)); } catch { /* Keep the session preference. */ }
-    if (!enabled && session) { const result = runAiUntilPlayerWithSummary(session, browserStorage); commit(result.session, undefined, result.heals); }
+    if (!enabled && session && session.state.phase !== 'prebattle') { const result = runAiUntilPlayerWithSummary(session, browserStorage); commit(result.session, undefined, result.heals); }
   }
   function onCommand(command: Command) {
     if (!session) return;
+    if (session.state.phase === 'prebattle' && !['updatePrebattle', 'confirmPrebattle', 'cancelPrebattle', 'retreatPrebattle', 'surrenderPrebattle'].includes(command.type)) return;
+    if (command.type === 'cancelPrebattle' && session.state.prebattle?.mode === 'active') {
+      setCityId(session.state.prebattle.sourceCityId);
+      setStrategicRoute({ cityId: session.state.prebattle.sourceCityId, targetCityId: session.state.prebattle.targetCityId });
+    }
     const next = runCommand(session, command, browserStorage);
     let cue: SoundCue | undefined;
     const recent = next.eventLog.slice(session.eventLog.length);
@@ -356,7 +364,7 @@ export function App() {
     commit(resolved, cue, resolvedResult.heals, { enemyTurnResolved: auto && (command.type === 'battleEndTurn' || command.type === 'endFactionTurn') });
   }
   function onAi(scope: AiScope) {
-    if (!session) return;
+    if (!session || session.state.phase === 'prebattle') return;
     setFeedback(null);
     setSequence(null);
     setFinalBattleHold(null);
@@ -388,6 +396,7 @@ export function App() {
     <label className="field">音效音量 {Math.round(audioSnapshot.sfxVolume * 100)}%<input type="range" data-testid="audio-sfx-volume" min="0" max="100" value={Math.round(audioSnapshot.sfxVolume * 100)} onChange={(event) => changeAudio(() => sound.setSfxVolume(Number(event.currentTarget.value) / 100))} /></label>
     <button type="button" data-testid="audio-test-sfx" onClick={() => sound.play('tacticHit')}>试听音效</button>
   </>;
+  const strategicScreen = session ? <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={(id) => { sound.play('citySelect'); setCityId(id); }} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} news={worldNews} onDismissNews={() => setWorldNews(null)} overlayOpen={overlayOpen} onOpenChronicle={() => setChronicleOpen(true)} focus={openingFocus?.title ?? ''} onClearFocus={() => setOpeningFocus(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} initialDock={strategicRoute ? 'military' : null} restoredTarget={strategicRoute} onConsumeRestoredTarget={() => setStrategicRoute(null)} prebattlePending={prebattleMinimized} pendingId={currentPendingId} onResumePrebattle={() => setPrebattleMinimized(false)} onOpenDashboard={(diplomacy = false) => { setDashboardTab(diplomacy ? 'diplomacy' : 'cities'); openDrawer('dashboard'); }} onOpenCodex={() => openDrawer('codex')} /> : null;
   return <div className="application" style={{ '--motion-ms': `${speedMs[speed]}ms` } as CSSProperties} onClickCapture={(event) => {
     if (event.target instanceof Element && event.target.closest('button:not(:disabled):not([data-testid="btn-audio-mute"])')) sound.play('uiClick');
   }}>
@@ -431,13 +440,13 @@ export function App() {
           <button data-testid="btn-new-game" disabled={locked} onClick={() => initialize(null)}>新游戏</button>
         </div>
       </header>
-      {(state.phase === 'prebattle' && state.prebattle?.controllingFactionId === player?.id) ? <PreBattleStaging session={session} onCommand={onCommand} />
+      {(state.phase === 'prebattle' && state.prebattle?.controllingFactionId === player?.id && !prebattleMinimized) ? <PreBattleStaging session={session} onCommand={onCommand} minimized={false} onMinimize={() => setPrebattleMinimized(true)} onResume={() => setPrebattleMinimized(false)} />
         : (state.battle && isPlayerBattle(state) || finalBattleHold) ? <BattleScreen key={`${generation}-${state.battle?.id ?? finalBattleHold?.sequence.key}`} session={state.battle ? session : finalBattleHold!.sessionSnapshot} onCommand={onCommand} onAi={onAi} speed={speedUI} feedback={feedback} sequence={sequence} aiHealSummary={aiHealSummary} onDismissAiHealSummary={() => setAiHealSummary([])} onDismissFeedback={() => { setSequence(null); setFeedback(null); setFinalBattleHold(null); }} />
-        : <StrategicScreen key={generation} session={session} onCommand={onCommand} onAi={onAi} speed={speedUI} cityId={cityId} onCity={(id) => { sound.play('citySelect'); setCityId(id); }} manualAi={manualAi} onManualAi={changeManualAi} result={strategicResult} onResultDismiss={() => setStrategicResult(null)} onReselect={() => setStrategicResult(null)} news={worldNews} onDismissNews={() => setWorldNews(null)} overlayOpen={overlayOpen} onOpenChronicle={() => setChronicleOpen(true)} focus={openingFocus?.title ?? ''} onClearFocus={() => setOpeningFocus(null)} {...(settlement ? { settlement } : {})} onDismissSettlement={() => dismissSettlement(settlementIndex)} />}
+        : strategicScreen}
       <EventLog session={session} />
     </main>}
     {drawer === 'dashboard' && session && !locked && <Dialog testId="modal-dashboard" label="行军总览" closeTestId="btn-close-dashboard" onDismiss={closeDrawer} placement="dashboard-dialog">
-      <Dashboard session={session} onCommand={onCommand} onReject={() => sound.play('illegalBuzz')} onJump={(id) => { setCityId(id); closeDrawer(); }} />
+      <Dashboard session={session} onCommand={onCommand} onReject={() => sound.play('illegalBuzz')} onJump={(id) => { setCityId(id); closeDrawer(); }} initialTab={dashboardTab} />
     </Dialog>}
     {drawer === 'tutorial' && !locked && <Dialog testId="modal-tutorial" label="入门教学" closeTestId="btn-close-tutorial" onDismiss={closeDrawer}><Tutorial /></Dialog>}
     {drawer === 'help' && !locked && <Dialog testId="modal-help" label="规则速查" closeTestId="btn-close-help" onDismiss={closeDrawer}><Help /></Dialog>}

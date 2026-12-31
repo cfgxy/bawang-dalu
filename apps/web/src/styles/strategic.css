@@ -7,6 +7,8 @@
 .command-tally, .command-tokens { display: flex; align-items: center; gap: 3px; }
 .command-tokens i { width: 9px; height: 12px; border: 1px solid var(--bronze); background: var(--palette-33); }
 .command-tokens i[data-ready=true] { background: var(--gold); }
+.command-tally { position: relative; }
+.command-tally > small { position: absolute; top: calc(100% + 4px); left: 0; z-index: 15; width: max-content; max-width: min(360px, calc(100vw - 24px)); padding: 6px 8px; border: 1px solid var(--bronze); border-radius: 4px; background: var(--jade-850); white-space: normal; }
 .season-income-bar { display: flex; gap: 6px; }
 .season-income-bar > span { display: grid; text-align: center; font-size: 11px; }
 .season-income-bar b { color: var(--gold); font-size: 13px; }
@@ -44,19 +46,16 @@
 .stage-key span { display: inline-flex; align-items: center; gap: 4px; }
 .inspector { display: grid; align-content: start; gap: 6px; min-height: 0; padding: 8px; overflow: auto; color: var(--ink-light); }
 .inspector h2, .inspector h3 { color: var(--ink-light); }
-.city-overview, .city-facts, .city-roster, .city-facts-detail, .city-tabpanel, .command-fields { display: grid; gap: 5px; }
+.city-overview, .city-facts, .city-roster, .city-facts-detail, .command-fields { display: grid; gap: 5px; }
 .city-metrics, .city-facts-detail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .city-metrics span, .city-facts-detail > span { display: grid; padding: 4px; border: 1px solid var(--palette-15); border-radius: 4px; text-align: center; font-size: 12px; }
 .city-metrics b { color: var(--gold); font-size: 14px; }
 .city-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .roster-chip { display: flex; align-items: center; gap: 5px; min-height: 38px; padding: 4px; text-align: left; }
 .roster-chip small { display: block; color: var(--muted); font-size: 11px; }
-.city-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-.city-tabpanel { padding: 6px; border: 1px solid var(--palette-15); border-radius: 4px; }
 .strategic-dock { display: flex; flex-wrap: wrap; gap: 5px; }
 .dock-end { margin-inline-start: auto; }
 .dock-end button { min-width: 64px; min-height: 44px; }
-.dock-content { display: grid; gap: 6px; }
 .command-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .strategic-fields { grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .strategic-fields .field { grid-column: span 3; }
@@ -73,10 +72,24 @@
 .shell:not(:has(.tactical-art)) .stage .map-art { position: absolute; inset: 0; min-height: 0; margin: 0; border: 0; border-radius: 0; }
 .shell:not(:has(.tactical-art)) .inspector { position: absolute; z-index: 8; top: 60px; left: 10px; width: min(268px, 25vw); max-height: min(165px, 24vh); padding: 6px; overflow: auto; }
 .shell:not(:has(.tactical-art)) .inspector[data-open=true] { z-index: 25; top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); padding: 0 8px 8px; }
-.inspector-sticky-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin: 0 -8px 2px; padding: 4px 8px; border-bottom: 1px solid var(--bronze); background: var(--jade-850); }
+.shell:not(:has(.tactical-art)) .inspector[data-open=true] { grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; overflow: hidden; }
+.shell:not(:has(.tactical-art)) .inspector[data-open=true]:has([data-testid="strategic-submenu"]) { width: min(640px, calc(100vw - 32px)); max-height: min(52vh, 460px); }
+.inspector-sticky-header strong, .inspector h2, .inspector h3, .emblem-label > div { min-width: 0; overflow-wrap: anywhere; }
+.inspector-sticky-header .drawer-close, .drawer-close, .officer-detail-close, .formation-heading button, .officer-detail > .panel-heading > button, .hud-actions button, .city-card-expand { white-space: nowrap; flex: 0 0 auto; }
+.strategic-submenu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; min-width: 0; }
+.strategic-submenu [data-testid="military-prebattle-note"] { grid-column: 1 / -1; margin: 0; }
+.strategic-submenu button { min-height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strategic-action-footer { min-height: 48px; display: grid; align-items: center; padding-top: 4px; border-top: 1px solid var(--bronze); }
+.strategic-action-footer > button { min-height: 44px; }
+.city-readonly-summary { min-width: 0; overflow-wrap: anywhere; }
+.levy-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; min-width: 0; box-sizing: border-box; }
+.levy-preview > div { min-width: 0; overflow-wrap: anywhere; }
+.inspector:has([data-testid="strategic-action"]) { grid-template-rows: auto minmax(0, 1fr) auto; }
+.inspector:has([data-testid="strategic-action"]) > .strategic-action-body { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.inspector-sticky-header { position: static; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin: 0 -8px 2px; padding: 4px 8px; border-bottom: 1px solid var(--bronze); background: var(--jade-850); }
 .inspector-sticky-header .drawer-close { flex: 0 0 auto; min-width: 78px; min-height: 36px; }
 .inspector:has(> .inspector-sticky-header) .city-overview > .panel-heading { margin-top: 14px; }
-.formation-heading, .officer-detail > .panel-heading { position: sticky; top: 0; z-index: 6; background: var(--jade-850); }
+.formation-heading, .officer-detail > .panel-heading { position: static; background: var(--jade-850); }
 .formation-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px; }
 .formation-heading button, .officer-detail > .panel-heading > button { min-height: 36px; }
 .shell:not(:has(.tactical-art)) .inspector > .turn-footer { display: none; }
