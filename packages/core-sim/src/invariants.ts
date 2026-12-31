@@ -233,7 +233,15 @@ export function validateStateInvariants(state: State) {
       errors.push('invalid battle formation');
     }
     for (const officer of state.officers) if (officer.status === 'on-expedition' && !unitOfficers.has(officer.id)) errors.push(`orphan expedition ${officer.id}`);
-  } else if (state.officers.some((officer) => officer.status === 'on-expedition')) errors.push('expedition without battle');
+  } else if (!state.prebattle || state.prebattle.mode !== 'wave') {
+    if (state.officers.some((officer) => officer.status === 'on-expedition')) errors.push('expedition without battle');
+  } else {
+    const priorUnitIds = new Set((state.prebattle.priorBattleSnapshot?.units ?? [])
+      .map((unit) => unit.officerId).filter((id): id is string => Boolean(id)));
+    if (state.officers.some((officer) => officer.status === 'on-expedition' && !priorUnitIds.has(officer.id))) {
+      errors.push('orphan expedition without prior wave unit');
+    }
+  }
   if (state.phase === 'ended' !== state.ended) errors.push('ended phase mismatch');
   if ((state.phase === 'battle') !== (state.battle !== null)) errors.push('battle phase mismatch');
   if ((state.phase === 'prebattle') !== (state.prebattle != null)) errors.push('prebattle phase mismatch');
@@ -241,7 +249,7 @@ export function validateStateInvariants(state: State) {
     const p = state.prebattle;
     if (p.selectedOfficerIds.length > 5 || p.isIsolatedCity !== (p.mode !== 'active' && p.retreatCandidates.length === 0)) errors.push('invalid prebattle preparation');
     if (p.mode !== 'wave' && p.ledger?.conserved !== true) errors.push('invalid prebattle ledger');
-    if (p.ledger && !(['troops', 'gold', 'food'] as const).every((resource) => p.ledger.postWinner[resource] + p.ledger.postLoserRetreated[resource]
+    if (p.mode !== 'wave' && p.ledger && !(['troops', 'gold', 'food'] as const).every((resource) => p.ledger.postWinner[resource] + p.ledger.postLoserRetreated[resource]
       + p.ledger.escapeLoss[resource] + p.ledger.inBattleConsumed[resource] === p.ledger.preTotal[resource])) errors.push('prebattle economy ledger conservation mismatch');
     if (p.ledger) for (const [sectionName, section] of Object.entries({ preTotal: p.ledger.preTotal, cityVault: p.ledger.cityVault, carried: p.ledger.carried,
       inBattleConsumed: p.ledger.inBattleConsumed, winnerRecoveredWounded: p.ledger.winnerRecoveredWounded, spoils: p.ledger.spoils,

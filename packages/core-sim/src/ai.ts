@@ -9,7 +9,7 @@ import { runGame, type AiGameReport } from './gameRunner.js';
 import { chooseNationalCommand } from './nationalAi.js';
 import { formationProfiles } from './v3Formations.js';
 import { canRangedFireThroughWall } from './v3Rules.js';
-import { getFactionAiPersonality, shouldArmyTacticalRetreat, shouldUnitTacticalWithdraw } from './v3AiPersonality.js';
+import { computeUnitWithdrawThresholds, getFactionAiPersonality, shouldArmyTacticalRetreat, shouldUnitTacticalWithdraw } from './v3AiPersonality.js';
 import type { AiDifficulty, Battle, City, Command, GameOptions, Officer, RuleMode, SimEvent, State, Transition } from './types.js';
 
 export type { AiDifficulty } from './types.js';
@@ -263,9 +263,13 @@ export function chooseBattleAiCommand(state: State, difficulty: AiDifficulty = s
     if (!officer) continue;
     const attrs = derivedOfficerAttributes(state, officer.id);
     const isRuler = faction?.rulerOfficerId === officer.id;
-    const canMedicineRescue = (actor.healingItems ?? 0) > 0 && actor.woundedTroops > 0 && (actor.morale ?? 80) > 18;
     const single: Command = { type: 'battleRetreat', unitId: actor.id };
     const safeRetreat = legal(single);
+    const thresholds = computeUnitWithdrawThresholds({ isRuler, safeRetreat, martial: attrs.martial, retreatResolve: personality.retreatResolve });
+    const medPreview = previewCommand(state, { type: 'battleUseItem', unitId: actor.id, itemKind: 'medicine' });
+    const canMedicineRescue = Boolean(medPreview.valid && (actor.troops + (medPreview.recoverableWounded ?? 0))
+      / Math.max(1, actor.initialTroops ?? actor.troops) > thresholds.troopRatioThreshold
+      && (actor.morale ?? 80) > thresholds.moraleThreshold);
     if (shouldUnitTacticalWithdraw({ morale: actor.morale ?? 80, troops: actor.troops, initialTroops: actor.initialTroops ?? actor.troops, round: battle.round,
       isRuler, safeRetreat, martial: attrs.martial, retreatResolve: personality.retreatResolve, canMedicineRescue }) && safeRetreat) return single;
   }

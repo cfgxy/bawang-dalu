@@ -245,7 +245,7 @@ function addCityMilitaryCandidates(state: State, factionId: string, source: City
   for (const { city: target, edge } of adjacent) {
     if (!stalled && target.factionId !== null && monthsSinceEnemyCampaign < profile.postCampaignCooldownMonths) continue;
     if (target.factionId === factionId || target.factionId !== null && !threats.some(({ city }) => city.id === target.id)
-      || elapsedMonths < profile.openingDomesticMonths && target.factionId !== null
+      || elapsedMonths < profile.openingDomesticMonths && target.factionId !== null && !(target.rank === 'capital' && target.garrison + stationed(state, target).reduce((sum, officer) => sum + officer.troops, 0) < 250 && target.defense <= 15)
       || elapsedMonths === 0 && profile.aggression < .30 && target.factionId === null) continue;
     const defense = evaluateCityDefensePower(state, target, edge.routeKind);
     const vulnerable = target.factionId === null || !stationed(state, target).length
@@ -264,19 +264,24 @@ function addCityMilitaryCandidates(state: State, factionId: string, source: City
     const groupPower = group.reduce((sum, officer) => sum + officerPower(state, officer, officer.troops), 0);
     const groupRatio = groupPower / Math.max(1, defense);
     const supplyFood = Math.max(1, Math.ceil(groupTroops / 15));
+    const targetTotalTroops = target.garrison + stationed(state, target).reduce((sum, officer) => sum + officer.troops, 0);
+    const exposedCapital = target.rank === 'capital' && targetTotalTroops < 250 && target.defense <= 15;
     let minimumRatio = vulnerable ? profile.minPowerRatio.vulnerable : profile.minPowerRatio.normal;
     if (target.rank === 'capital') minimumRatio = profile.minPowerRatio.capital;
+    if (exposedCapital) minimumRatio = Math.min(minimumRatio, 1.10);
     if (stalled) minimumRatio = target.rank === 'capital' ? 2.4 : vulnerable ? 1.15 : 1.45;
     if (group.length === 0 || groupTroops < 55 || source.food < consumption * profile.foodReserveMonths + supplyFood
-      || source.defense < profile.minSourceDefense && !stalled || groupRatio < minimumRatio) continue;
+      || source.defense < profile.minSourceDefense && !stalled
+      || groupRatio < minimumRatio) continue;
     const command: Command = { type: 'dispatchExpedition', factionId, sourceCityId: source.id, targetCityId: target.id,
       commanderId: group[0]!.id, officerIds: group.map(({ id }) => id), troops: groupTroops, supplyFood };
     const commandBonus = advanced ? (group[0]!.baseAttributes.command - 50) / 10 : 0;
     const relationAdjustment = target.factionId && profile.historicalRivals.includes(target.factionId) ? 8
       : target.factionId && (profile.historicalAffinities[target.factionId] ?? 0) > 0 ? -12 : 0;
     const expeditionScale = .75 + profile.aggression * .5;
-    candidates.push({ command, score: bounded((76 + (groupRatio - minimumRatio) * 22 + (target.factionId === null ? 6 : 0)
-      + (stalled ? 60 : 0) + commandBonus + relationAdjustment) * expeditionScale, 76, stalled ? 180 : 150) });
+    const exposedCapitalBonus = exposedCapital ? 90 : 0;
+    candidates.push({ command, score: bounded((76 + exposedCapitalBonus + (groupRatio - minimumRatio) * 22 + (target.factionId === null ? 6 : 0)
+      + (stalled ? 60 : 0) + commandBonus + relationAdjustment) * expeditionScale, 76, stalled ? 180 : (exposedCapitalBonus ? 240 : 150)) });
   }
 }
 

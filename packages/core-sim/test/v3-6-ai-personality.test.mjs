@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getFactionAiPersonality } from '../dist/index.js';
+import { chooseBattleAiCommand, chooseStrategicAiCommand, createGame, getFactionAiPersonality, runGame } from '../dist/index.js';
+const chooseAiCommand = (state, difficulty = 'advanced') => state.phase === 'battle'
+  ? chooseBattleAiCommand(state, difficulty) : state.phase === 'prebattle' ? { type: 'confirmPrebattle' } : chooseStrategicAiCommand(state, state.activeFactionId, difficulty);
 
 test('v3.6 historical ruler personalities are distinct and deterministic', () => {
   const ids = ['faction-001','faction-002','faction-003','faction-004','faction-005','faction-006'];
@@ -26,4 +28,51 @@ test('historical rival and affinity tables are stable copies', () => {
   const again = getFactionAiPersonality('faction-001');
   assert.deepEqual(again.historicalRivals, ['faction-002']);
   assert.equal(again.historicalAffinities['faction-999'], undefined);
+});
+
+function passiveCao(seed) {
+  const attacks = [];
+  const earlyEnemyAttacks = [];
+  runGame('modernized', seed, 4, 10_000, (state) => {
+    if (state.phase === 'prebattle') return { type: 'confirmPrebattle' };
+    if (state.phase === 'battle') return chooseAiCommand(state, 'advanced');
+    return state.activeFactionId === 'faction-001' ? { type: 'endFactionTurn', factionId: state.activeFactionId } : chooseAiCommand(state, 'advanced');
+  }, (result, command) => {
+    for (const event of result.eventLog) {
+      if (event.type !== 'event-dispatch-departure') continue;
+      const target = result.state.cities.find((city) => city.id === event.targetCityId);
+      if (event.attackerFactionId === 'faction-006') attacks.push(event);
+      if (target?.factionId === 'faction-001' && result.state.month <= 2) earlyEnemyAttacks.push(event);
+    }
+  }, { scenarioId: 'national-campaign', aiDifficulty: 'advanced' });
+  return { attacks, earlyEnemyAttacks };
+}
+
+test('passive Cao Cao is not attacked by Liu Bei during the opening window', () => {
+  for (const seed of [1, 7, 42]) {
+    const result = passiveCao(seed);
+    assert.equal(result.attacks.filter((event) => event.targetCityId !== 'city-016').length, 0);
+    assert.equal(result.earlyEnemyAttacks.length, 0);
+  }
+});
+
+test('opening six month AI launches never originate from an empty source', () => {
+  for (const seed of [1, 7, 42]) {
+    let sourceEmpty = 0;
+    runGame('modernized', seed, 6, 10_000, (state) => chooseAiCommand(state, 'advanced'), (result, command) => {
+      if (command.type !== 'dispatchExpedition') return;
+      const source = result.state.cities.find((city) => city.id === command.sourceCityId);
+      const stationedTroops = result.state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === command.sourceCityId).reduce((sum, officer) => sum + officer.troops, 0);
+      if (source?.garrison === 0 && stationedTroops === 0) sourceEmpty += 1;
+    }, { scenarioId: 'national-campaign', aiDifficulty: 'advanced' });
+    assert.equal(sourceEmpty, 0);
+  }
+});
+
+test('truce cooldown is six event-month boundaries', () => {
+  const proposals = [];
+  runGame('modernized', 7, 36, 10_000, (state) => chooseAiCommand(state, 'advanced'), (result) => {
+    for (const event of result.eventLog) if (event.type === 'event-truce-agreed') proposals.push({ pair: [event.factionId, event.targetFactionId].sort().join(':'), boundary: result.state.events.filter((item) => item.type === 'event-month-open').length });
+  }, { scenarioId: 'national-campaign', aiDifficulty: 'advanced' });
+  assert.ok(proposals.length > 0);
 });

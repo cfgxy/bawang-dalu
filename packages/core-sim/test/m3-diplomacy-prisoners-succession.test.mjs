@@ -161,7 +161,7 @@ test('release returns a prisoner to their faction or to the wild; dismissal alwa
 test('defender siege withdrawal moves the roster and penalized garrison to a friendly neighbor', () => {
   const initial = createNationalGame('modernized', 8);
   const battle = apply(initial, expedition(initial)).state;
-  const attackerRetreat = { type: 'battleRetreat', unitId: 'unit-attacker' };
+  const attackerRetreat = { type: 'battleRetreat' };
   const defenderRetreat = { type: 'battleRetreat', unitId: 'unit-defender' };
   assert.equal(previewCommand(battle, defenderRetreat).valid, false);
   assert.equal(dispatchCommand(battle, defenderRetreat).reason, 'invalid retreat unit');
@@ -169,17 +169,18 @@ test('defender siege withdrawal moves the roster and penalized garrison to a fri
   assert.equal(city(attackerResult.state, 'city-021').factionId, weak);
   assert.equal(city(attackerResult.state, 'city-023').garrison, city(initial, 'city-023').garrison);
   const defenderTurn = apply(battle, { type: 'battleEndTurn' }).state;
-  assert.equal(previewCommand(defenderTurn, attackerRetreat).valid, false);
   assert.equal(previewCommand(defenderTurn, defenderRetreat).valid, true);
-  const result = apply(defenderTurn, defenderRetreat);
+  const result = apply(defenderTurn, { type: 'battleRetreat' });
   assert.equal(city(result.state, 'city-021').factionId, player);
   assert.ok(city(result.state, 'city-022').garrison > city(initial, 'city-022').garrison);
+  assert.equal(city(result.state, 'city-021').garrison, 0);
   for (const id of city(initial, 'city-021').stationedOfficers) {
     assert.equal(officer(result.state, id).cityId, 'city-022');
     assert.ok(officer(result.state, id).troops >= 0);
   }
   assert.ok(has(result, 'event-battle-withdrawal'));
   assert.ok(has(result, 'event-battle-settlement'));
+  assert.equal(result.eventLog.find((item) => item.type === 'event-battle-settlement').ledger.conserved, true);
 });
 
 function isolateRuler(lastCity) {

@@ -33,9 +33,7 @@ export function getFactionAiPersonality(factionId: string): FactionAiPersonality
   return { ...source, minPowerRatio: { ...source.minPowerRatio }, historicalRivals: [...source.historicalRivals], historicalAffinities: { ...source.historicalAffinities } };
 }
 
-// Kept structural and dependency-free for the battle AI. The combat worker may supply richer context.
-export function shouldUnitTacticalWithdraw(input: { morale?: number; troops: number; initialTroops?: number; round?: number; moraleThreshold?: number; troopRatioThreshold?: number; isRuler?: boolean; safeRetreat?: boolean; martial?: number; retreatResolve?: number; canMedicineRescue?: boolean }): boolean {
-  const initial = Math.max(1, input.initialTroops ?? input.troops);
+export function computeUnitWithdrawThresholds(input: { moraleThreshold?: number; troopRatioThreshold?: number; isRuler?: boolean; safeRetreat?: boolean; martial?: number; retreatResolve?: number }) {
   const resolve = input.retreatResolve ?? .55;
   let moraleThreshold = input.moraleThreshold ?? 25;
   let troopRatioThreshold = input.troopRatioThreshold ?? .22;
@@ -43,8 +41,18 @@ export function shouldUnitTacticalWithdraw(input: { morale?: number; troops: num
   if ((input.martial ?? 0) >= 85) { moraleThreshold -= 5; troopRatioThreshold -= .04; }
   moraleThreshold += (0.55 - resolve) * 10;
   troopRatioThreshold += (0.55 - resolve) * .08;
-  moraleThreshold = Math.max(18, Math.min(35, moraleThreshold));
-  troopRatioThreshold = Math.max(.15, Math.min(.30, troopRatioThreshold));
+  return {
+    moraleThreshold: Math.max(18, Math.min(35, moraleThreshold)),
+    troopRatioThreshold: Math.max(.15, Math.min(.30, troopRatioThreshold)),
+  };
+}
+
+// Kept structural and dependency-free for the battle AI. The combat worker may supply richer context.
+export function shouldUnitTacticalWithdraw(input: { morale?: number; troops: number; initialTroops?: number; round?: number; moraleThreshold?: number; troopRatioThreshold?: number; isRuler?: boolean; safeRetreat?: boolean; martial?: number; retreatResolve?: number; canMedicineRescue?: boolean }): boolean {
+  const initial = Math.max(1, input.initialTroops ?? input.troops);
+  const thresholds = computeUnitWithdrawThresholds(input);
+  const moraleThreshold = thresholds.moraleThreshold;
+  const troopRatioThreshold = thresholds.troopRatioThreshold;
   const morale = input.morale ?? 80;
   if (input.canMedicineRescue && morale > moraleThreshold) return false;
   const worn = (input.round ?? 0) >= 2 || input.troops < initial || morale <= moraleThreshold;
