@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref, type RefCallback } from 'react';
-import { createBattlePreview, evaluateRearCities, marketFoodPrices, monthlyCityConsumption, officerCarryCap, previewLevyV36 } from '@bawang-dalu/core-sim';
+import { createBattlePreview, evaluateRearCities, marketFoodPrices, monthlyCityConsumption, previewLevyV36 } from '@bawang-dalu/core-sim';
 import type { City, Command, DelegationPolicy, DomesticCommand, FormationId, TroopType } from '@bawang-dalu/core-sim';
 import { canRunAi, type Session } from './controller.js';
 import { AiControls, type AiScope, CommandButton, ManualAiToggle, playerPreview, PreviewReason, SelectField } from './controls.js';
@@ -134,8 +134,6 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-buy-food', label: '买入粮草', command: { type: 'tradeFood', ...shared, amount: quantity, direction: 'buy' } },
     { id: 'action-sell-food', label: '卖出粮草', command: { type: 'tradeFood', ...shared, amount: quantity, direction: 'sell' } },
     { id: 'action-assign-troops', label: '编兵补兵', command: { type: 'assignTroops', ...shared, officerId, delta: quantity } },
-    { id: 'action-refill-all', label: '全城一键补兵', command: { type: 'refillCityTroops', factionId, cityId } },
-    { id: 'action-refill-officer', label: selectedOfficer ? `单将补满 · ${selectedOfficer.name} · ${selectedOfficer.troops}/${officerCarryCap(selectedOfficer)}` : '单将补满 · 请选择将领', command: { type: 'refillCityTroops', factionId, cityId, officerId } },
     { id: 'action-move-officer', label: '调动将领', command: { type: 'moveOfficer', factionId, officerId, toCityId, withTroops } },
     { id: 'action-search-city', label: '寻访名士', command: { type: 'searchCity', ...shared, officerId } },
     { id: 'action-reward-officer', label: rewardOfficer ? `赏赐 ${rewardOfficer.name} · 忠${rewardOfficer.loyalty}` : '无可赏赐将领', command: { type: 'rewardOfficer', factionId, officerId: rewardOfficerId, reward: 'gold', amount: quantity } },
@@ -143,7 +141,6 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
     { id: 'action-transport-supply', label: transportResource === 'food' ? '运输粮草' : '运输金钱', command: { type: 'transportSupply', factionId, fromCityId: cityId, toCityId, amount: quantity, resource: transportResource } },
     { id: 'action-recruit-officer', label: '招募将领', command: { type: 'recruitOfficer', ...shared, officerId: recruitOfficerId } },
     { id: 'action-transfer-equipment', label: '调配装备', command: { type: 'transferEquipment', factionId, officerId, equipmentId } },
-    { id: 'action-change-troop-type', label: selectedOfficer ? `换兵种 ${selectedOfficer.name} · ${troopLabel[selectedOfficer.troopType]}→${troopLabel[troopType]}` : '换兵种 · 请选择将领', command: { type: 'changeTroopType', factionId, officerId, troopType } },
     { id: 'action-dispatch-expedition', label: '派兵出征', command: { type: 'dispatchExpedition', factionId, sourceCityId: cityId, targetCityId: toCityId, commanderId: officerId, ...(amount === '' ? {} : { troops: quantity }) } },
     { id: 'action-end-turn', label: '结束回合', command: { type: 'endFactionTurn', factionId } },
     { id: 'action-cancel', label: '取消选择', command: { type: 'cancel' } },
@@ -244,12 +241,7 @@ export function StrategicPanel({ session, city, activeDock = null, onCommand, on
         officerId={officerId} setOfficer={setOfficer} withTroops={withTroops} setWithTroops={setWithTroops}
         transportResource={transportResource} setTransportResource={setTransportResource} discovered={discovered} onCommand={onCommand}
         troopType={troopType} setTroopType={setTroopType}
-        formationDrawer={<><button type="button" data-testid="btn-open-formation" onClick={() => setFormationOpen(true)}>开启多将编队</button>
-          <FormationDrawer open={formationOpen} state={state} target={formationTarget} preview={battlePreview}
-            officers={formationCandidates} selected={selectedFormation} setSelected={setFormation} formationIds={formationIds}
-            leaderId={formationLeader} onLeader={setFormationCommander} picked={pickedFormation} onPicked={setPickedFormation}
-            troops={formationTroops} supply={quantity} onSupply={setAmount} command={formationCommand}
-            commandValid={formationPreview.valid} onCommand={onCommand} onClose={() => setFormationOpen(false)} /></>} />
+        formationDrawer={<button type="button" id="military-expedition" data-testid="btn-open-formation" className="military-expedition" onClick={() => onCommand({ type: 'openPrebattle', factionId, sourceCityId: cityId, targetCityId: toCityId, commanderId: formationLeader, officerIds: formationIds, supplyFood: quantity })}>出征编队</button>} />
     </>
     <AiControls session={session} onAi={onAi} />
     {briefing && <MonthlyBriefing briefing={briefing} detailsRef={briefingRef} />}

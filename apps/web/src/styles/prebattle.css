@@ -1,0 +1,39 @@
+.prebattle-staging { min-height: 0; overflow: auto; display: grid; align-content: start; gap: 10px; max-width: 1120px; width: min(100%, 1120px); margin: auto; padding: 14px; color: var(--ink-light); background: var(--jade-850); border: 1px solid var(--bronze-deep); border-radius: 6px; }
+.prebattle-heading, .prebattle-summary, .staging-section-title, .staging-officer, .staging-actions { display: flex; align-items: center; gap: 8px; }
+.prebattle-heading, .prebattle-summary, .staging-section-title { justify-content: space-between; }
+.prebattle-heading h1 { margin: 2px 0 0; font-size: 22px; }
+.prebattle-heading > button { min-width: 72px; min-height: 44px; }
+.prebattle-risk, .prebattle-summary { flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.prebattle-risk { display: flex; gap: 10px; margin-top: 4px; }
+.prebattle-risk strong, .prebattle-summary strong { color: var(--danger); }
+.prebattle-summary { padding: 7px 9px; border: 1px solid var(--bronze); border-radius: 4px; }
+.prebattle-columns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(220px, .7fr) minmax(220px, .8fr); gap: 8px; }
+.staging-roster, .staging-deploy, .staging-positions { display: grid; align-content: start; gap: 6px; padding: 8px; border: 1px solid var(--palette-15); border-radius: 5px; }
+.staging-roster h2, .staging-deploy h2, .staging-positions h2 { margin: 0; font-size: 16px; }
+.staging-officer { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 5px; border: 1px solid var(--palette-15); border-radius: 4px; }
+.staging-officer > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; text-align: left; }
+.staging-officer > button[aria-pressed=true] { border-color: var(--gold); }
+.staging-officer small { display: block; color: var(--muted); font-size: 11px; }
+.staging-officer-actions { display: flex; gap: 3px; }
+.staging-officer-actions button { min-width: 36px; min-height: 36px; padding: 2px; }
+.staging-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.staging-fields label, .staging-deploy label { display: grid; gap: 3px; font-size: 12px; }
+.staging-deploy { align-content: start; }
+.staging-deploy > span { color: var(--friendly); font-size: 12px; }
+.staging-deploy strong { padding: 8px 0; color: var(--gold); }
+.position-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.position-grid button { min-height: 64px; display: grid; align-content: center; gap: 4px; padding: 5px; text-align: center; }
+.position-grid span { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.position-roster { display: flex; flex-wrap: wrap; gap: 4px; }
+.position-roster button { min-height: 40px; }
+.staging-decision { display: grid; gap: 8px; outline: none; }
+.staging-actions { flex-wrap: wrap; }
+.staging-actions > button { min-height: 44px; min-width: 120px; }
+.staging-retreat-select { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.staging-retreat-select button { min-height: 44px; }
+.staging-no-retreat { margin: 0; color: var(--muted); }
+.staging-surrender-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; border: 1px solid var(--danger); border-radius: 4px; }
+.staging-surrender-confirm button { min-height: 44px; }
+@media (max-width: 900px) { .prebattle-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } .prebattle-staging { padding: 8px; } }
+@media (max-width: 640px) { .prebattle-staging { width: 100%; box-sizing: border-box; padding: 8px; } .prebattle-columns { grid-template-columns: 1fr; } .staging-actions > button { flex: 1 1 140px; } }
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 440px) { .prebattle-staging { max-height: 100dvh; padding: 6px; gap: 6px; } .prebattle-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } .prebattle-heading h1 { font-size: 18px; } .staging-decision { position: static; } }
