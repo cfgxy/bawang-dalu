@@ -136,18 +136,7 @@ async function audit(page) {
 
 async function startV3Siege(game) {
   await game.start('modernized', 14, { playerFactionId: 'faction-003', autoAi: true });
-  await game.city('city-009');
-  await game.click('dock-military');
-  await game.select('input-target-city', 'city-012');
-  await game.select('input-officer', 'officer-022');
-  await game.fill('input-amount', '100');
-  const available = game.state.officers.filter((officer) => officer.cityId === 'city-009' && officer.troops > 0).slice(0, 2);
-  await game.click('btn-open-formation');
-  const opened = dispatchCommand(game.state, { type: 'openPrebattle', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100 });
-  game.state = opened.state; game.eventLog.push(...opened.eventLog);
-  const confirmed = dispatchCommand(game.state, { type: 'confirmPrebattle' }); game.state = confirmed.state; game.eventLog.push(...confirmed.eventLog);
-  if (await game.attr('prebattle-staging', 'data-mode') === 'active') await game.click('staging-confirm');
-  else await game.click('staging-defend');
+  await game.expedition('city-009', 'city-012', 'officer-022', 100);
 }
 
 test(`v3 UI layout audit (${browserName})`, async (t) => {
@@ -285,9 +274,10 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
           await game.page.screenshot({ path: join(proofDir, '02-strategy-390x844.png'), animations: 'disabled' });
         }
         if (viewport.width === 1280 && viewport.height === 720) {
+          await game.openAction('domestic', 'trade-food');
           const market = await game.get('input-market-amount').boundingBox();
-          const footer = await game.page.locator('.inspector[data-open=true] .turn-footer').boundingBox();
-          const footerStyle = await game.page.locator('.inspector[data-open=true] .turn-footer').evaluate((element) => ({ position: getComputedStyle(element).position, display: getComputedStyle(element).display, parent: element.parentElement?.className }));
+          const footer = await game.page.locator('.inspector[data-open=true] .strategic-action-footer').boundingBox();
+          const footerStyle = await game.page.locator('.inspector[data-open=true] .strategic-action-footer').evaluate((element) => ({ position: getComputedStyle(element).position, display: getComputedStyle(element).display, parent: element.parentElement?.className }));
           assert.ok(market && (!footer || market.y + market.height <= footer.y + 1), `turn footer obscures market quantity: ${JSON.stringify({ market, footer, footerStyle })}`);
         }
       });
@@ -312,11 +302,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
       const targetCityId = edge.from === 'city-001' ? edge.to : edge.from;
       const commander = game.state.officers.find(({ cityId, troops }) => cityId === 'city-001' && troops > 0);
       assert.ok(commander, 'city-001 must have a field commander');
-      await game.click('dock-military');
-      await game.select('input-target-city', targetCityId);
-      await game.select('input-officer', commander.id);
-      await game.fill('input-amount', Math.min(100, commander.troops));
-      await game.command('action-dispatch-expedition', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-001', targetCityId, commanderId: commander.id, troops: Math.min(100, commander.troops) });
+      await game.expedition('city-001', targetCityId, commander.id, Math.min(100, commander.troops));
       await audit(game.page);
       if (browserName === 'chromium') await game.page.screenshot({ path: join(proofDir, '11-battle-1280x720.png'), animations: 'disabled' });
     });
@@ -327,11 +313,7 @@ test(`v3 UI layout audit (${browserName})`, async (t) => {
       const targetCityId = edge.from === 'city-001' ? edge.to : edge.from;
       const commander = game.state.officers.find(({ cityId, troops }) => cityId === 'city-001' && troops > 0);
       assert.ok(commander, 'city-001 must have a field commander');
-      await game.click('dock-military');
-      await game.select('input-target-city', targetCityId);
-      await game.select('input-officer', commander.id);
-      await game.fill('input-amount', Math.min(100, commander.troops));
-      await game.command('action-dispatch-expedition', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-001', targetCityId, commanderId: commander.id, troops: Math.min(100, commander.troops) });
+      await game.expedition('city-001', targetCityId, commander.id, Math.min(100, commander.troops));
       assert.equal(await game.get('battle-input-target').count(), 0);
       assert.equal(await game.get('battle-input-tactic').count(), 0);
       await audit(game.page);

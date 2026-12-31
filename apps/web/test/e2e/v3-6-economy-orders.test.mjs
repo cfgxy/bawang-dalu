@@ -18,6 +18,7 @@ test(`HUD order budget and dynamic levy preview (${browser})`, async (t) => {
     await game.page.keyboard.press('Escape');
     assert.equal(await game.get('hud-orders-help').getAttribute('aria-expanded'), 'false');
     await game.city('city-001');
+    await game.openAction('military', 'levy');
     const eligible = game.state.officers.filter((item) => item.cityId === 'city-001' && item.factionId === game.playerFactionId && item.status === 'stationed' && !item.actedStrategicThisTurn).sort((a, b) => b.baseAttributes.command - a.baseAttributes.command);
     assert.ok(eligible.length > 1);
     const select = game.get('levy-officer-select');

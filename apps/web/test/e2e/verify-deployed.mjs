@@ -107,6 +107,7 @@ async function playJourney(page, url, dist, responses, result) {
   assert.ok((await portraits.evaluateAll((images) => images.every((image) => image.complete && image.naturalWidth > 0))),
     'Every selected-city officer portrait must load as a WebP image');
   await click('dock-domestic');
+  await click('submenu-action-develop-farm');
   await click('action-develop-farm');
   assert.equal(await get('result-card').isVisible(), true, 'domestic command should show its result card');
   result.savedDigest = await digest();
@@ -127,16 +128,20 @@ async function playJourney(page, url, dist, responses, result) {
 
   await click('city-btn-city-001');
   await click('dock-domestic');
+  await click('submenu-action-develop-commerce');
   await click('action-develop-commerce');
   result.commerceDigest = await digest();
   assert.notEqual(result.commerceDigest, result.savedDigest, 'Commerce did not advance the restored session');
   await click('dock-intel');
-  assert.equal(await attr('dock-toggle-manual-ai', 'aria-pressed'), 'false', 'Automatic AI mode should remain enabled');
+  await click('submenu-action-auto-ai');
+  assert.equal(await get('dock-toggle-manual-ai').isChecked(), true, 'Automatic AI mode should remain enabled');
   await click('action-end-turn');
   result.finalDate = await text('hud-date');
   assert.equal(result.finalDate, '200 年 2 月', 'One click must reach month two');
   assert.equal(await get('battle-round').count(), 0, 'Unrelated battle must stay offscreen');
   if (await attr('dock-intel', 'aria-expanded') !== 'true') await click('dock-intel');
+  await click('strategic-back');
+  await click('submenu-action-briefing');
   const collapsedBriefing = page.locator('[data-testid="monthly-briefing"]:not([open]) summary');
   if (await collapsedBriefing.count()) await collapsedBriefing.evaluate((summary) => summary.click());
   assert.match(await text('monthly-briefing'), /200 年 2 月/);

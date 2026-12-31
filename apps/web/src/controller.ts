@@ -32,6 +32,7 @@ export type LoadResult =
   | { ok: false; session: Session | null; issue: LoadIssue };
 
 export function activeFactionId(state: State): string {
+  if (state.phase === 'prebattle' && state.prebattle) return state.prebattle.controllingFactionId;
   return state.battle?.activeFactionId ?? state.activeFactionId;
 }
 
@@ -103,12 +104,13 @@ export function isPlayerBattle(state: State): boolean {
 }
 
 function backgroundBattle(state: State): boolean {
-  if (state.phase === 'prebattle' && state.prebattle?.controllingFactionId === state.factions.find(({ player }) => player)?.id) return false;
-  if (state.phase === 'prebattle') return true;
+  if (state.phase === 'prebattle') return state.prebattle?.controllingFactionId !== state.factions.find(({ player }) => player)?.id;
   return state.battle !== null && !isPlayerBattle(state);
 }
 
 export function canRunAi(session: Session): boolean {
+  const playerId = session.state.factions.find(({ player }) => player)?.id;
+  if (session.state.phase === 'prebattle' && session.state.prebattle?.controllingFactionId === playerId) return false;
   const playerBattle = isPlayerBattle(session.state);
   const playerDuelLocked = playerBattle && (Boolean(session.state.battle?.pendingDuel) || session.state.battle?.activeDuel?.status === 'active');
   return !session.ending && !playerDuelLocked && (backgroundBattle(session.state) || (!session.state.battle?.pendingDuel &&

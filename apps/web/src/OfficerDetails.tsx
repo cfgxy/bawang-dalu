@@ -19,7 +19,7 @@ export function OfficerStats({ officer }: { officer: Officer }) {
 export function OfficerBio({ officer }: { officer: Officer }) {
   return <p className="officer-bio" data-testid="officer-bio">{officer.bio ?? `${officerStatusLabel[officer.status]} · ${troopLabel[officer.troopType]}，现领兵 ${officer.troops}。`}</p>;
 }
-export function OfficerDetail({ state, officer, onClose }: { state: State; officer: Officer; onClose: () => void }) {
+export function OfficerDetail({ state, officer, onClose }: { state: State; officer: Officer; onClose?: () => void }) {
   const city = state.cities.find(({ id }) => id === officer.cityId);
   const carryCap = officerCarryCap(officer);
   const traitId = traitIdForOfficer(officer.id, officer.troopType);
@@ -27,7 +27,7 @@ export function OfficerDetail({ state, officer, onClose }: { state: State; offic
     <div className="panel-heading"><div className="emblem-label"><div className="officer-detail-portrait" data-testid="officer-detail-portrait"><OfficerPortrait officer={officer} size={80} eager /></div>
       <div><h3>{officer.name}{officer.courtesyName && <small className="officer-detail-courtesy" data-testid="officer-detail-courtesy"> 字 {officer.courtesyName}</small>}</h3>
         <p>{factionName(state, officer.factionId)} · {costumes[officer.archetype ?? buildOfficerPortraitSpec(officer).archetype]} · {city?.name} {officerStatusLabel[officer.status]}</p></div></div>
-      <button type="button" data-testid="officer-detail-close" onClick={onClose}>收起</button></div>
+      {onClose && <button type="button" className="officer-detail-close" data-testid="officer-detail-close" onClick={onClose}>收起</button>}</div>
     <div className="officer-detail-bio" data-testid="officer-detail-bio"><OfficerBio officer={officer} /></div>
     <p className="officer-detail-source" data-testid="officer-detail-source">史源：{officer.sourceRef ?? '《三国志·本传》'}</p>
     <OfficerStats officer={officer} />

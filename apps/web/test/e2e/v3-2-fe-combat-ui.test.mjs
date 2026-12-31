@@ -17,11 +17,6 @@ test(`single-engine FE floating combat UI (${browser})`, async (t) => {
     const target = game.state.cities.find((city) => city.factionId !== game.playerFactionId && city.id !== sourceCityId
       && previewCommand(game.state, { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId, targetCityId: city.id, commanderId: commander?.id ?? '', troops: Math.min(180, commander?.troops ?? 0) }).valid);
     assert.ok(source && commander && target, '24-city fixture must have a legal expedition');
-    await game.city(sourceCityId);
-    await game.click('dock-military');
-    await game.select('input-target-city', target.id);
-    await game.select('input-officer', commander.id);
-    await game.fill('input-amount', Math.min(180, commander.troops));
     await game.expedition(sourceCityId, target.id, commander.id, Math.min(180, commander.troops));
     assert.ok(game.state.battle);
     assert.equal(await game.get('battle-input-target').count(), 0);

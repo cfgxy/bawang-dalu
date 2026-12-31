@@ -4,8 +4,8 @@ import {
   computeFactionOrderBudget, createGame, dispatchCommand, previewCommand, serializeSave, stateDigest, validateStateInvariants,
 } from '@bawang-dalu/core-sim';
 import {
-  SAVE_SLOT, canRunAi, importSession, loadSession, previewSessionCommand, replayCommandLog,
-  resolveNextAiHealSummary, runAi, runCommand, saveSession, startSession,
+  SAVE_SLOT, activeFactionId, canRunAi, importSession, loadSession, previewSessionCommand, replayCommandLog,
+  resolveNextAiHealSummary, runAi, runAiUntilPlayer, runAiUntilPlayerWithSummary, runCommand, saveSession, startSession,
 } from '../../build/test/controller.js';
 
 const player = 'faction-001';
@@ -286,3 +286,70 @@ for (const ending of ['unification', 'defeat']) {
     assert.equal(loaded.session.eventLog.filter(({ type }) => type === endingEvent).length, 1);
   });
 }
+
+
+test('AI pauses for player-controlled defense prebattle and respects wave controller', () => {
+  const session = startSession('modernized', 271);
+  const state = session.state;
+  const playerId = state.factions.find((item) => item.player).id;
+  const edge = state.edges.find((item) => {
+    const a = state.cities.find((city) => city.id === item.from), b = state.cities.find((city) => city.id === item.to);
+    return a?.factionId === playerId && b?.factionId && b.factionId !== playerId || b?.factionId === playerId && a?.factionId && a.factionId !== playerId;
+  });
+  const a = state.cities.find((city) => city.id === edge.from), b = state.cities.find((city) => city.id === edge.to);
+  const target = a.factionId === playerId ? a : b, source = a.factionId === playerId ? b : a;
+  state.activeFactionId = source.factionId;
+  const commander = state.officers.find((item) => item.cityId === source.id && item.status === 'stationed' && item.troops > 0);
+  const approach = runCommand(session, { type: 'dispatchExpedition', factionId: source.factionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id });
+  assert.equal(approach.state.phase, 'prebattle');
+  assert.equal(approach.state.prebattle.mode, 'defense');
+  assert.equal(approach.state.prebattle.controllingFactionId, playerId);
+  assert.equal(activeFactionId(approach.state), playerId);
+  assert.equal(canRunAi(approach), false);
+  assert.strictEqual(runAiUntilPlayer(approach), approach);
+  assert.strictEqual(runAiUntilPlayerWithSummary(approach).session, approach);
+  const playerWave = { ...approach, state: { ...approach.state, prebattle: { ...approach.state.prebattle, mode: 'wave', controllingFactionId: playerId } } };
+  assert.equal(canRunAi(playerWave), false);
+  assert.strictEqual(runAiUntilPlayer(playerWave), playerWave);
+  const aiWave = { ...approach, state: { ...approach.state, prebattle: { ...approach.state.prebattle, mode: 'wave', controllingFactionId: source.factionId } } };
+  assert.equal(canRunAi(aiWave), true);
+});
+
+test('AI-vs-AI background battle automatically confirms a reserve wave and returns to the player', () => {
+  const session = startSession('modernized', 977);
+  const state = session.state;
+  const playerId = state.factions.find((item) => item.player).id;
+  const edge = state.edges.find((item) => {
+    const a = state.cities.find((city) => city.id === item.from), b = state.cities.find((city) => city.id === item.to);
+    return a?.factionId && b?.factionId && a.factionId !== b.factionId && a.factionId !== playerId && b.factionId !== playerId;
+  });
+  assert.ok(edge, 'fixture needs an AI-vs-AI border');
+  const a = state.cities.find((city) => city.id === edge.from), b = state.cities.find((city) => city.id === edge.to);
+  const source = a.factionId !== playerId ? a : b, target = source === a ? b : a;
+  const candidates = state.officers.filter((item) => item.factionId === target.factionId && item.status === 'stationed' && item.cityId !== target.id && item.cityId !== source.id);
+  while (target.stationedOfficers.length < 6 && candidates.length) {
+    const officer = candidates.shift();
+    state.cities.find((city) => city.id === officer.cityId).stationedOfficers = state.cities.find((city) => city.id === officer.cityId).stationedOfficers.filter((id) => id !== officer.id);
+    officer.cityId = target.id; officer.troops = 100; officer.baseAttributes.command = 1; officer.baseAttributes.martial = 1;
+    target.stationedOfficers.push(officer.id);
+  }
+  assert.ok(target.stationedOfficers.length >= 6, 'fixture needs six defenders to keep one reserve outside the first wave');
+  state.activeFactionId = source.factionId;
+  const attacker = state.officers.find((item) => item.cityId === source.id && item.status === 'stationed' && item.troops > 0);
+  const approach = runCommand(session, { type: 'dispatchExpedition', factionId: source.factionId, sourceCityId: source.id, targetCityId: target.id, commanderId: attacker.id });
+  const started = approach.state.phase === 'prebattle' ? runCommand(approach, { type: 'confirmPrebattle' }) : approach;
+  assert.equal(started.state.phase, 'battle');
+  const defenderIds = started.state.battle.units.filter((item) => item.factionId === target.factionId).map((item) => item.officerId).filter(Boolean);
+  for (const unit of started.state.battle.units.filter((item) => item.factionId === target.factionId)) { unit.killedTroops += unit.troops; unit.troops = 0; unit.eliminated = true; }
+  const reserve = state.officers.find((item) => item.cityId === target.id && item.status === 'stationed' && item.troops > 0 && !defenderIds.includes(item.id));
+  assert.ok(reserve, 'fixture needs an uncommitted AI reserve');
+  const waveReady = runCommand(started, { type: 'battleEndTurn' });
+  const next = waveReady.state.battle?.activeFactionId !== waveReady.state.battle?.attackerFactionId ? runCommand(waveReady, { type: 'battleEndTurn' }) : waveReady;
+  assert.equal(next.state.phase, 'prebattle');
+  assert.equal(next.state.prebattle.mode, 'wave');
+  assert.notEqual(next.state.prebattle.controllingFactionId, playerId);
+  const completed = runAiUntilPlayer(next);
+  assert.notEqual(completed.state.phase, 'prebattle', 'AI reserve wave must auto-confirm');
+  assert.ok(completed.eventLog.some((item) => item.type === 'event-siege-wave-started'), 'AI reserve wave must start');
+  assert.ok(completed.state.phase === 'strategic' || completed.state.activeFactionId === playerId, `background battle did not finish before handoff: ${completed.state.phase}/${completed.state.activeFactionId}`);
+});

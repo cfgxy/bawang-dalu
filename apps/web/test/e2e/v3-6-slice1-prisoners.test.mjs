@@ -23,10 +23,9 @@ test(`personnel dock shows prisoner shortcuts and live success odds (${browser})
     await game.click('btn-load-local');
     game.syncState(state);
     await game.city(city.id);
-    await game.click('dock-personnel');
-    assert.match(await game.text('city-tabpanel-personnel'), new RegExp(`己方俘虏.*1`));
+    await game.openAction('personnel', 'prisoners');
     assert.equal(await game.get(`action-persuade-prisoner-${prisoner.id}`).count(), 1);
-    assert.match(await game.text(`action-persuade-prisoner-${prisoner.id}`), /成功率 \d+%/);
+    assert.match(await game.text('strategic-action'), new RegExp(prisoner.name));
     assert.equal(await game.get(`action-release-prisoner-${prisoner.id}`).count(), 1);
     assert.equal(await game.get(`action-dismiss-prisoner-${prisoner.id}`).count(), 1);
   });

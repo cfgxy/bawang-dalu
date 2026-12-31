@@ -59,6 +59,16 @@ for (const browserName of process.env.PLAYWRIGHT_BROWSER ? [process.env.PLAYWRIG
         await game.click('officer-detail-close');
         await game.page.locator('.map-art').hover({ position: { x: 1, y: 100 } });
 
+        await game.city('city-001');
+        await game.openAction('personnel', 'stationed-officers');
+        const stationedOfficer = game.page.locator('[data-testid^="roster-officer-"]').first();
+        await stationedOfficer.click();
+        await game.get('officer-detail-card').waitFor({ state: 'visible' });
+        assert.equal(await game.get('officer-detail-close').count(), 0);
+        await game.click('strategic-back');
+        await game.get('strategic-action').waitFor({ state: 'visible' });
+        await game.click('btn-dock-close');
+
         const rosterHover = await hoverCity(game, 'city-002');
         const rosterCount = game.state.officers.filter(({ cityId }) => cityId === 'city-002').length;
         await assertLoaded(rosterHover.locator('img.officer-portrait'), rosterCount);
@@ -79,12 +89,7 @@ for (const browserName of process.env.PLAYWRIGHT_BROWSER ? [process.env.PLAYWRIG
         const targetCityId = edge.from === 'city-001' ? edge.to : edge.from;
         const commander = game.state.officers.find(({ cityId, troops }) => cityId === 'city-001' && troops > 0);
         assert.ok(commander, 'city-001 must have a field commander');
-        await game.city('city-001');
-        await game.click('dock-military');
-        await game.select('input-target-city', targetCityId);
-        await game.select('input-officer', commander.id);
-        await game.fill('input-amount', Math.min(100, commander.troops));
-        await game.command('action-dispatch-expedition', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-001', targetCityId, commanderId: commander.id, troops: Math.min(100, commander.troops) });
+        await game.expedition('city-001', targetCityId, commander.id, Math.min(100, commander.troops));
         assert.equal(game.state.phase, 'battle');
         const battlePortraits = game.page.locator('.battle-unit-strip img.officer-portrait');
         assert.ok(await battlePortraits.count() >= 1, `battle unit strip must render officer portraits (${await game.page.locator('.battle-unit-strip').count()} strips, ${await game.page.locator('.battle-unit-strip').innerText().catch(() => '')})`);
