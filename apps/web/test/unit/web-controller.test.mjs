@@ -4,8 +4,8 @@ import {
   computeFactionOrderBudget, createGame, dispatchCommand, previewCommand, serializeSave, stateDigest, validateStateInvariants,
 } from '@bawang-dalu/core-sim';
 import {
-  SAVE_SLOT, canRunAi, importSession, loadSession, previewSessionCommand, replayCommandLog,
-  resolveNextAiHealSummary, runAi, runCommand, saveSession, startSession,
+  SAVE_SLOT, activeFactionId, canRunAi, importSession, loadSession, previewSessionCommand, replayCommandLog,
+  resolveNextAiHealSummary, runAi, runAiUntilPlayer, runAiUntilPlayerWithSummary, runCommand, saveSession, startSession,
 } from '../../build/test/controller.js';
 
 const player = 'faction-001';
@@ -286,3 +286,30 @@ for (const ending of ['unification', 'defeat']) {
     assert.equal(loaded.session.eventLog.filter(({ type }) => type === endingEvent).length, 1);
   });
 }
+
+
+test('AI pauses for player-controlled defense prebattle and respects wave controller', () => {
+  const session = startSession('modernized', 271);
+  const state = session.state;
+  const playerId = state.factions.find((item) => item.player).id;
+  const edge = state.edges.find((item) => {
+    const a = state.cities.find((city) => city.id === item.from), b = state.cities.find((city) => city.id === item.to);
+    return a?.factionId === playerId && b?.factionId && b.factionId !== playerId || b?.factionId === playerId && a?.factionId && a.factionId !== playerId;
+  });
+  const a = state.cities.find((city) => city.id === edge.from), b = state.cities.find((city) => city.id === edge.to);
+  const target = a.factionId === playerId ? a : b, source = a.factionId === playerId ? b : a;
+  state.activeFactionId = source.factionId;
+  const commander = state.officers.find((item) => item.cityId === source.id && item.status === 'stationed' && item.troops > 0);
+  const approach = runCommand(session, { type: 'dispatchExpedition', factionId: source.factionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id });
+  assert.equal(approach.state.phase, 'prebattle');
+  assert.equal(approach.state.prebattle.mode, 'defense');
+  assert.equal(approach.state.prebattle.controllingFactionId, playerId);
+  assert.equal(activeFactionId(approach.state), playerId);
+  assert.equal(canRunAi(approach), false);
+  assert.strictEqual(runAiUntilPlayer(approach), approach);
+  assert.strictEqual(runAiUntilPlayerWithSummary(approach).session, approach);
+  const playerWave = { ...approach, state: { ...approach.state, prebattle: { ...approach.state.prebattle, mode: 'wave', controllingFactionId: playerId } } };
+  assert.equal(canRunAi(playerWave), false);
+  const aiWave = { ...approach, state: { ...approach.state, prebattle: { ...approach.state.prebattle, mode: 'wave', controllingFactionId: source.factionId } } };
+  assert.equal(canRunAi(aiWave), true);
+});

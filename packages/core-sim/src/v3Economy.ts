@@ -10,7 +10,7 @@ export interface LevyPreview {
   populationDelta: number;
 }
 
-export function previewLevyV36(city: City, officer: Officer, garrisonCap = 10000): LevyPreview {
+export function previewLevyV36(city: City, officer: Officer, garrisonCap = 10000, requestedAmount?: number): LevyPreview {
   const raw = Math.floor(Math.floor(city.population / 250)
     * (0.5 + clamp(0, 100, city.order ?? 50) / 100)
     * (0.6 + clamp(1, 100, officer.baseAttributes.command) / 100));
@@ -20,13 +20,15 @@ export function previewLevyV36(city: City, officer: Officer, garrisonCap = 10000
   const levyCap = (city.order ?? 50) < 20 ? 0 : Math.floor(Math.min(baseCap, space, reserve) / 10) * 10;
   const affordable = Math.min(levyCap, Math.floor(city.gold / 0.2), Math.floor(city.food / 0.08));
   const maxAffordableAmount = Math.floor(affordable / 10) * 10;
+  const amount = requestedAmount === undefined ? maxAffordableAmount : requestedAmount;
+  if (!Number.isInteger(amount) || amount < 0) throw new RangeError('requestedAmount must be a non-negative integer');
   return {
     levyCap,
     maxAffordableAmount,
-    goldCost: Math.ceil(maxAffordableAmount * 0.2),
-    foodCost: Math.ceil(maxAffordableAmount * 0.08),
-    orderDelta: maxAffordableAmount ? Math.max(1, Math.min(8, Math.ceil(maxAffordableAmount / 80))) : 0,
-    populationDelta: -maxAffordableAmount,
+    goldCost: Math.ceil(amount * 0.2),
+    foodCost: Math.ceil(amount * 0.08),
+    orderDelta: amount ? Math.max(1, Math.min(8, Math.ceil(amount / 80))) : 0,
+    populationDelta: -amount,
   };
 }
 
