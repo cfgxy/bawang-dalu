@@ -2,6 +2,7 @@ import type { Command, State, WindDir } from './types.js';
 import type { DuelAction } from './duel.js';
 import { previewStrategicCommand } from './strategic.js';
 import { expeditionSupplyCostPerRound } from './v3Rules.js';
+import { getFireFlammability, isTileIgnitable } from './fireTerrain.js';
 
 type Point = { x: number; y: number };
 const tileId = (point: Point) => `${point.x},${point.y}`;
@@ -24,26 +25,28 @@ export function previewWindAndFire(state: State) {
     const at = (point: Point) => battle.tiles.find((tile) => tile.x === point.x && tile.y === point.y);
     const passThrough = (point: Point) => {
       const tile = at(point);
-      return Boolean(tile && (tile.fuel ?? 0) > 0 && tile.burnState !== 'charred'
-        && !(tile.wetThrough !== null && tile.wetThrough !== undefined && tile.wetThrough >= battle.round));
+      return Boolean(tile && getFireFlammability(tile) !== 'none' && (tile.burnState === 'burning' || isTileIgnitable(battle,point)));
     };
     for (const source of fires.slice().sort((a, b) => a.y * 9 + a.x - (b.y * 9 + b.x))) {
       const forward = { x: source.x + vector.x, y: source.y + vector.y };
       const perp = { x: -vector.y, y: vector.x };
-      for (const item of [
+      const points = [
         { point: forward, diagonal: false },
         { point: { x: forward.x + perp.x, y: forward.y + perp.y }, diagonal: true },
         { point: { x: forward.x - perp.x, y: forward.y - perp.y }, diagonal: true },
-      ]) {
+      ];
+      points.push({point:{x:source.x+vector.x*2,y:source.y+vector.y*2},diagonal:false});
+      if(getFireFlammability(source)==='high') points.push({point:{x:source.x+vector.x*3,y:source.y+vector.y*3},diagonal:false});
+      for (const item of points) {
         const target = at(item.point);
-        if (!target || (target.fuel ?? 0) <= 0 || target.burnState !== 'dry' || target.spent
-          || target.wetThrough !== null && target.wetThrough !== undefined && target.wetThrough >= battle.round) continue;
+        if (!target || target.burnState === 'burning' || !isTileIgnitable(battle,item.point)) continue;
         if (item.diagonal) {
           const side = { x: item.point.x - forward.x, y: item.point.y - forward.y };
           if (!passThrough(forward) || !passThrough({ x: source.x + side.x, y: source.y + side.y })) continue;
         }
         const fuel = target.fuel ?? 1;
-        const probability = item.diagonal ? fuel === 1 ? 10 : fuel === 2 ? 30 : 55 : fuel === 1 ? 35 : fuel === 2 ? 75 : 100;
+        const dist = distance(source,item.point);
+        const probability = Math.max(5,(item.diagonal ? fuel === 1 ? 10 : fuel === 2 ? 30 : 55 : fuel === 1 ? 35 : fuel === 2 ? 75 : 100)+(getFireFlammability(target)==='high'?15:0)-Math.max(0,dist-2)*10);
         const itemPreview = { sourceTileId: tileId(source), targetTileId: tileId(item.point), diagonal: item.diagonal, probability };
         const previous = candidates.get(itemPreview.targetTileId);
         if (!previous || probability > previous.probability || probability === previous.probability && Number(!item.diagonal) > Number(!previous.diagonal)) candidates.set(itemPreview.targetTileId, itemPreview);

@@ -6,6 +6,7 @@ import type { AiDifficulty, City, Command, Officer, RouteKind, State } from './t
 import { previewWindAndFire } from './v3Previews.js';
 import { officerCarryCap } from './nationalEconomy.js';
 import { troopProfiles } from './battle.js';
+import { getFireFlammability, isTileIgnitable } from './fireTerrain.js';
 
 const bounded = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const stationed = (state: State, city: City) => state.officers.filter((officer) =>
@@ -67,8 +68,11 @@ export function chooseNationalBattleCommand(state: State): Command | undefined {
       : preview.effectiveWind === 's' ? { x: 0, y: 1 } : { x: -1, y: 0 };
     const enemies = battle.units.filter((unit) => unit.factionId !== battle.activeFactionId && unit.troops > 0 && !unit.eliminated);
     const allies = battle.units.filter((unit) => unit.factionId === battle.activeFactionId && unit.troops > 0 && !unit.eliminated);
-    return battle.tiles.filter((tile) => (tile.fuel ?? 0) > 0 && tile.burnState === 'dry' && !tile.spent).flatMap((tile) => {
+    return battle.tiles.filter((tile) => tile.burnState !== 'burning').flatMap((tile) => {
       const directEnemy = enemies.some((unit) => unit.x === tile.x && unit.y === tile.y);
+      const shipEnemy = enemies.some((unit) => unit.x === tile.x && unit.y === tile.y && state.officers.find((officer)=>officer.id===unit.officerId)?.troopType==='naval');
+      if (!shipEnemy && !isTileIgnitable(battle,{x:tile.x,y:tile.y})) return [];
+      if (getFireFlammability(tile)==='none'&&!shipEnemy) return [];
       const enemyWarehouse = battle.activeFactionId === battle.attackerFactionId && tile.hasWarehouse;
       const safeException = directEnemy || enemyWarehouse;
       const nearFriendly = allies.some((unit) => Math.abs(unit.x - tile.x) + Math.abs(unit.y - tile.y) <= 1);
@@ -76,7 +80,7 @@ export function chooseNationalBattleCommand(state: State): Command | undefined {
       const downwindEnemy = enemies.some((unit) => unit.x === tile.x + windVector.x && unit.y === tile.y + windVector.y);
       const targetValue = enemyWarehouse ? 110 : directEnemy ? 95 : downwindEnemy ? 65 : 0;
       const command: Command = { type: 'battleUseTactic', unitId: actor.id, tacticId: 'tactic-fire', targetPoint: { x: tile.x, y: tile.y } };
-      const score = targetValue + (tile.fuel ?? 0) * 5;
+      const score = targetValue + (tile.fuel ?? 0) * 5 + (shipEnemy ? 10 : 0);
       return score >= 60 && legal(command) ? [{ command, score }] : [];
     });
   }).sort((a,b)=>b.score-a.score||JSON.stringify(a.command).localeCompare(JSON.stringify(b.command)));

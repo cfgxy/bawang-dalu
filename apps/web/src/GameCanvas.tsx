@@ -109,6 +109,10 @@ function drawBattle(ctx: CanvasRenderingContext2D, state: State, w: number, h: n
     const size = compact ? Math.min(14, th * .28, tw * .30) : Math.min(22, th * .27, tw * .32);
     const portraitY = compact ? tileTop + th * .28 : y - th * .17;
     paintTroop(ctx, officer?.troopType ?? 'guard', factionColors[factionName(state, unit.factionId)] ?? '#DDD7CE', x, portraitY, size);
+    if ((unit.burningTurns ?? 0) > 0) {
+      ctx.save(); ctx.fillStyle = '#F05B37'; ctx.strokeStyle = '#F8C36A'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x + size * .55, portraitY - size * .55); ctx.quadraticCurveTo(x + size * .72, portraitY - size * 1.35, x + size * .9, portraitY - size * .55); ctx.quadraticCurveTo(x + size * .75, portraitY - size * .2, x + size * .55, portraitY - size * .55); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
     if (officer) {
       const entry = resolvePortraitEntry(officer);
       if (entry) {

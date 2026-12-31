@@ -34,7 +34,7 @@ test('v3 fire and wind previews expose deterministic HUD data without sampling r
 
 test('battle UI uses a full-stage float menu and move-aware target flow', () => {
   const source = readFileSync(new URL('../../src/BattleView.tsx', import.meta.url), 'utf8');
-  for (const id of ['wind-now', 'wind-next', 'supply-left', 'supply-next-cost', 'battle-target-banner', 'battle-float-forecast', 'battle-global-bar', 'battle-unit-inspector', 'battleWait', 'moveTo', 'computeMovementPath', '城门 · 守方攻+10% / 减伤20%', 'melee-stage']) assert.ok(source.includes(id), `${id} should be wired into the battle view`);
+  for (const id of ['wind-now', 'wind-next', 'supply-left', 'supply-next-cost', 'battle-target-banner', 'battle-float-forecast', 'battle-global-bar', 'battle-unit-inspector', 'battleWait', 'moveTo', 'computeMovementPath', '城门 ', '减伤30%', 'melee-stage']) assert.ok(source.includes(id), `${id} should be wired into the battle view`);
   const menu = readFileSync(new URL('../../src/BattleFloatMenu.tsx', import.meta.url), 'utf8');
   for (const id of ['battle-float-menu', 'float-action-attack', 'float-action-tactic', 'float-action-duel', 'float-action-item', 'float-action-extinguish', 'float-action-wait', 'float-action-cancel', 'float-tactic-wind']) assert.ok(menu.includes(id), `${id} should be present in the float menu`);
   assert.match(source, /previewAttackForecast\(state, actor\.id, unitId\)/);

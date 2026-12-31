@@ -2,6 +2,7 @@ import { activeOfficer } from './factions.js';
 import type { State } from './types.js';
 import { formationProfiles } from './v3Formations.js';
 import { computeFactionOrderBudget } from './v3Economy.js';
+import { getFireFlammability } from './fireTerrain.js';
 
 const nonNegativeInteger = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const mapCoordinate = (value: number | undefined) => typeof value === 'number' && value >= 0 && value <= 1;
@@ -146,6 +147,8 @@ export function validateStateInvariants(state: State) {
         || width !== undefined && tile.x >= width || height !== undefined && tile.y >= height
         || tileKeys.has(key) || !['plain', 'water', 'mountain', 'forest', 'wall', 'gate', 'camp'].includes(tile.terrain)) errors.push(`invalid battle tile ${key}`);
       tileKeys.add(key);
+      if (tile.burnState === 'burning' && getFireFlammability(tile) === 'none') errors.push(`water or stone tile burning ${key}`);
+      if (tile.fireCooldownUntilRound !== undefined && !nonNegativeInteger(tile.fireCooldownUntilRound)) errors.push(`invalid fire cooldown ${key}`);
     }
     const hasBattleTile = (x: number, y: number) => Number.isSafeInteger(x) && Number.isSafeInteger(y) && tileKeys.has(`${x},${y}`);
     const livingPositions = new Set<string>();

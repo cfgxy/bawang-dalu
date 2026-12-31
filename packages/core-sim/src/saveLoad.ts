@@ -10,6 +10,13 @@ const LEGACY_SAVE_MESSAGE = '旧版存档与当前版本不兼容，请开启新
 
 /** Migrates pre-casualty-ledger battle units in memory after their legacy digest is verified. */
 export function normalizeBattleUnitCasualties(state: State): State {
+  for (const tile of state.battle?.tiles ?? []) {
+    if (tile.spent || tile.burnState === 'charred') {
+      tile.fireCooldownUntilRound = 0;
+      tile.spent = false;
+      if (tile.burnState === 'charred') { tile.burnState = 'dry'; tile.ttl = 0; tile.bornRound = null; tile.rootId = null; }
+    }
+  }
   for (const unit of state.battle?.units ?? []) {
     const legacy = unit as Partial<import('./types.js').BattleUnit>;
     if (typeof legacy.woundedTroops !== 'number') legacy.woundedTroops = 0;
@@ -17,6 +24,7 @@ export function normalizeBattleUnitCasualties(state: State): State {
       const baseline = legacy.initialTroops ?? legacy.maxTroops ?? legacy.troops ?? 0;
       legacy.killedTroops = Math.max(0, baseline - (legacy.troops ?? 0));
     }
+    if (legacy.burningTurns === undefined) legacy.burningTurns = 0;
   }
   return state;
 }

@@ -118,7 +118,7 @@ function advancedTacticScore(state: State, battle: Battle, actor: Battle['units'
       const repair = actor.factionId === battle.defenderFactionId && battle.type === 'siege' ? Math.min(15, gateMax - battle.gateDefense) : 0;
       return (alreadyAffected ? 0 : 10) + repair * 2.8;
     }
-    case 'tactic-fire': return terrain !== 'water' && !alreadyAffected ? 100 : 0;
+    case 'tactic-fire': return (terrain !== 'water' || state.officers.find((officer)=>officer.id===target.officerId)?.troopType==='naval') && !alreadyAffected ? 100 : 0;
     case 'tactic-flood': return nearWater && !alreadyAffected ? 70 : 0;
     case 'tactic-ambush': return terrain === 'mountain' && !alreadyAffected ? 120 : 0;
     default: return 0;

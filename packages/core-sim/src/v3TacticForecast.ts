@@ -3,6 +3,7 @@ import { officerCarryCap } from './nationalEconomy.js';
 import { hasTriggeredTrait, traitIdForOfficer } from './v3Traits.js';
 import { normalizeUnitCasualties } from './casualtyLedger.js';
 import { activeFormation, formationProfiles } from './v3Formations.js';
+import { getFireFlammability, isTileIgnitable } from './fireTerrain.js';
 import type { Battle, BattleUnit, Command, State, TacticFactor, TacticForecast, Terrain } from './types.js';
 type Point = { x: number; y: number };
 const tacticIds = ['tactic-fire', 'tactic-flood', 'tactic-ambush', 'tactic-rockfall', 'tactic-disrupt', 'tactic-feint', 'tactic-rally', 'tactic-heal', 'tactic-repair'];
@@ -152,12 +153,27 @@ export function previewTacticForecast(state: State, command: Extract<Command, { 
   else if (tacticId === 'tactic-rally' && target && target.stamina >= 100 && (target.morale ?? 80) >= 100 && target.statusEffects.some((value) => value.kind === 'rallied')) reason = 'target already rallied';
   else if (tacticId === 'tactic-repair' && target?.statusEffects.some((value) => value.kind === 'fortified') && !(battle.type === 'siege' && actor.factionId === battle.defenderFactionId && (battle.gates ?? []).some((gate) => gate.gateHp < gate.maxGateHp && distance(actor, gate) <= 2))) reason = 'target already fortified';
   else if (tacticId === 'tactic-fire' && (!targetPoint || !tile(battle, targetPoint))) reason = 'invalid fire target';
+  else if (tacticId === 'tactic-fire' && targetPoint && getFireFlammability(tile(battle,targetPoint)!) === 'none'
+    && !(battle.units.some((item)=>item.x===targetPoint.x&&item.y===targetPoint.y&&item.troops>0&&item.factionId!==actor.factionId&&officer(state,item)?.troopType==='naval'))) reason = '水面不可引燃';
+  else if (tacticId === 'tactic-fire' && targetPoint) {
+    const ship = battle.units.find((item)=>item.x===targetPoint.x&&item.y===targetPoint.y&&item.troops>0&&item.factionId!==actor.factionId&&officer(state,item)?.troopType==='naval');
+    if (ship && ((ship.burningTurns ?? 0)>0 || (ship.fireCooldownUntilRound ?? 0)>battle.round)) reason = `余烬冷却 · 剩 ${Math.max(1,(ship.fireCooldownUntilRound ?? battle.round+1)-battle.round)} 轮`;
+  }
+  else if (tacticId === 'tactic-fire' && targetPoint && !isTileIgnitable(battle,targetPoint)
+    && !battle.units.some((item)=>item.x===targetPoint.x&&item.y===targetPoint.y&&item.troops>0&&item.factionId!==actor.factionId&&officer(state,item)?.troopType==='naval')) {
+    const cooldown = tile(battle,targetPoint)?.fireCooldownUntilRound ?? 0;
+    reason = cooldown > battle.round ? `余烬冷却 · 剩 ${cooldown-battle.round} 轮` : 'invalid fire target';
+  }
   else if (tacticId === 'tactic-rockfall' && targetPoint && tile(battle, targetPoint)?.terrain !== 'mountain'
     || tacticId === 'tactic-ambush' && targetPoint && !['mountain', 'forest'].includes(tile(battle, targetPoint)?.terrain ?? '')) reason = 'invalid tactic terrain';
   else if (tacticTierForIntellect(actorOfficer.baseAttributes.intellect) < (({ 'tactic-fire': 1, 'tactic-disrupt': 1, 'tactic-rally': 1, 'tactic-repair': 1, 'tactic-flood': 2, 'tactic-ambush': 2, 'tactic-rockfall': 2, 'tactic-feint': 2, 'tactic-heal': 2 } as Record<string, number>)[tacticId] ?? 1)) reason = 'insufficient tactic tier';
   const damageTarget = target ?? fireOccupant;
   const targetTile = targetPoint ? tile(battle, targetPoint) : undefined;
-  const damage = damageTarget && targetTile ? computeTacticDamageBounds(tacticId, damageTarget.troops, targetTile.terrain, targetTile.fuel ?? 1) : null;
+  const damage = damageTarget && targetTile ? computeTacticDamageBounds(tacticId, damageTarget.troops, targetTile.terrain, tacticId === 'tactic-fire' && fireOccupant && officer(state,fireOccupant)?.troopType === 'naval' ? Math.max(1,targetTile.fuel ?? 0) : targetTile.fuel ?? 1) : null;
   const fireSpreadRisk = tacticId === 'tactic-fire' ? { affectedTiles: battle.tiles.filter((value) => targetPoint && distance(value, targetPoint) <= 2 && (value.fuel ?? 0) > 0).length, threatensWarehouse: battle.tiles.some((value) => value.hasWarehouse && targetPoint && distance(value, targetPoint) <= 2), threatensFriendly: battle.units.some((value) => value.factionId === actor.factionId && targetPoint && distance(value, targetPoint) <= 2) } : undefined;
-  return { valid: !reason, ...(reason ? { reason } : {}), chance: odds.chance, factors: odds.factors, damageBounds: tacticId === 'tactic-heal' ? null : damage, effectSummary: tacticId === 'tactic-fire' ? '点燃目标区域并可能引发蔓延' : tacticId.replace('tactic-', ''), staminaCost: tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0, staminaAfter: actor.stamina - (tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0), consumesAction: true, ...(fireSpreadRisk ? { fireSpreadRisk } : {}), ...(recoverableWounded !== undefined ? { recoverableWounded } : {}), triggeredTraits: odds.triggeredTraits ?? [] };
+  const flammability = tacticId === 'tactic-fire' && targetPoint ? getFireFlammability(tile(battle,targetPoint)!) : 'normal';
+  const shipTarget = tacticId === 'tactic-fire' && targetPoint && battle.units.some((item)=>item.x===targetPoint.x&&item.y===targetPoint.y&&item.troops>0&&item.factionId!==actor.factionId&&officer(state,item)?.troopType==='naval');
+  const chance = tacticId === 'tactic-fire' && flammability === 'high' ? Math.min(90,odds.chance+15) : odds.chance;
+  const effectSummary = tacticId === 'tactic-fire' ? `${shipTarget ? '战船 · ' : ''}${flammability === 'high' ? '易燃地形 · 成功率+15% · 顺风扩散 2-3 格' : '顺风扩散 1-2 格'}` : tacticId.replace('tactic-', '');
+  return { valid: !reason, ...(reason ? { reason } : {}), chance, factors: odds.factors, damageBounds: tacticId === 'tactic-heal' ? null : damage, effectSummary, staminaCost: tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0, staminaAfter: actor.stamina - (tacticId === 'tactic-fire' ? 15 : state.tactics.find((value) => value.id === tacticId)?.staminaCost ?? 0), consumesAction: true, ...(fireSpreadRisk ? { fireSpreadRisk } : {}), ...(recoverableWounded !== undefined ? { recoverableWounded } : {}), triggeredTraits: odds.triggeredTraits ?? [] };
 }

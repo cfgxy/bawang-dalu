@@ -6,6 +6,8 @@ import { activeFormation, formationProfiles } from './v3Formations.js';
 import { resolveZeroTroopUnits } from './battle.js';
 import { computeFireDirectDamage, computeTacticOdds } from './v3TacticForecast.js';
 import { defenderSupplyCostPerRound, expeditionSupplyCostPerRound } from './v3Rules.js';
+import { getFireFlammability, isTileIgnitable, type FireFlammability } from './fireTerrain.js';
+export { getFireFlammability, isTileIgnitable } from './fireTerrain.js';
 
 type Point = { x: number; y: number };
 type Side = 'attacker' | 'defender';
@@ -16,7 +18,8 @@ const sideOf = (battle: Battle, unit: BattleUnit): Side => unit.factionId === ba
 const activeFire = (battle: Battle) => battle.tiles.filter((tile) => tile.burnState === 'burning');
 const burnable = (state: State, point: Point) => {
   const battle = state.battle!; const tile = tileAt(battle, point);
-  return Boolean(tile && (tile.fuel ?? 0) > 0 && tile.burnState === 'dry' && !tile.spent && !(tile.wetThrough !== null && tile.wetThrough !== undefined && tile.wetThrough >= battle.round));
+  const ship = battle.units.some((unit) => unit.troops > 0 && unit.x === point.x && unit.y === point.y && officerFor(state, unit)?.troopType === 'naval' && !(unit.burningTurns && unit.burningTurns > 0) && battle.round >= (unit.fireCooldownUntilRound ?? 0));
+  return Boolean(tile && (ship || isTileIgnitable(battle, point)));
 };
 const gateAt = (battle: Battle, point: Point) => battle.gates?.some((gate) => gate.x === point.x && gate.y === point.y && gate.gateHp > 0) ?? false;
 function streamNext(cursor: number) {
@@ -110,7 +113,7 @@ function createRoot(battle: Battle, point: Point): FireRoot {
 }
 function setBurning(state: State, point: Point, root: FireRoot, sourceId: string, reason: string) {
   const battle = state.battle!; const tile = tileAt(battle, point)!; const before = { burnState: tile.burnState, ttl: tile.ttl, spent: tile.spent };
-  tile.burnState = 'burning'; tile.ttl = tile.fuel ?? 0; tile.bornRound = battle.round; tile.rootId = root.id; tile.spent = true;
+  tile.burnState = 'burning'; tile.ttl = tile.fuel ?? 0; tile.bornRound = battle.round; tile.rootId = root.id; tile.spent = false;
   if (!root.tileIds.includes(key(point))) root.tileIds.push(key(point));
   return fireEvent(state, reason === 'spread' ? 'fire-spread' : 'fire-start', { sourceId, rootId: root.id, tileId: key(point), before, after: { burnState: tile.burnState, ttl: tile.ttl, spent: tile.spent }, reason });
 }
@@ -151,8 +154,12 @@ export function borrowWind(state: State, unitId: string, direction: WindDir) {
 
 export function validateFireAttempt(state: State, unitId: string, point: Point) {
   const battle = state.battle!; const unit = unitById(state, unitId); const officer = unit && officerFor(state, unit); const tile = tileAt(battle, point);
-  if (!canAct(state, unit) || !officer || !hasTactic(state, unit, 'tactic-fire', 1) || unit.stamina < 15 || !tile || !burnable(state, point) || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) < 1 || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) > 3 || !lineClear(battle, unit, point)) return 'invalid fire target';
   const occupant = unitAt(state, point);
+  if (!canAct(state, unit) || !officer || !hasTactic(state, unit, 'tactic-fire', 1) || unit.stamina < 15 || !tile || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) < 1 || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y) > 3 || !lineClear(battle, unit, point)) return 'invalid fire target';
+  if (getFireFlammability(tile) === 'none' && !(occupant && officerFor(state, occupant)?.troopType === 'naval')) return '水面不可引燃';
+  if (occupant?.burningTurns && occupant.burningTurns > 0) return `余烬冷却 · 剩 ${Math.max(0,(occupant.fireCooldownUntilRound ?? battle.round + 1)-battle.round)} 轮`;
+  if (occupant?.fireCooldownUntilRound !== undefined && battle.round < occupant.fireCooldownUntilRound) return `余烬冷却 · 剩 ${occupant.fireCooldownUntilRound-battle.round} 轮`;
+  if (!burnable(state, point)) return tile.fireCooldownUntilRound !== undefined && battle.round < tile.fireCooldownUntilRound ? `余烬冷却 · 剩 ${tile.fireCooldownUntilRound-battle.round} 轮` : 'invalid fire target';
   if (occupant && occupant.factionId === unit.factionId) return 'friendly occupied tile';
   if ((battle.fireAttempts ?? []).includes(sideOf(battle, unit))) return 'fire attempt already used';
   if (activeFire(battle).length >= 10) return 'fire cap reached';
@@ -167,7 +174,7 @@ export function useFireTactic(state: State, unitId: string, point: Point) {
   const rootDraw = streamNext(battle.fireCursor ?? 1); battle.fireCursor = rootDraw.cursor;
   const occupant = unitAt(state, point); const defender = occupant && occupant.factionId !== unit.factionId ? officerFor(state, occupant) : undefined;
   const odds = computeTacticOdds(state, unit, { target: occupant, targetPoint: point, tacticId: 'tactic-fire' });
-  const p = odds.chance;
+  const p = Math.min(90, odds.chance + (getFireFlammability(tile) === 'high' ? 15 : 0));
   const redFlame = odds.triggeredTraits?.includes('red-flame') ?? false;
   const foresight = odds.triggeredTraits?.includes('foresight') ?? false;
   if (redFlame) battle.traitTriggers = markTraitTriggered(battle.traitTriggers, officer.id, 'red-flame');
@@ -178,7 +185,10 @@ export function useFireTactic(state: State, unitId: string, point: Point) {
   if (success) {
     unit.tacticSuccesses = (unit.tacticSuccesses ?? 0) + 1;
     const root = createRoot(battle, point);
-    events.push(setBurning(state, point, root, unit.id, 'ignite'));
+    if (occupant && officerFor(state, occupant)?.troopType === 'naval' && getFireFlammability(tile) === 'none') {
+      occupant.burningTurns = 3; delete occupant.fireCooldownUntilRound;
+      events.push(fireEvent(state, 'fire-start', { sourceId: unit.id, rootId: root.id, tileId: key(point), unitId: occupant.id, before: { burningTurns: undefined }, after: { burningTurns: 3 }, reason: 'warship-ignite' }));
+    } else events.push(setBurning(state, point, root, unit.id, 'ignite'));
     if (occupant) {
       const beforeTroops = occupant.troops;
       events.push(applyFireDamage(state, occupant, computeFireDirectDamage(occupant.troops, tile.fuel ?? 1), 4, unit.id, root.id, key(point), 'direct'));
@@ -196,9 +206,11 @@ export function validateWaterQuench(state: State, unitId: string, point: Point) 
 }
 function quenchTile(state: State, point: Point, sourceId: string, reason: string) {
   const battle = state.battle!; const tile = tileAt(battle,point);
-  if (!tile || (tile.fuel ?? 0) <= 0 || tile.burnState === 'charred' || tile.burnState === 'dry' && tile.spent) return null;
+  const ship = battle.units.find((unit) => unit.troops > 0 && unit.x === point.x && unit.y === point.y && unit.burningTurns && unit.burningTurns > 0);
+  if (ship) { const before = { burningTurns: ship.burningTurns, fireCooldownUntilRound: ship.fireCooldownUntilRound }; ship.burningTurns = 0; ship.fireCooldownUntilRound = battle.round + 3; return fireEvent(state,'fire-quench',{sourceId,rootId:null,tileId:key(point),unitId:ship.id,before,after:{burningTurns:0,fireCooldownUntilRound:ship.fireCooldownUntilRound},reason}); }
+  if (!tile || getFireFlammability(tile) === 'none' || tile.burnState === 'charred') return null;
   const before = { burnState: tile.burnState, ttl: tile.ttl, wetThrough: tile.wetThrough };
-  if (tile.burnState === 'burning') { tile.burnState = 'charred'; tile.ttl = 0; }
+  if (tile.burnState === 'burning') { tile.burnState = 'charred'; tile.ttl = 0; tile.fireCooldownUntilRound = battle.round + 3; }
   tile.wetThrough = battle.round + 1;
   return fireEvent(state, 'fire-quench', { sourceId, rootId: tile.rootId, tileId: key(point), before, after: { burnState: tile.burnState, ttl: tile.ttl, wetThrough: tile.wetThrough }, reason });
 }
@@ -217,13 +229,14 @@ export function useWaterQuench(state: State, unitId: string, point: Point) {
 }
 export function validateDouse(state: State, unitId: string, point: Point) {
   const battle = state.battle!; const unit = unitById(state,unitId); const tile = tileAt(battle,point);
-  if (!canAct(state,unit) || !unit || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y)>1 || tile?.burnState !== 'burning') return 'invalid fire douse';
+  const burningShip = battle.units.some((target)=>target.x===point.x&&target.y===point.y&&target.troops>0&&(target.burningTurns??0)>0);
+  if (!canAct(state,unit) || !unit || Math.abs(unit.x-point.x)+Math.abs(unit.y-point.y)>1 || tile?.burnState !== 'burning' && !burningShip) return 'invalid fire douse';
   return null;
 }
 export function douseFire(state: State, unitId: string, point: Point) {
   const unit = unitById(state,unitId)!; const battle=state.battle!; const tile=tileAt(battle,point)!;
   const before={burnState:tile.burnState,ttl:tile.ttl,wetThrough:tile.wetThrough};
-  unit.acted = true;tile.burnState='charred';tile.ttl=0;
+  unit.acted = true;tile.burnState='charred';tile.ttl=0;tile.fireCooldownUntilRound=battle.round+3;
   return [fireEvent(state,'fire-quench',{sourceId:unit.id,rootId:tile.rootId,tileId:key(point),unitId:unit.id,before,after:{burnState:tile.burnState,ttl:tile.ttl,wetThrough:tile.wetThrough},reason:'manual-douse'})];
 }
 
@@ -234,13 +247,15 @@ function targetIgnitable(battle: Battle, point: Point, round: number) {
 }
 function diagonalPassThroughClear(battle: Battle, point: Point, round: number) {
   const tile=tileAt(battle,point);
-  return Boolean(tile&&(tile.fuel??0)>0&&tile.burnState!=='charred'&&!(tile.wetThrough!==null&&tile.wetThrough!==undefined&&tile.wetThrough>=round));
+  return Boolean(tile&&getFireFlammability(tile)!=='none'&&(tile.burnState==='burning'||round >= (tile.fireCooldownUntilRound??0))&&!(tile.wetThrough!==null&&tile.wetThrough!==undefined&&tile.wetThrough>=round));
 }
 type SpreadCandidate = { source: ReturnType<typeof activeFire>[number]; target: Point; root: FireRoot; diagonal: boolean; probability: number };
 function projectSource(battle: Battle, source: ReturnType<typeof activeFire>[number], root: FireRoot, vector: Point, round: number, map: Map<string, SpreadCandidate>) {
   const forward = {x:source.x+vector.x,y:source.y+vector.y};
   const perp = {x:-vector.y,y:vector.x};
   const points = [{target:forward,diagonal:false}, {target:{x:forward.x+perp.x,y:forward.y+perp.y},diagonal:true}, {target:{x:forward.x-perp.x,y:forward.y-perp.y},diagonal:true}];
+  points.push({target:{x:source.x+vector.x*2,y:source.y+vector.y*2},diagonal:false});
+  if (getFireFlammability(source) === 'high') points.push({target:{x:source.x+vector.x*3,y:source.y+vector.y*3},diagonal:false});
   for (const item of points) {
     if (!targetIgnitable(battle,item.target,round)) continue;
     if (item.diagonal) {
@@ -248,7 +263,9 @@ function projectSource(battle: Battle, source: ReturnType<typeof activeFire>[num
       if (!diagonalPassThroughClear(battle,forward,round) || !diagonalPassThroughClear(battle,{x:source.x+side.x,y:source.y+side.y},round)) continue;
     }
     const target = tileAt(battle,item.target)!;
-    const probability = item.diagonal ? target.fuel === 1 ? 10 : target.fuel === 2 ? 30 : 55 : target.fuel === 1 ? 35 : target.fuel === 2 ? 75 : 100;
+    const high = getFireFlammability(target) === 'high';
+    const distance = Math.abs(item.target.x-source.x)+Math.abs(item.target.y-source.y);
+    const probability = Math.max(5,(item.diagonal ? target.fuel === 1 ? 10 : target.fuel === 2 ? 30 : 55 : target.fuel === 1 ? 35 : target.fuel === 2 ? 75 : 100) + (high ? 15 : 0) - Math.max(0,distance-2)*10);
     const candidate = { source, target:item.target, root, diagonal:item.diagonal, probability };
     const id = key(item.target); const previous = map.get(id);
     if (!previous || probability > previous.probability || probability === previous.probability && Number(item.diagonal) < Number(previous.diagonal) || probability === previous.probability && item.diagonal === previous.diagonal && (root.createdOrder < previous.root.createdOrder || root.createdOrder === previous.root.createdOrder && source.y*9+source.x < previous.source.y*9+previous.source.x)) map.set(id,candidate);
@@ -311,11 +328,11 @@ export function advanceV3Environment(state: State) {
   const oldBurning=activeFire(battle).map((tile)=>({...tile}));
   const events=spreadAndDamage(state,oldBurning,round);
   for(const tile of battle.tiles){
-    if(tile.burnState==='burning'&&(tile.bornRound??round)<round){const before={burnState:tile.burnState,ttl:tile.ttl};tile.ttl=(tile.ttl??0)-1;if(tile.ttl<=0){tile.ttl=0;tile.burnState='charred';events.push(fireEvent(state,'tile-char',{rootId:tile.rootId,tileId:key(tile),before,after:{burnState:tile.burnState,ttl:tile.ttl},reason:'ttl-expired'}));}}
+    if(tile.burnState==='burning'&&(tile.bornRound??round)<round){const before={burnState:tile.burnState,ttl:tile.ttl};tile.ttl=(tile.ttl??0)-1;if(tile.ttl<=0){tile.ttl=0;tile.burnState='charred';tile.fireCooldownUntilRound=round+3;tile.spent=false;events.push(fireEvent(state,'tile-char',{rootId:tile.rootId,tileId:key(tile),before,after:{burnState:tile.burnState,ttl:tile.ttl,fireCooldownUntilRound:tile.fireCooldownUntilRound},reason:'ttl-expired'}));}}
     if(tile.wetThrough===round)tile.wetThrough=null;
   }
   if(battle.windOverride){battle.windOverride.remainingEnvSteps-=1;if(battle.windOverride.remainingEnvSteps<=0)battle.windOverride=null;}
-  for(const unit of battle.units){if(unit.eliminated){unit.acted=true;continue;}unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);const tile=tileAt(battle,unit);const ownCamp=unit.factionId===battle.attackerFactionId&&battle.attackerCamp||unit.factionId===battle.defenderFactionId&&battle.defenderCamp;if(tile?.terrain==='camp'&&ownCamp&&tile.x===ownCamp.x&&tile.y===ownCamp.y)unit.morale=Math.min(100,(unit.morale??80)+5);}
+  for(const unit of battle.units){if(unit.eliminated||unit.troops<=0){unit.acted=true;unit.burningTurns=0;continue;}unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);const tile=tileAt(battle,unit);const ownCamp=unit.factionId===battle.attackerFactionId&&battle.attackerCamp||unit.factionId===battle.defenderFactionId&&battle.defenderCamp;if(tile?.terrain==='camp'&&ownCamp&&tile.x===ownCamp.x&&tile.y===ownCamp.y)unit.morale=Math.min(100,(unit.morale??80)+5);}
   if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=expeditionSupplyCostPerRound(alive);battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
   if(battle.defenderSupply!==undefined&&battle.type==='siege'){const alive=battle.units.filter((unit)=>unit.factionId===battle.defenderFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=defenderSupplyCostPerRound(alive);const consumed=Math.min(use,battle.defenderSupply);battle.defenderSupply=Math.max(0,battle.defenderSupply-use);battle.defenderFoodConsumed=(battle.defenderFoodConsumed??0)+consumed;events.push({type:'event-defender-supply-consumed',step:state.step+1,amount:consumed,remaining:battle.defenderSupply});}
   const starve=(side:'attacker'|'defender')=>{
