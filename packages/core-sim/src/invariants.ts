@@ -28,7 +28,7 @@ export function validateStateInvariants(state: State) {
   const equipment = indexById(state.equipment);
   const equipmentIds = new Set<string>();
   if (state.version !== 1 || !['classic', 'modernized'].includes(state.ruleMode) || state.scenarioId !== 'national-campaign'
-    || !['classic', 'standard', 'advanced'].includes(state.aiDifficulty) || !['strategic', 'battle', 'ended'].includes(state.phase)
+    || !['classic', 'standard', 'advanced'].includes(state.aiDifficulty) || !['strategic', 'prebattle', 'battle', 'ended'].includes(state.phase)
     || typeof state.ended !== 'boolean' || !nonNegativeInteger(state.step) || !nonNegativeInteger(state.month) || state.month > 11 || !nonNegativeInteger(state.year) || state.year < 1) errors.push('invalid state metadata');
   if (cities.size !== state.cities.length || factions.size !== state.factions.length || officers.size !== state.officers.length) errors.push('duplicate entity');
   const activeFaction = factions.get(state.activeFactionId);
@@ -223,6 +223,12 @@ export function validateStateInvariants(state: State) {
   } else if (state.officers.some((officer) => officer.status === 'on-expedition')) errors.push('expedition without battle');
   if (state.phase === 'ended' !== state.ended) errors.push('ended phase mismatch');
   if ((state.phase === 'battle') !== (state.battle !== null)) errors.push('battle phase mismatch');
+  if ((state.phase === 'prebattle') !== (state.prebattle != null)) errors.push('prebattle phase mismatch');
+  if (state.prebattle) {
+    const p = state.prebattle;
+    if (p.selectedOfficerIds.length > 5 || p.isIsolatedCity !== (p.retreatCandidates.length === 0)) errors.push('invalid prebattle preparation');
+    if (p.ledger?.conserved !== true) errors.push('invalid prebattle ledger');
+  }
   if (cities.size === 0) errors.push('no cities');
   for (const officer of state.officers) if (officer.actedStrategicThisTurn !== undefined && typeof officer.actedStrategicThisTurn !== 'boolean') errors.push(`invalid strategic action marker ${officer.id}`);
   for (const faction of state.factions) {

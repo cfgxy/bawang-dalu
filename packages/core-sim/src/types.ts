@@ -19,7 +19,26 @@ export interface DiplomaticRelation { factionIds: [string, string]; status: 'war
 export interface UndoAuditEntry { step: number; undoneCommandType: string; restoredStep: number; }
 export type OfficerStatus = 'stationed' | 'on-expedition' | 'inactive' | 'captured' | 'dead';
 export type OfficerArchetype = 'ruler' | 'strategist' | 'warrior' | 'commander' | 'admiral' | 'civil';
-export type Phase = 'strategic' | 'battle' | 'ended';
+export type Phase = 'strategic' | 'prebattle' | 'battle' | 'ended';
+export const MAX_BATTLE_OFFICERS = 5;
+export interface BattleEconomyLedger {
+  preTotal: { troops: number; gold: number; food: number };
+  inBattleConsumed: { troops: number; gold: number; food: number };
+  winnerRecoveredWounded: { troops: number; gold: number; food: number };
+  spoils: { troops: number; gold: number; food: number };
+  escapeLoss: { troops: number; gold: number; food: number };
+  postWinner: { troops: number; gold: number; food: number };
+  postLoserRetreated: { troops: number; gold: number; food: number };
+  conserved: boolean;
+}
+export interface PreBattlePreparation {
+  mode: 'active' | 'defense' | 'wave'; controllingFactionId: string; attackerFactionId: string; defenderFactionId: string | null;
+  sourceCityId: string; targetCityId: string; waveIndex: number; selectedOfficerIds: string[]; commanderId: string | null;
+  troopAllocations: Record<string, number>; troopTypes: Record<string, TroopType>; carriedGold: number; supplyFood: number;
+  positions: Record<string, 'gate' | 'inner' | 'flank' | 'front' | 'main' | 'rear'>; retreatCandidates: string[];
+  isIsolatedCity: boolean; excludedOfficerIds: string[]; ledger: BattleEconomyLedger; priorBattleSnapshot: Battle | null;
+  openedState?: State; expedition?: { factionId: string; sourceCityId: string; targetCityId: string; commanderId: string; officerIds?: string[]; supplyFood?: number; troops?: number; formation?: FormationId };
+}
 export type BattleType = 'field' | 'siege';
 export type StatusEffect = { kind: 'disrupted' | 'rallied' | 'burning' | 'slowed' | 'fortified'; remainingRounds: number };
 
@@ -54,7 +73,7 @@ export interface ActiveDuel {
   winnerUnitId?: string | null; reason?: string;
 }
 export interface FireRoot { id: string; createdRound: number; createdOrder: number; tileIds: string[]; rallyTriggered: boolean; }
-export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; commanderIds?: Partial<Record<string, string>>; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; formations?: Partial<Record<string, FormationId>>; formationChangedSides?: string[]; traitTriggers?: Record<string, string[]>; traitMonthlyCommerce?: Record<string, string>; naturalWind?: WindDir; plannedNaturalWind?: WindDir; plannedWindRound?: number; windCursor?: number; fireCursor?: number; windOverride?: { dir: WindDir; remainingEnvSteps: number; lockedRound: number } | null; windUsedSides?: Array<'attacker' | 'defender'>; fireAttempts?: Array<'attacker' | 'defender'>; fireRoots?: FireRoot[]; fireRootSequence?: number; fireRound?: number; fireRoundStartTroops?: Record<string, number>; fireDamageByUnit?: Record<string, number>; fireMoraleByUnit?: Record<string, number>; fireChain?: number; sourceCityId: string; targetCityId: string; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; defenderSupply?: number; defenderSupplyInitial?: number; defenderFoodConsumed?: number; attackerStarveRounds?: number; defenderStarveRounds?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
+export interface Battle { id: string; type: BattleType; attackerFactionId: string; defenderFactionId: string | null; commanderIds?: Partial<Record<string, string>>; activeFactionId: string; round: number; turnLimit: number; gateDefense: number; formations?: Partial<Record<string, FormationId>>; formationChangedSides?: string[]; traitTriggers?: Record<string, string[]>; traitMonthlyCommerce?: Record<string, string>; naturalWind?: WindDir; plannedNaturalWind?: WindDir; plannedWindRound?: number; windCursor?: number; fireCursor?: number; windOverride?: { dir: WindDir; remainingEnvSteps: number; lockedRound: number } | null; windUsedSides?: Array<'attacker' | 'defender'>; fireAttempts?: Array<'attacker' | 'defender'>; fireRoots?: FireRoot[]; fireRootSequence?: number; fireRound?: number; fireRoundStartTroops?: Record<string, number>; fireDamageByUnit?: Record<string, number>; fireMoraleByUnit?: Record<string, number>; fireChain?: number; sourceCityId: string; targetCityId: string; maxGateHp?: number; width?: number; height?: number; mapTemplate?: string; attackerSupply?: number; attackerCarriedGold?: number; defenderSupply?: number; defenderSupplyInitial?: number; defenderFoodConsumed?: number; attackerStarveRounds?: number; defenderStarveRounds?: number; tiles: BattleTile[]; units: BattleUnit[]; pendingDuel: PendingDuel | null; activeDuel?: ActiveDuel | null; gates?: Array<{ x: number; y: number; gateHp: number; maxGateHp: number }>; attackerCamp?: { x: number; y: number }; defenderCamp?: { x: number; y: number }; duelDeclinedFactions?: string[]; attackerInitialTroops?: number; defenderInitialTroops?: number; }
 export interface RestorePoint { kind: 'month-start' | 'pre-dispatch' | 'post-battle'; month: number; step: number; }
 export interface SimEvent { type: string; step: number; [key: string]: unknown; }
 export interface EventLog { readonly events: readonly SimEvent[]; }
@@ -62,7 +81,7 @@ export interface State {
   version: 1; ruleMode: RuleMode; year: number; month: number; step: number; phase: Phase; ended: boolean;
   activeFactionId: string; cities: City[]; factions: Faction[]; officers: Officer[]; equipment: Equipment[];
   tactics: Tactic[]; edges: Edge[]; battle: Battle | null; prng: PrngSnapshot; events: SimEvent[];
-  scenarioId: ScenarioId; aiDifficulty: AiDifficulty; diplomacy: DiplomaticRelation[];
+  scenarioId: ScenarioId; aiDifficulty: AiDifficulty; diplomacy: DiplomaticRelation[]; prebattle?: PreBattlePreparation | null;
   lastRestorePoint: RestorePoint; undoState: State | null; undoAudit: UndoAuditEntry[]; awards: string[];
   traitMonthlyCommerce?: Record<string, string>;
   searchMissStreaks?: Record<string, number>; searchClues?: Record<string, string[]>;
@@ -98,6 +117,9 @@ export type Command =
   | { type: 'recruitOfficer'; factionId: string; cityId: string; officerId: string }
   | { type: 'changeTroopType'; factionId: string; officerId: string; troopType: TroopType }
   | { type: 'dispatchExpedition'; factionId: string; sourceCityId: string; targetCityId: string; commanderId: string; officerIds?: string[]; supplyFood?: number; troops?: number; formation?: FormationId }
+  | { type: 'openPrebattle'; factionId: string; sourceCityId: string; targetCityId: string; commanderId: string; officerIds?: string[]; supplyFood?: number; troops?: number; formation?: FormationId }
+  | { type: 'updatePrebattle'; selectedOfficerIds?: string[]; commanderId?: string; troopAllocations?: Record<string, number>; troopTypes?: Record<string, TroopType>; carriedGold?: number; supplyFood?: number; positions?: PreBattlePreparation['positions'] }
+  | { type: 'confirmPrebattle' | 'cancelPrebattle' | 'retreatPrebattle' | 'surrenderPrebattle'; targetCityId?: string }
   | { type: 'endFactionTurn'; factionId: string }
   | { type: 'batchDomestic'; factionId: string; commands: DomesticCommand[] }
   | { type: 'undoLastCommand' }

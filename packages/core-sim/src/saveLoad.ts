@@ -68,6 +68,7 @@ export function deserializeSave(payload: string): SaveEnvelope {
     if (outer.seed !== inner.seed || outer.cursor !== inner.cursor) throw new TypeError();
   } catch { throw new Rejection('PRNG mismatch', 'event-load-rejected'); }
   if (stateDigest(state) !== envelope.stateDigest) throw new Rejection('digest mismatch', 'event-load-rejected');
+  state.prebattle ??= null;
   normalizeBattleUnitCasualties(state);
   for (const officer of state.officers) officer.actedStrategicThisTurn ??= false;
   for (const faction of state.factions) { faction.ordersUsedThisTurn ??= 0; const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }

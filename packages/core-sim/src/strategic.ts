@@ -10,7 +10,7 @@ import { traitIdForOfficer } from './v3Traits.js';
 import { validFormation } from './v3Formations.js';
 import { computeFactionOrderBudget, previewLevyV36 } from './v3Economy.js';
 import { defenderSupplyCostPerRound, expeditionSupplyCostPerRound, V3_DEFAULT_SUPPLY_ROUNDS, V3_GARRISON_MOBILIZE_CAP, V3_GARRISON_MOBILIZE_RATIO } from './v3Rules.js';
-import type { City, Command, DelegationPolicy, DomesticCommand, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile, RearDelegationPolicy } from './types.js';
+import type { BattleEconomyLedger, City, Command, DelegationPolicy, DomesticCommand, PreBattlePreparation, State, SimEvent, Transition, CommandPreview, BattleUnit, BattleTile, RearDelegationPolicy } from './types.js';
 
 export function estimateCityDefenseForce(state: State, cityId: string) {
   const city = state.cities.find((item) => item.id === cityId);
@@ -256,16 +256,18 @@ function createExpeditionBattle(state: State, next: State, command: Extract<Comm
   return sides;
 }
 
-function dispatch(state: State, command: Extract<Command, { type: 'dispatchExpedition' }>): Transition {
+function dispatch(state: State, command: Extract<Command, { type: 'dispatchExpedition' }>, staged = false): Transition {
   // Validate against the input snapshot before drafting so every rejected command is mutation-free.
   const gate = commandGate(state, command.factionId); if (gate) return illegal(state, gate);
   if (command.formation !== undefined && !validFormation(command.formation)) return illegal(state, 'invalid formation');
   const source = cityFor(state, command.sourceCityId); const target = cityFor(state, command.targetCityId);
   if (!source || !target || source.factionId !== command.factionId) return illegal(state, 'invalid source');
+  const playerFactionId = state.factions.find((faction) => faction.player)?.id;
   if (source.starving === true || (source.cooldownMonths ?? 0) > 0) return illegal(state, 'starving or city cooldown');
   if (target.factionId === command.factionId) return illegal(state, 'friendly target');
   if (!edgeFor(state, source.id, target.id)) return illegal(state, 'unregistered route');
   if (target.factionId && relationBetween(state, command.factionId, target.factionId)?.status === 'truce') return illegal(state, 'active truce');
+  if (!staged && target.factionId === playerFactionId && command.factionId !== playerFactionId) return openPrebattle(state, { ...command, type: 'openPrebattle' });
   const commander = state.officers.find((officer) => officer.id === command.commanderId);
   const ids = [...new Set(command.officerIds ?? [command.commanderId])];
   if (ids.length < 1 || ids.length > 5 || !ids.includes(command.commanderId)) return illegal(state, 'invalid officer group');
@@ -823,6 +825,8 @@ export function dispatchStrategicCommand(state: State, command: Command): Transi
     return applied(state, next, [event(state, 'event-undo-accepted', audit)]);
   }
   if (state.phase === 'ended') return illegal(state, 'game ended');
+  if (command.type === 'openPrebattle') return openPrebattle(state, command);
+  if (state.phase === 'prebattle') return prebattleCommand(state, command);
   const actingOfficerId = command.type === 'developFarm' || command.type === 'developCommerce' || command.type === 'pacifyCity' || command.type === 'buildDefense' || command.type === 'levyTroops' || command.type === 'assignTroops' || command.type === 'refillCityTroops' || command.type === 'transferEquipment' || command.type === 'searchCity' || command.type === 'rewardOfficer' || command.type === 'moveOfficer' || command.type === 'changeTroopType' ? command.officerId : undefined;
   if (actingOfficerId && state.officers.find((officer) => officer.id === actingOfficerId)?.actedStrategicThisTurn) return illegal(state, '该将领本回合已执行政令');
   if (command.type === 'endFactionTurn') return endTurn(state, command);
@@ -861,4 +865,123 @@ export function dispatchStrategicCommand(state: State, command: Command): Transi
   if (command.type === 'transferEquipment') return transferEquipment(state, command);
   if (command.type === 'changeTroopType') return changeTroopType(state, command);
   return illegal(state, 'unsupported strategic command');
+}
+
+export function findConnectedFriendlyRetreatCities(state: State, factionId: string, fromCityId: string): string[] {
+  if (!state.cities.some((city) => city.id === fromCityId)) return [];
+  const distances = new Map<string, number>([[fromCityId, 0]]), queue = [fromCityId];
+  while (queue.length) {
+    const id = queue.shift()!, city = state.cities.find((item) => item.id === id);
+    for (const edgeId of city?.edges ?? []) {
+      const edge = state.edges.find((item) => item.id === edgeId);
+      const otherId = edge?.from === id ? edge.to : edge?.to === id ? edge.from : undefined;
+      const other = otherId ? state.cities.find((item) => item.id === otherId) : undefined;
+      if (other && other.id !== fromCityId && other.factionId === factionId && !distances.has(other.id)) {
+        distances.set(other.id, distances.get(id)! + 1); queue.push(other.id);
+      }
+    }
+  }
+  return [...distances].filter(([id]) => id !== fromCityId).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([id]) => id);
+}
+
+function zeroLedger(): BattleEconomyLedger {
+  const z = () => ({ troops: 0, gold: 0, food: 0 });
+  return { preTotal: z(), inBattleConsumed: z(), winnerRecoveredWounded: z(), spoils: z(), escapeLoss: z(), postWinner: z(), postLoserRetreated: z(), conserved: true };
+}
+function openPrebattle(state: State, command: Extract<Command, { type: 'openPrebattle' }>): Transition {
+  if (state.phase !== 'strategic') return illegal(state, '当前无法进入战前准备');
+  const source = cityFor(state, command.sourceCityId), target = cityFor(state, command.targetCityId);
+  if (!source || !target || source.factionId !== command.factionId || target.factionId === command.factionId) return illegal(state, 'invalid source');
+  const candidates = target.factionId ? findConnectedFriendlyRetreatCities(state, target.factionId, target.id) : [];
+  const next = strategicDraft(state), mode = target.factionId ? 'defense' : 'active';
+  const p: PreBattlePreparation = { mode, controllingFactionId: target.factionId ? (state.factions.find((f) => f.player)?.id ?? target.factionId) : command.factionId,
+    attackerFactionId: command.factionId, defenderFactionId: target.factionId, sourceCityId: source.id, targetCityId: target.id, waveIndex: 1,
+    selectedOfficerIds: [...new Set(command.officerIds ?? [command.commanderId])], commanderId: command.commanderId, troopAllocations: {}, troopTypes: {},
+    carriedGold: 0, supplyFood: command.supplyFood ?? 0, positions: {}, retreatCandidates: candidates, isIsolatedCity: candidates.length === 0,
+    excludedOfficerIds: [], ledger: zeroLedger(), priorBattleSnapshot: null, openedState: JSON.parse(JSON.stringify(state)), expedition: { ...command } };
+  next.prebattle = p; next.phase = 'prebattle'; next.battle = null; next.undoState = null;
+  return applied(state, next, [event(state, 'event-prebattle-opened', { mode, sourceCityId: source.id, targetCityId: target.id })]);
+}
+function prebattleCommand(state: State, command: Command): Transition {
+  const prep = state.prebattle;
+  if (!prep) return illegal(state, 'missing prebattle');
+  if (command.type === 'cancelPrebattle') return prep.openedState
+    ? applied(state, { ...prep.openedState, step: state.step + 1, undoState: null }, [event(state, 'event-prebattle-cancelled', {})])
+    : illegal(state, '无法还原战前状态');
+  if (command.type === 'updatePrebattle') {
+    const ids = command.selectedOfficerIds ?? prep.selectedOfficerIds;
+    if (ids.length > 5) return illegal(state, '最多出阵 5 人');
+    const uniqueIds = [...new Set(ids)];
+    const source = cityFor(state, prep.sourceCityId);
+    if (!source || uniqueIds.some((id) => !state.officers.some((officer) => officer.id === id && officer.status === 'stationed' && officer.cityId === source.id && officer.factionId === prep.attackerFactionId && officer.troops >= 0))) return illegal(state, '战前将领不在出征城');
+    const commanderId = command.commanderId ?? prep.commanderId;
+    if (!commanderId || !uniqueIds.includes(commanderId)) return illegal(state, '主将必须在出阵名单中');
+    const allocation = command.troopAllocations ?? prep.troopAllocations;
+    const selected = new Set(uniqueIds);
+    if (Object.entries(allocation).some(([id, amount]) => !selected.has(id) || !Number.isSafeInteger(amount) || amount < 0)) return illegal(state, '兵力调配无效');
+    const available = source.garrison + state.officers.filter((officer) => selected.has(officer.id)).reduce((sum, officer) => sum + officer.troops, 0);
+    const allocated = uniqueIds.reduce((sum, id) => sum + (allocation[id] ?? state.officers.find((officer) => officer.id === id)!.troops), 0);
+    if (allocated > available) return illegal(state, '调配兵力超过城内现有兵力');
+    const carriedGold = command.carriedGold ?? prep.carriedGold, supplyFood = command.supplyFood ?? prep.supplyFood;
+    if (!Number.isSafeInteger(carriedGold) || carriedGold < 0 || carriedGold > source.gold || !Number.isSafeInteger(supplyFood) || supplyFood < 0 || supplyFood > source.food) return illegal(state, '携带钱粮超过城库');
+    const positions = command.positions ?? prep.positions;
+    const values = uniqueIds.map((id) => positions[id]).filter((slot): slot is NonNullable<typeof slot> => slot !== undefined);
+    const allowed: string[] = prep.mode === 'active' ? ['front', 'main', 'rear'] : ['gate', 'inner', 'flank'];
+    if (values.some((slot) => !allowed.includes(slot))) return illegal(state, '战术站位不适用于当前阵营');
+    const next = strategicDraft(state), draftPrep = next.prebattle!;
+    const draftSource = cityFor(next, prep.sourceCityId)!;
+    draftPrep.selectedOfficerIds = uniqueIds; draftPrep.commanderId = commanderId; draftPrep.troopAllocations = { ...allocation };
+    draftPrep.troopTypes = { ...prep.troopTypes, ...(command.troopTypes ?? {}) }; draftPrep.positions = { ...positions };
+    draftPrep.carriedGold = carriedGold; draftPrep.supplyFood = supplyFood;
+    const allocatedActual = uniqueIds.reduce((sum, id) => {
+      const officer = next.officers.find((item) => item.id === id)!;
+      officer.troops = allocation[id] ?? officer.troops;
+      if (command.troopTypes?.[id]) officer.troopType = command.troopTypes[id];
+      return sum + officer.troops;
+    }, 0);
+    const originallySelected = state.officers.filter((officer) => selected.has(officer.id)).reduce((sum, officer) => sum + officer.troops, 0);
+    draftSource.garrison = source.garrison + originallySelected - allocatedActual;
+    return applied(state, next, [event(state, 'event-prebattle-updated', { selectedOfficerIds: uniqueIds, troopAllocations: draftPrep.troopAllocations, carriedGold, supplyFood })]);
+  }
+  if (command.type === 'retreatPrebattle') {
+    if (prep.isIsolatedCity) return illegal(state, '孤城无连通己方城池可撤退');
+    const targetCityId = command.targetCityId ?? prep.retreatCandidates[0];
+    if (!targetCityId || !prep.retreatCandidates.includes(targetCityId)) return illegal(state, '目标不在连通撤退城池内');
+    const next = strategicDraft(state); next.phase = 'strategic'; next.prebattle = null;
+    return applied(state, next, [event(state, 'event-prebattle-retreated', { targetCityId })]);
+  }
+  if (command.type === 'surrenderPrebattle') {
+    const next = strategicDraft(state), target = cityFor(next, prep.targetCityId)!; target.factionId = prep.attackerFactionId;
+    next.phase = 'strategic'; next.prebattle = null;
+    return applied(state, next, [event(state, 'event-prebattle-surrendered', { targetCityId: target.id, factionId: prep.attackerFactionId })]);
+  }
+  if (command.type === 'confirmPrebattle') {
+    if (!prep.expedition) return illegal(state, 'missing expedition');
+    if (prep.selectedOfficerIds.length > 5) return illegal(state, '最多出阵 5 人');
+    const staged = strategicDraft(state); staged.phase = 'strategic'; staged.prebattle = null; staged.battle = prep.priorBattleSnapshot;
+    const source = cityFor(staged, prep.sourceCityId)!;
+    if (prep.carriedGold > source.gold) return illegal(state, '携带钱粮超过城库');
+    source.gold -= prep.carriedGold;
+    const troops = prep.selectedOfficerIds.reduce((sum, id) => sum + (staged.officers.find((officer) => officer.id === id)?.troops ?? 0), 0);
+    const result = dispatch(staged, { type: 'dispatchExpedition', ...prep.expedition, commanderId: prep.commanderId ?? prep.expedition.commanderId, officerIds: prep.selectedOfficerIds, troops, ...(prep.supplyFood ? { supplyFood: prep.supplyFood } : {}) }, true);
+    if (result.outcome !== 'applied' || !result.state.battle) return result;
+    const battle = result.state.battle;
+    battle.attackerCarriedGold = prep.carriedGold;
+    const reserved = new Set(battle.units.filter((unit) => unit.troops > 0).map((unit) => `${unit.x},${unit.y}`));
+    const slots = prep.mode === 'active' ? ['front', 'main', 'rear'] : ['gate', 'inner', 'flank'];
+    const candidates = (slot: string) => battle.tiles.filter((tile) => tile.terrain !== 'wall' && tile.terrain !== 'water' && tile.terrain !== 'gate')
+      .sort((a, b) => {
+        const score = (tile: BattleTile) => slot === 'front' ? tile.x : slot === 'rear' ? -tile.x : slot === 'main' ? Math.abs(tile.y - 3) + Math.abs(tile.x - 3) : slot === 'inner' ? (tile.x < 5 ? 100 : 0) + Math.abs(tile.y - 3) : slot === 'flank' ? (tile.y === 0 || tile.y === 6 ? 0 : 100) + tile.x : tile.x;
+        return score(a) - score(b) || a.y - b.y || a.x - b.x;
+      });
+    for (const officerId of prep.selectedOfficerIds) {
+      const unit = battle.units.find((item) => item.officerId === officerId && item.factionId === prep.attackerFactionId);
+      const slot = prep.positions[officerId] ?? slots[prep.selectedOfficerIds.indexOf(officerId) % slots.length] ?? 'main';
+      if (!unit) continue;
+      const tile = candidates(slot).find((point) => !reserved.has(`${point.x},${point.y}`));
+      if (tile) { reserved.delete(`${unit.x},${unit.y}`); unit.x = tile.x; unit.y = tile.y; reserved.add(`${tile.x},${tile.y}`); }
+    }
+    return result;
+  }
+  return illegal(state, '战前准备期间无法执行该命令');
 }

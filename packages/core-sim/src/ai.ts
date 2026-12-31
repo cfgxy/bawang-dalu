@@ -319,6 +319,7 @@ export function stepAiOnce(state: State, difficulty?: AiDifficulty): { state: St
 }
 
 export function chooseAiCommand(state: State, difficulty?: AiDifficulty): Command {
+  if (state.phase === 'prebattle') return { type: 'confirmPrebattle' };
   return state.phase === 'battle' ? chooseBattleAiCommand(state, difficulty) : chooseStrategicAiCommand(state, state.activeFactionId, difficulty);
 }
 

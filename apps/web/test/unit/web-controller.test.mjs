@@ -260,7 +260,8 @@ for (const ending of ['unification', 'defeat']) {
     for (const officerId of targetCity.stationedOfficers) state.officers.find(({ id }) => id === officerId).troops = 1;
     for (const faction of state.factions) { const budget = computeFactionOrderBudget(state, faction.id); faction.orderCap = budget.orderCap; faction.commandsRemaining = budget.availableOrders; }
     assert.deepEqual(validateStateInvariants(state), { valid: true, errors: [] });
-    const battle = runCommand(session, launch);
+    const approach = runCommand(session, launch);
+    const battle = approach.state.phase === 'prebattle' ? runCommand(approach, { type: 'confirmPrebattle' }) : approach;
     assert.equal(battle.state.battle.type, 'siege');
     const attackerUnit = battle.state.battle.units.find(({ factionId }) => factionId === attacker);
     attackerUnit.x = 6; attackerUnit.y = 1; attackerUnit.troops = 5000;

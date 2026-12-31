@@ -346,9 +346,19 @@ export function computeNationalStrike(state: State, battle: Battle, attacker: Ba
 }
 function adjacentFriendlyCity(state: State, cityId: string, factionId: string | null) {
   if (!factionId) return undefined;
-  return state.cities.find((city) => city.id !== cityId && city.factionId === factionId && city.edges.some((edgeId) => {
-    const edge = state.edges.find((item) => item.id === edgeId); return edge?.from === cityId || edge?.to === cityId;
-  }));
+  const distance = new Map<string, number>([[cityId, 0]]), queue = [cityId];
+  while (queue.length) {
+    const currentId = queue.shift()!, current = state.cities.find((city) => city.id === currentId);
+    for (const edgeId of current?.edges ?? []) {
+      const edge = state.edges.find((item) => item.id === edgeId);
+      const otherId = edge?.from === currentId ? edge.to : edge?.to === currentId ? edge.from : undefined;
+      const other = otherId ? state.cities.find((city) => city.id === otherId) : undefined;
+      if (!other || other.id === cityId || other.factionId !== factionId || distance.has(other.id)) continue;
+      distance.set(other.id, distance.get(currentId)! + 1); queue.push(other.id);
+    }
+  }
+  const id = [...distance].filter(([candidate]) => candidate !== cityId).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))[0]?.[0];
+  return state.cities.find((city) => city.id === id);
 }
 
 function awardBattleExperience(state: State, battle: Battle, attackerWon: boolean, events: SimEvent[]) {
@@ -489,6 +499,7 @@ function settle(state: State, attackerWon: boolean, defenderRetreatId?: string):
   if (battle.defenderSupplyInitial !== undefined) {
     target.food = Math.max(0, target.food - Math.max(0, battle.defenderFoodConsumed ?? 0));
   }
+  source.gold += battle.attackerCarriedGold ?? 0;
   const attackers = battle.units.filter((item) => item.factionId === battle.attackerFactionId);
   const defenders = battle.units.filter((item) => item.factionId !== battle.attackerFactionId);
   const remaining = (units: BattleUnit[]) => units.reduce((sum, unit) => sum + Math.max(0, unit.troops), 0);

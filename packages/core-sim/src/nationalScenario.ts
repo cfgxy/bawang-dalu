@@ -194,7 +194,7 @@ export function createNationalGame(ruleMode: RuleMode, seed: number, options: Na
   const equipment = makeEquipment(cities, officers);
   for (const item of equipment) if (item.holderOfficerId) officers.find((officer) => officer.id === item.holderOfficerId)?.equipmentIds.push(item.id);
   return {
-    version: 1, ruleMode, year: SCENARIO_START_YEAR, month: 0, step: 0, phase: 'strategic', ended: false,
+    version: 1, ruleMode, year: SCENARIO_START_YEAR, month: 0, step: 0, phase: 'strategic', prebattle: null, ended: false,
     scenarioId: 'national-campaign', aiDifficulty: options.aiDifficulty ?? 'standard', activeFactionId: playerFactionId,
     cities, factions, officers, equipment, tactics, edges,
     diplomacy: factions.flatMap((left, index) => factions.slice(index + 1).map((right) => ({

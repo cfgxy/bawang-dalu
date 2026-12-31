@@ -47,6 +47,7 @@ export function createState(ruleMode: RuleMode, seed: number): State {
     year: 1,
     month: 0,
     phase: 'strategic',
+    prebattle: null,
     ended: false,
     activeFactionId: '',
     cities: [],
