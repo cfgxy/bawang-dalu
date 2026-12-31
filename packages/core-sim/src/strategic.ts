@@ -919,7 +919,7 @@ function openPrebattle(state: State, command: Extract<Command, { type: 'openPreb
   const p: PreBattlePreparation = { mode, controllingFactionId: target.factionId ? (state.factions.find((f) => f.player)?.id ?? target.factionId) : command.factionId,
     attackerFactionId: command.factionId, defenderFactionId: target.factionId, sourceCityId: source.id, targetCityId: target.id, waveIndex: 1,
     selectedOfficerIds: [...new Set(command.officerIds ?? [command.commanderId])], commanderId: command.commanderId, troopAllocations: {}, troopTypes: {},
-    carriedGold: 0, supplyFood: command.supplyFood ?? 0, positions: {}, retreatCandidates: candidates, isIsolatedCity: candidates.length === 0,
+    carriedGold: 0, supplyFood: command.supplyFood ?? 0, positions: {}, retreatCandidates: candidates, isIsolatedCity: mode !== 'active' && candidates.length === 0,
     excludedOfficerIds: [], ledger: zeroLedger(), priorBattleSnapshot: null, openedState: JSON.parse(JSON.stringify(state)), expedition: { ...command } };
   p.ledger.preTotal = {
     troops: source.garrison + state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === source.id).reduce((sum, officer) => sum + officer.troops, 0)
@@ -976,8 +976,34 @@ function prebattleCommand(state: State, command: Command): Transition {
     if (prep.isIsolatedCity) return illegal(state, '孤城无连通己方城池可撤退');
     const targetCityId = command.targetCityId ?? prep.retreatCandidates[0];
     if (!targetCityId || !prep.retreatCandidates.includes(targetCityId)) return illegal(state, '目标不在连通撤退城池内');
-    const next = strategicDraft(state); next.phase = 'strategic'; next.prebattle = null;
+    const next = strategicDraft(state);
+    const occupied = cityFor(next, prep.targetCityId)!;
+    const retreatCity = cityFor(next, targetCityId)!;
+    const defenderIds = [...occupied.stationedOfficers];
+    let retreatedTroops = 0;
+    for (const officerId of defenderIds) {
+      const officer = next.officers.find((item) => item.id === officerId);
+      if (!officer || officer.factionId !== prep.defenderFactionId || officer.status !== 'stationed' || officer.troops <= 0) continue;
+      occupied.stationedOfficers = occupied.stationedOfficers.filter((id) => id !== officerId);
+      if (!retreatCity.stationedOfficers.includes(officerId)) retreatCity.stationedOfficers.push(officerId);
+      officer.cityId = retreatCity.id;
+      retreatedTroops += officer.troops;
+    }
+    const attackers = next.officers.filter((officer) => prep.selectedOfficerIds.includes(officer.id)
+      && officer.factionId === prep.attackerFactionId && officer.status === 'stationed' && officer.cityId === prep.sourceCityId);
+    for (const officer of attackers) {
+      const source = cityFor(next, prep.sourceCityId)!;
+      source.stationedOfficers = source.stationedOfficers.filter((id) => id !== officer.id);
+      if (!occupied.stationedOfficers.includes(officer.id)) occupied.stationedOfficers.push(officer.id);
+      officer.cityId = occupied.id;
+    }
+    occupied.factionId = prep.attackerFactionId;
+    // The source retains its uncommitted assets; the occupied city and its vault pass to the attacker.
+    next.phase = 'strategic'; next.prebattle = null;
     const ledger = closePrebattleLedger(prep.ledger);
+    ledger.postLoserRetreated = { troops: retreatedTroops, gold: 0, food: 0 };
+    ledger.postWinner = { troops: Math.max(0, ledger.preTotal.troops - retreatedTroops), gold: ledger.preTotal.gold, food: ledger.preTotal.food };
+    ledger.conserved = (['troops', 'gold', 'food'] as const).every((resource) => ledger.postWinner[resource] + ledger.postLoserRetreated[resource] + ledger.escapeLoss[resource] + ledger.inBattleConsumed[resource] === ledger.preTotal[resource]);
     return applied(state, next, [event(state, 'event-prebattle-retreated', { targetCityId, ledger }), event(state, 'event-battle-settled', { outcome: 'retreat-prebattle', ledger })]);
   }
   if (command.type === 'surrenderPrebattle') {

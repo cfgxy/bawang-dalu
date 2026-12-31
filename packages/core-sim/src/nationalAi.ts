@@ -7,6 +7,7 @@ import { previewWindAndFire } from './v3Previews.js';
 import { officerCarryCap } from './nationalEconomy.js';
 import { troopProfiles } from './battle.js';
 import { getFireFlammability, isTileIgnitable } from './fireTerrain.js';
+import { previewLevyV36 } from './v3Economy.js';
 
 const bounded = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const stationed = (state: State, city: City) => state.officers.filter((officer) =>
@@ -161,10 +162,15 @@ function addCityEconomyCandidates(state: State, factionId: string, source: City,
   const marketLimit = Math.floor(source.population / 100);
   if (source.food < consumption * 3 && source.gold >= 20 && marketLimit >= 10) candidates.push({ command: { type: 'tradeFood', ...base, amount: 10, direction: 'buy' }, score: 94 + (consumption * 3 - source.food) / 10 });
   else if (source.food > consumption * 6 && marketLimit >= 10) candidates.push({ command: { type: 'tradeFood', ...base, amount: 10, direction: 'sell' }, score: 42 });
-  if (!shortFood && !source.starving && source.garrison < 600) candidates.push({
-    command: { type: 'levyTroops', ...base, ...(bestWorker ? { officerId: bestWorker.id } : {}), amount: Math.min(100, 600 - source.garrison) },
+  if (!shortFood && !source.starving && source.garrison < 600 && bestWorker) {
+    const levy = previewLevyV36(source, bestWorker);
+    const desired = Math.floor(Math.min(300, 100 + Math.max(0, source.population - 10000) / 100 + Math.max(0, order - 55) * 2 + bestWorker.baseAttributes.command));
+    const amount = Math.floor(Math.min(desired, levy.maxAffordableAmount, levy.levyCap, 600 - source.garrison) / 10) * 10;
+    if (amount > 0) candidates.push({
+    command: { type: 'levyTroops', ...base, officerId: bestWorker.id, amount },
     score: source.garrison < 400 ? bounded(76 + (400 - source.garrison) / 12, 76, 94) : 61,
-  });
+    });
+  }
 }
 
 function addCityTroopCandidates(state: State, factionId: string, source: City, commanders: Officer[], workers: Officer[], adjacent: Array<{ city: City; edge: State['edges'][number] }>, consumption: number, candidates: NationalCandidate[]) {

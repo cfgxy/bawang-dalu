@@ -236,7 +236,7 @@ export function validateStateInvariants(state: State) {
   if ((state.phase === 'prebattle') !== (state.prebattle != null)) errors.push('prebattle phase mismatch');
   if (state.prebattle) {
     const p = state.prebattle;
-    if (p.selectedOfficerIds.length > 5 || p.isIsolatedCity !== (p.retreatCandidates.length === 0)) errors.push('invalid prebattle preparation');
+    if (p.selectedOfficerIds.length > 5 || p.isIsolatedCity !== (p.mode !== 'active' && p.retreatCandidates.length === 0)) errors.push('invalid prebattle preparation');
     if (p.mode !== 'wave' && p.ledger?.conserved !== true) errors.push('invalid prebattle ledger');
     if (p.ledger && !(['troops', 'gold', 'food'] as const).every((resource) => p.ledger.postWinner[resource] + p.ledger.postLoserRetreated[resource]
       + p.ledger.escapeLoss[resource] + p.ledger.inBattleConsumed[resource] === p.ledger.preTotal[resource])) errors.push('prebattle economy ledger conservation mismatch');

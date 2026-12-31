@@ -327,12 +327,43 @@ export function advanceV3Environment(state: State) {
   const battle=state.battle!; const round=battle.round; ensureRoundLedgers(battle);
   const oldBurning=activeFire(battle).map((tile)=>({...tile}));
   const events=spreadAndDamage(state,oldBurning,round);
+  // Burning ships are mobile fire sources: resolve them from their current coordinates each environment step.
+  const wind = battle.windOverride?.dir ?? battle.naturalWind ?? 'e';
+  const vector = directionVector(wind);
+  const burningShips = battle.units.filter((unit) => !unit.eliminated && unit.troops > 0 && (unit.burningTurns ?? 0) > 0
+    && officerFor(state, unit)?.troopType === 'naval').sort((a, b) => a.id.localeCompare(b.id));
+  for (const ship of burningShips) {
+    const source = { x: ship.x, y: ship.y };
+    events.push(applyFireDamage(state, ship, adjustedDamage(ship, state, .08), 4, ship.id, null, key(source), 'warship-sustain'));
+    const point = { x: source.x + vector.x, y: source.y + vector.y };
+    const target = tileAt(battle, point);
+    const occupant = battle.units.find((unit) => unit.troops > 0 && !unit.eliminated && unit.x === point.x && unit.y === point.y);
+    const targetIsShip = Boolean(occupant && officerFor(state, occupant)?.troopType === 'naval');
+    const targetIsLand = Boolean(target && isTileIgnitable(battle, point));
+    if ((targetIsShip || targetIsLand) && !(target?.burnState === 'burning') && (!occupant || (occupant.burningTurns ?? 0) <= 0)) {
+      const draw = streamNext(battle.fireCursor ?? 1); battle.fireCursor = draw.cursor;
+      if (draw.value % 100 < 45) {
+        if (targetIsShip && occupant) {
+          occupant.burningTurns = 3; delete occupant.fireCooldownUntilRound;
+          events.push(fireEvent(state, 'fire-start', { sourceId: ship.id, rootId: null, tileId: key(point), unitId: occupant.id, before: { burningTurns: 0 }, after: { burningTurns: 3 }, reason: 'warship-spread' }));
+        } else if (targetIsLand) {
+          const root = createRoot(battle, point);
+          events.push(setBurning(state, point, root, ship.id, 'warship-spread'));
+        }
+      }
+    }
+    ship.burningTurns = (ship.burningTurns ?? 1) - 1;
+    if (ship.burningTurns <= 0 || ship.troops <= 0 || ship.eliminated) {
+      ship.burningTurns = 0;
+      ship.fireCooldownUntilRound = battle.round + 3;
+    }
+  }
   for(const tile of battle.tiles){
     if(tile.burnState==='burning'&&(tile.bornRound??round)<round){const before={burnState:tile.burnState,ttl:tile.ttl};tile.ttl=(tile.ttl??0)-1;if(tile.ttl<=0){tile.ttl=0;tile.burnState='charred';tile.fireCooldownUntilRound=round+3;tile.spent=false;events.push(fireEvent(state,'tile-char',{rootId:tile.rootId,tileId:key(tile),before,after:{burnState:tile.burnState,ttl:tile.ttl,fireCooldownUntilRound:tile.fireCooldownUntilRound},reason:'ttl-expired'}));}}
     if(tile.wetThrough===round)tile.wetThrough=null;
   }
   if(battle.windOverride){battle.windOverride.remainingEnvSteps-=1;if(battle.windOverride.remainingEnvSteps<=0)battle.windOverride=null;}
-  for(const unit of battle.units){if(unit.eliminated||unit.troops<=0){unit.acted=true;unit.burningTurns=0;continue;}unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);const tile=tileAt(battle,unit);const ownCamp=unit.factionId===battle.attackerFactionId&&battle.attackerCamp||unit.factionId===battle.defenderFactionId&&battle.defenderCamp;if(tile?.terrain==='camp'&&ownCamp&&tile.x===ownCamp.x&&tile.y===ownCamp.y)unit.morale=Math.min(100,(unit.morale??80)+5);}
+  for(const unit of battle.units){if(unit.eliminated||unit.troops<=0){if((unit.burningTurns??0)>0&&officerFor(state,unit)?.troopType==='naval')unit.fireCooldownUntilRound=battle.round+3;unit.acted=true;unit.burningTurns=0;continue;}unit.acted=false;unit.statusEffects=unit.statusEffects.map((effect)=>({...effect,remainingRounds:effect.remainingRounds-1})).filter((effect)=>effect.remainingRounds>0);const tile=tileAt(battle,unit);const ownCamp=unit.factionId===battle.attackerFactionId&&battle.attackerCamp||unit.factionId===battle.defenderFactionId&&battle.defenderCamp;if(tile?.terrain==='camp'&&ownCamp&&tile.x===ownCamp.x&&tile.y===ownCamp.y)unit.morale=Math.min(100,(unit.morale??80)+5);}
   if(battle.attackerSupply!==undefined){const alive=battle.units.filter((unit)=>unit.factionId===battle.attackerFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=expeditionSupplyCostPerRound(alive);battle.attackerSupply=Math.max(0,battle.attackerSupply-use);events.push({type:'event-expedition-supply-consumed',step:state.step+1,amount:use,remaining:battle.attackerSupply});}
   if(battle.defenderSupply!==undefined&&battle.type==='siege'){const alive=battle.units.filter((unit)=>unit.factionId===battle.defenderFactionId&&unit.troops>0&&!unit.eliminated).reduce((sum,unit)=>sum+unit.troops,0);const use=defenderSupplyCostPerRound(alive);const consumed=Math.min(use,battle.defenderSupply);battle.defenderSupply=Math.max(0,battle.defenderSupply-use);battle.defenderFoodConsumed=(battle.defenderFoodConsumed??0)+consumed;events.push({type:'event-defender-supply-consumed',step:state.step+1,amount:consumed,remaining:battle.defenderSupply});}
   const starve=(side:'attacker'|'defender')=>{

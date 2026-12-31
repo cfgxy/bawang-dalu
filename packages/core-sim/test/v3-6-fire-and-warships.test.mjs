@@ -61,6 +61,22 @@ test('natural burnout sets the same three-round cooldown and clears the old perm
   state.battle.round=5;assert.equal(isTileIgnitable(state.battle,{x:1,y:3}),true);
 });
 
+test('burning warship takes environment fire damage while moving, then enters three-round cooldown',()=>{
+  const state=fixture();const ship=state.battle.units[1];const water=tile(state,2,3);water.terrain='water';water.surface='water';water.fuel=0;
+  ship.burningTurns=3;ship.x=4;ship.y=3;tile(state,4,3).terrain='water';tile(state,4,3).surface='water';tile(state,4,3).fuel=0;const starting=ship.troops;
+  for(const [round,remaining] of [[1,2],[2,1],[3,0]]){
+    state.battle.round=round;const before=ship.troops;const events=advanceV3Environment(state);
+    assert.equal(ship.burningTurns,remaining);assert.ok(ship.troops<before);
+    assert.equal(ship.troops+ship.woundedTroops+ship.killedTroops,ship.initialTroops);
+    assert.ok(events.some((item)=>item.type==='fire-hit'&&item.unitId==='ship'));
+  }
+  assert.ok(ship.troops<starting);assert.equal(ship.fireCooldownUntilRound,6);
+  state.battle.round=4;assert.ok(state.battle.round<ship.fireCooldownUntilRound);
+  state.battle.round=5;assert.ok(state.battle.round<ship.fireCooldownUntilRound);
+  state.battle.round=6;assert.ok(state.battle.round>=ship.fireCooldownUntilRound);
+  assert.equal(tile(state,ship.x,ship.y).burnState,'dry');
+});
+
 test('legacy spent and charred debug tiles normalize to relightable terrain',()=>{
   const state=fixture();const old=tile(state,1,3);old.spent=true;old.burnState='charred';
   // The public migration helper is also used for pre-ledger battle snapshots.

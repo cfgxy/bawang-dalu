@@ -27,7 +27,7 @@ export * from './v3Previews.js';
 export * from './duel.js';
 export * from './saveLoad.js';
 export { chooseStrategicAiCommand, chooseBattleAiCommand, stepAiOnce, runAiGame } from './ai.js';
-export { evaluateCityDefensePower } from './nationalAi.js';
+export { chooseNationalCommand, evaluateCityDefensePower } from './nationalAi.js';
 export { monthlyCityConsumption, rollOverMonth } from './factions.js';
 export type { AiGameReport } from './ai.js';
 export { runGame } from './gameRunner.js';
