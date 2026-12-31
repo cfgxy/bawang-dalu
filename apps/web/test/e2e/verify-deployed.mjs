@@ -107,6 +107,7 @@ async function playJourney(page, url, dist, responses, result) {
   assert.ok((await portraits.evaluateAll((images) => images.every((image) => image.complete && image.naturalWidth > 0))),
     'Every selected-city officer portrait must load as a WebP image');
   await click('dock-domestic');
+  await click('submenu-action-develop-farm');
   await click('action-develop-farm');
   assert.equal(await get('result-card').isVisible(), true, 'domestic command should show its result card');
   result.savedDigest = await digest();
@@ -127,6 +128,7 @@ async function playJourney(page, url, dist, responses, result) {
 
   await click('city-btn-city-001');
   await click('dock-domestic');
+  await click('submenu-action-develop-commerce');
   await click('action-develop-commerce');
   result.commerceDigest = await digest();
   assert.notEqual(result.commerceDigest, result.savedDigest, 'Commerce did not advance the restored session');

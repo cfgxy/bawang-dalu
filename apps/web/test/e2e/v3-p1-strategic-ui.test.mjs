@@ -14,9 +14,9 @@ after(async () => { await harness?.close(); });
 test(`military summary routes all troop setup through prebattle staging (${browser})`, async (t) => {
   await harness.run(t, SMALL, async (game) => {
     await game.start('modernized', 33, { scenarioId: 'national-campaign', playerFactionId: 'faction-001', autoAi: false });
-    await game.city('city-001'); await game.click('dock-military');
-    assert.equal(await game.get('military-summary').isVisible(), true);
-    assert.equal(await game.get('military-prebattle-note').innerText(), '补兵与兵种将在战前准备中免费调整');
+    await game.city('city-001'); await game.openAction('military', 'expedition');
+    assert.equal(await game.get('expedition-target').isVisible(), true);
+    assert.equal(await game.get('military-prebattle-note').count(), 0);
     for (const id of ['action-refill-all', 'action-refill-officer', 'action-change-troop-type']) assert.equal(await game.get(id).count(), 0, `${id} must be removed`);
     assert.equal(await game.get('btn-open-formation').isVisible(), true);
   });
@@ -73,12 +73,12 @@ test(`atlas layers, dock focus, result boundaries and desktop proof (${browser})
         assert.equal(await game.attr(`layer-${layer}`, 'aria-pressed'), 'true');
       }
 
-      const dockContent = { domestic: '发展农田', personnel: '寻访名士', military: '征募守军', diplomacy: '外交与俘虏', intel: '军情摘要' };
+      const dockContent = { domestic: '发展农田', personnel: '寻访名士', military: '出征攻城', diplomacy: '势力关系与停战', intel: '月度军情简报' };
       for (const key of Object.keys(dockContent)) {
         await game.click(`dock-${key}`);
         assert.equal(await game.attr('inspector-panel', 'data-active-dock'), key);
         assert.match(await game.text('inspector-panel'), new RegExp(dockContent[key]));
-        await game.page.keyboard.press('Escape');
+        await game.click('btn-dock-close');
         assert.equal(await game.attr('inspector-panel', 'data-active-dock'), 'none');
         assert.equal(await game.page.evaluate(() => document.activeElement?.getAttribute('data-testid')), `dock-${key}`);
       }

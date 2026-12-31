@@ -79,12 +79,7 @@ for (const browserName of process.env.PLAYWRIGHT_BROWSER ? [process.env.PLAYWRIG
         const targetCityId = edge.from === 'city-001' ? edge.to : edge.from;
         const commander = game.state.officers.find(({ cityId, troops }) => cityId === 'city-001' && troops > 0);
         assert.ok(commander, 'city-001 must have a field commander');
-        await game.city('city-001');
-        await game.click('dock-military');
-        await game.select('input-target-city', targetCityId);
-        await game.select('input-officer', commander.id);
-        await game.fill('input-amount', Math.min(100, commander.troops));
-        await game.command('action-dispatch-expedition', { type: 'dispatchExpedition', factionId: game.playerFactionId, sourceCityId: 'city-001', targetCityId, commanderId: commander.id, troops: Math.min(100, commander.troops) });
+        await game.expedition('city-001', targetCityId, commander.id, Math.min(100, commander.troops));
         assert.equal(game.state.phase, 'battle');
         const battlePortraits = game.page.locator('.battle-unit-strip img.officer-portrait');
         assert.ok(await battlePortraits.count() >= 1, `battle unit strip must render officer portraits (${await game.page.locator('.battle-unit-strip').count()} strips, ${await game.page.locator('.battle-unit-strip').innerText().catch(() => '')})`);

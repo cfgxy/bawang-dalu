@@ -164,7 +164,8 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
       assert.ok(box && box.x >= 0 && box.x + box.width <= 360 && box.y >= atlasRect.y + 20 && box.y + box.height <= safeBottom - 8,
         `${id} outside safe touch area: city=${JSON.stringify(box)} atlas=${JSON.stringify(atlasRect)} controls=${JSON.stringify(controls)} dock=${JSON.stringify(dock)}`);
       await game.click(id);
-      assert.equal((await game.get('inspector-city').innerText()).trim(), expectedName, `${id} should select ${expectedName}`);
+      const selectedName = await game.get('inspector-city').count() ? await game.get('inspector-city').innerText() : await game.get('city-readonly-summary').locator('h2').innerText();
+      assert.equal(selectedName.trim(), expectedName, `${id} should select ${expectedName}`);
     };
     for (const [id, name] of [['city-btn-city-008', '晋阳'], ['city-btn-city-007', '北平']]) await dragCityIntoSafeZone(id, name, 300);
     for (const [id, name] of [['city-btn-city-015', '长沙'], ['city-btn-city-019', '江州'], ['city-btn-city-011', '会稽']]) await dragCityIntoSafeZone(id, name, 470);
@@ -176,6 +177,7 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
     await game.click('action-develop-farm');
     assert.doesNotMatch(await game.get('result-card').innerText(), /\([+-]/, 'result deltas must not use parentheses');
     await game.get('result-dismiss').evaluate((button) => button.click());
+    await game.click('btn-dock-close');
     await game.click('dock-military');
     assert.equal(await game.get('inspector-panel').locator('[data-testid="btn-city-card-collapse"]').count(), 0, 'open dock has one close control');
     const inspector = game.get('inspector-panel');
@@ -189,8 +191,8 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
 
     await game.get('city-btn-city-012').evaluate((node) => node.click());
     await game.click('dock-military');
-    assert.equal((await game.get('inspector-city').innerText()).trim(), '柴桑');
-    assert.match(await game.get('inspector-panel').innerText(), /无主城，可从邻城出征/);
+    assert.match(await game.get('inspector-panel').innerText(), /柴桑/);
+    assert.match(await game.get('inspector-panel').innerText(), /无主城 · 请选择己城出征/);
     for (const selector of ['button[data-testid^="action-"]', '[data-testid="btn-open-formation"]', '[data-testid="panel-batch-domestic"]', '[data-testid="panel-delegation"]', '[data-testid="btn-city-card-collapse"]']) {
       assert.equal(await game.get('inspector-panel').locator(selector).count(), 0, `neutral dock must not render ${selector}`);
     }
@@ -216,7 +218,7 @@ test(`slice 2B popup copy and proof states (${browser})`, { timeout: 60_000 }, a
     await game.click('dock-military');
     const previewReasons = await game.get('inspector-panel').locator('[data-testid="preview-reason"]').allTextContents();
     assert.ok(previewReasons.every((text) => text.split('\n').filter(Boolean).length <= 1), JSON.stringify(previewReasons));
-    assert.match(await game.get('inspector-panel').innerText(), /敌城不可施政/);
+    assert.match(await game.get('inspector-panel').innerText(), /此城不可施政/);
     for (const selector of ['button[data-testid^="action-"]', '[data-testid="btn-open-formation"]', '[data-testid="panel-batch-domestic"]', '[data-testid="panel-delegation"]', '[data-testid="btn-city-card-collapse"]']) {
       assert.equal(await game.get('inspector-panel').locator(selector).count(), 0, `enemy dock must not render ${selector}`);
     }

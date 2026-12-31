@@ -101,15 +101,35 @@ class Game {
   }
 
   get(id) { return this.page.getByTestId(id); }
-  click(id) { return this.get(id).click(); }
-  select(id, value) { return this.get(id).selectOption(value); }
+  async click(id) {
+    if (id.startsWith('action-') && !id.startsWith('action-ai-') && !id.startsWith('action-end-') && !id.startsWith('action-buy-') && !id.startsWith('action-sell-') && !id.startsWith('action-batch-') && !id.startsWith('action-persuade-') && !id.startsWith('action-release-') && !id.startsWith('action-dismiss-') && await this.get('strategic-submenu').count()) {
+      const slug = id.slice('action-'.length);
+      const submenu = this.get(`submenu-action-${slug}`);
+      if (await submenu.count()) { await submenu.click(); return this.get(id).click(); }
+    }
+    return this.get(id).click();
+  }
+  async select(id, value) {
+    const actionControls = { 'levy-officer-select': ['military', 'levy'], 'levy-amount': ['military', 'levy'], 'transport-target': ['military', 'transport'], 'move-target': ['personnel', 'move-officer'], 'input-market-amount': ['domestic', 'trade-food'] };
+    if (actionControls[id] && !(await this.get(id).count())) await this.openAction(...actionControls[id]);
+    return this.get(id).selectOption(value);
+  }
   fill(id, value) { return this.get(id).fill(String(value)); }
   text(id) { return this.get(id).innerText(); }
   attr(id, name) { return this.get(id).getAttribute(name); }
   digest() { return this.text('hud-digest'); }
   slot() { return this.page.evaluate((key) => localStorage.getItem(key), SAVE_SLOT); }
   events(type) { return this.page.locator(`#event-log li[data-event-type="${type}"]`); }
-  get activeFaction() { return this.state.battle?.activeFactionId ?? this.state.activeFactionId; }
+  get activeFaction() { return this.state.battle?.activeFactionId ?? (this.state.phase === 'prebattle' ? this.state.prebattle?.controllingFactionId : undefined) ?? this.state.activeFactionId; }
+
+  async openAction(dock, slug) {
+    if (!(await this.get(`submenu-action-${slug}`).count())) {
+      if (await this.get('strategic-action').count()) await this.click('strategic-back');
+      if (!(await this.get('strategic-submenu').count()) || await this.get('strategic-submenu').getAttribute('data-category') !== dock) await this.click(`dock-${dock}`);
+    }
+    await this.click(`submenu-action-${slug}`);
+    await this.get('strategic-action').waitFor({ state: 'visible' });
+  }
 
   async openConfirm({ playerFactionId = 'faction-001' } = {}) {
     await this.click('btn-title-new-game');
@@ -133,10 +153,11 @@ class Game {
     this.eventLog = [...this.state.events];
     this.autoAi = autoAi;
     if (!this.autoAi) {
-      await this.click('dock-intel');
+      await this.openAction('intel', 'auto-ai');
       await this.click('dock-toggle-manual-ai');
-      assert.equal(await this.attr('dock-toggle-manual-ai', 'aria-pressed'), 'true', 'manual AI mode must be enabled');
-      await this.click('dock-intel');
+      assert.equal(await this.get('dock-toggle-manual-ai').isChecked(), false, 'manual AI mode must be enabled');
+      await this.click('strategic-back');
+      await this.click('btn-dock-close');
     }
     assert.equal(await this.attr('hud-mode', 'data-mode'), mode);
     await this.checkpoint();
@@ -157,6 +178,45 @@ class Game {
   }
 
   async command(id, command, outcome = 'applied') {
+    if (['developFarm', 'developCommerce', 'pacifyCity', 'buildDefense', 'searchCity'].includes(command.type) && !command.officerId) {
+      const city = this.state.cities.find(({ id: cityId }) => cityId === command.cityId);
+      const officer = this.state.officers.find((item) => city?.stationedOfficers.includes(item.id) && !item.actedStrategicThisTurn && item.stamina >= 15);
+      if (officer) command = { ...command, officerId: officer.id };
+    }
+    if (command.type === 'dispatchExpedition') {
+      if (!(await this.get('prebattle-staging').count())) {
+        await this.click('btn-open-formation');
+        const source = this.state.cities.find((city) => city.id === command.sourceCityId);
+        const formation = this.state.officers.filter((officer) => source?.stationedOfficers.includes(officer.id) && officer.troops > 0)
+          .sort((a, b) => b.baseAttributes.command + b.baseAttributes.martial - a.baseAttributes.command - a.baseAttributes.martial || a.id.localeCompare(b.id)).slice(0, 5);
+        const officers = formation.length ? formation : this.state.officers.filter((officer) => source?.stationedOfficers.includes(officer.id)).slice(0, 5);
+        const open = { type: 'openPrebattle', factionId: command.factionId, sourceCityId: command.sourceCityId, targetCityId: command.targetCityId, commanderId: officers[0]?.id ?? command.commanderId, officerIds: officers.map(({ id: officerId }) => officerId) };
+        this.record(open, dispatchCommand(this.state, open));
+      }
+      const selected = this.state.prebattle?.selectedOfficerIds ?? [];
+      if (!selected.includes(command.commanderId)) {
+        await this.click(`staging-officer-check-${command.commanderId}`);
+        const updateSelection = { type: 'updatePrebattle', selectedOfficerIds: [...selected, command.commanderId], commanderId: this.state.prebattle.commanderId ?? command.commanderId };
+        this.record(updateSelection, dispatchCommand(this.state, updateSelection));
+      }
+      if (this.state.prebattle.commanderId !== command.commanderId) {
+        await this.click(`staging-commander-${command.commanderId}`);
+        const updateCommander = { type: 'updatePrebattle', selectedOfficerIds: this.state.prebattle.selectedOfficerIds, commanderId: command.commanderId };
+        this.record(updateCommander, dispatchCommand(this.state, updateCommander));
+      }
+      if (command.troops !== undefined) {
+        const allocations = { ...this.state.prebattle.troopAllocations, [command.commanderId]: command.troops };
+        await this.page.locator(`[data-testid="staging-officer-${command.commanderId}"] input[type="number"]`).fill(String(command.troops));
+        const update = { type: 'updatePrebattle', commanderId: command.commanderId, selectedOfficerIds: this.state.prebattle.selectedOfficerIds, troopAllocations: allocations };
+        this.record(update, dispatchCommand(this.state, update));
+      }
+      await this.click('staging-confirm');
+      const confirm = { type: 'confirmPrebattle' };
+      this.record(confirm, dispatchCommand(this.state, confirm));
+      this.commandClicks++;
+      await this.checkpoint();
+      return [];
+    }
     await this.click(id);
     this.commandClicks++;
     const transition = dispatchCommand(this.state, command);
@@ -174,6 +234,7 @@ class Game {
   simulateAi(scope) {
     const phase = this.state.phase;
     for (let limit = 0; limit < 1500; limit++) {
+      if (this.state.phase === 'prebattle' && this.state.prebattle?.controllingFactionId === this.playerFactionId) return;
       const hidden = this.hiddenBattle();
       if (this.state.ended || (!hidden && (this.activeFaction === this.playerFactionId || this.state.battle?.pendingDuel))) return;
       const result = stepAiOnce(this.state);
@@ -186,7 +247,9 @@ class Game {
 
   async ai(scope = 'turn') {
     assert.notEqual(this.activeFaction, this.playerFactionId);
-    await this.click(`action-ai-${scope === 'all' ? 'skip-all' : scope}`);
+    const actionId = `action-ai-${scope === 'all' ? 'skip-all' : scope}`;
+    if (!(await this.get(actionId).isVisible().catch(() => false)) && !this.state.battle) await this.openAction('intel', 'auto-ai');
+    await this.click(actionId);
     this.commandClicks++;
     this.simulateAi(scope);
     await this.checkpoint();
@@ -220,18 +283,20 @@ class Game {
 
   async domestic(type, id, extra = {}, cityId = 'city-001') {
     await this.city(cityId);
+    const slugs = { developFarm: 'develop-farm', developCommerce: 'develop-commerce', pacifyCity: 'pacify-city', buildDefense: 'build-defense', searchCity: 'search-city', recruitOfficer: 'recruit-officer', rewardOfficer: 'reward-officer', moveOfficer: 'move-officer', transferEquipment: 'transfer-equipment', undoLastCommand: 'undo' };
+    if (slugs[type]) await this.openAction(type === 'searchCity' || type === 'recruitOfficer' || type === 'rewardOfficer' || type === 'moveOfficer' || type === 'transferEquipment' ? 'personnel' : 'domestic', slugs[type]);
     await this.command(`action-${id}`, { type, factionId: this.playerFactionId, cityId, ...extra });
   }
 
   async expeditionForm(sourceCityId, targetCityId, commanderId, troops) {
+    if (this.state.phase === 'prebattle') return { type: 'dispatchExpedition', factionId: this.playerFactionId, sourceCityId, targetCityId, commanderId, ...(troops === undefined ? {} : { troops }) };
     await this.city(sourceCityId);
-    await this.select('input-target-city', targetCityId);
-    await this.select('input-officer', commanderId);
-    await this.fill('input-amount', troops ?? '');
+    await this.openAction('military', 'expedition');
+    await this.select('expedition-target', targetCityId);
     return { type: 'dispatchExpedition', factionId: this.playerFactionId, sourceCityId, targetCityId, commanderId, ...(troops === undefined ? {} : { troops }) };
   }
 
-  async expedition(...args) { await this.command('action-dispatch-expedition', await this.expeditionForm(...args)); }
+  async expedition(...args) { await this.command('btn-open-formation', await this.expeditionForm(...args)); }
   end() { return this.command('action-end-turn', { type: 'endFactionTurn', factionId: this.playerFactionId }); }
   battleEnd() { return this.command('battle-action-end-turn', { type: 'battleEndTurn' }); }
   retreat() { return this.command('battle-action-retreat', { type: 'battleRetreat' }); }

@@ -85,17 +85,7 @@ test(`ingame codex secrecy and formation controls (${browser})`, async (t) => {
     await game.get('officer-detail-card').waitFor({ state: 'hidden' });
     await game.click('roster-officer-officer-022');
     await game.click('officer-detail-close');
-    await game.click('dock-military');
-    await game.select('input-target-city', 'city-012');
-    await game.select('input-officer', 'officer-022');
-    await game.fill('input-amount', '100');
-    const available = game.state.officers.filter((officer) => officer.cityId === 'city-009' && officer.troops > 0).slice(0, 2);
-    await game.click('btn-open-formation');
-    const expedition = { type: 'openPrebattle', factionId: game.playerFactionId, sourceCityId: 'city-009', targetCityId: 'city-012', commanderId: 'officer-022', officerIds: available.map(({ id }) => id), supplyFood: 100 };
-    const opened = dispatchCommand(game.state, expedition); assert.equal(opened.outcome, 'applied'); game.state = opened.state; game.eventLog.push(...opened.eventLog);
-    const confirmed = dispatchCommand(game.state, { type: 'confirmPrebattle' }); assert.equal(confirmed.outcome, 'applied'); game.state = confirmed.state; game.eventLog.push(...confirmed.eventLog);
-    if (await game.attr('prebattle-staging', 'data-mode') === 'active') await game.click('staging-confirm');
-    else await game.click('staging-defend');
+    await game.expedition('city-009', 'city-012', 'officer-022', 100);
     assert.ok(game.state.battle, 'expedition should enter a battle');
     const unitBox = await game.page.locator('.battle-unit-strip').boundingBox();
     assert.ok(unitBox && unitBox.height >= 27, `unit strip height: ${JSON.stringify(unitBox)}`);

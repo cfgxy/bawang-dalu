@@ -107,7 +107,7 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
       <div className="dock-end" data-testid="end-turn"><button type="button" data-testid="action-end-turn" disabled={Boolean(ending) || state.phase === 'prebattle'} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button></div>
     </nav>
   </>} panel={<>
-    {!prebattlePending && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} onClose={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }} onOpenDashboard={onOpenDashboard} onOpenCodex={onOpenCodex} restoredTarget={restoredTarget} onConsumeRestoredTarget={onConsumeRestoredTarget} />}
+    {!prebattlePending && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} cityCardCollapsed={cityCardCollapsed} onToggleCityCard={() => setCityCardCollapsed((value) => !value)} onClose={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }} onOpenDashboard={onOpenDashboard} onOpenCodex={onOpenCodex} restoredTarget={restoredTarget} onConsumeRestoredTarget={onConsumeRestoredTarget} />}
   </>} panelOpen={activeDock !== null} activeDock={activeDock} cityCardCollapsed={cityCardCollapsed} />;
 }
 

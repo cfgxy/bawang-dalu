@@ -36,8 +36,8 @@
   .shell:not(:has(.tactical-art)) > .hud.is-collapsed { justify-self: end; width: auto; height: 34px; min-height: 34px; max-height: 34px; }
   .shell:not(:has(.tactical-art)) > .hud.is-collapsed > :not(.hud-expand) { display: none; }
   .shell:not(:has(.tactical-art)) > .hud.is-collapsed .hud-expand { display: block; min-height: 28px; }
-  .shell:not(:has(.tactical-art)) .inspector { top: 52px; right: auto; bottom: auto; left: 8px; width: min(216px, calc(100vw - 16px)); max-height: min(24vh, 165px); overflow: auto; }
-  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) > :not(.city-overview):not(.city-card-expand) { display: none; }
+  .shell:not(:has(.tactical-art)) .inspector { top: 52px; right: auto; bottom: auto; left: 8px; width: min(216px, calc(100vw - 16px)); max-height: min(24vh, 165px); padding: 4px; overflow: auto; }
+  .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) > :not(.city-overview):not(.city-card):not(.city-card-expand) { display: none; }
   .shell:not(:has(.tactical-art)) .inspector[data-city-collapsed="true"] { right: auto; bottom: auto; display: block; width: fit-content; max-width: 120px; min-width: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
   .shell:not(:has(.tactical-art)) .inspector[data-city-collapsed="true"] > :not(.city-card-expand) { display: none; }
   .shell:not(:has(.tactical-art)) .inspector[data-city-collapsed="true"] .city-overview, .shell:not(:has(.tactical-art)) .inspector:not([data-open="true"]) .city-roster { display: none; }

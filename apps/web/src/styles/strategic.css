@@ -77,7 +77,7 @@
 .inspector-sticky-header strong, .inspector h2, .inspector h3, .emblem-label > div { min-width: 0; overflow-wrap: anywhere; }
 .inspector-sticky-header .drawer-close, .drawer-close, .officer-detail-close, .formation-heading button, .officer-detail > .panel-heading > button, .hud-actions button, .city-card-expand { white-space: nowrap; flex: 0 0 auto; }
 .strategic-submenu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; min-width: 0; }
-.strategic-submenu [data-testid="military-prebattle-note"] { grid-column: 1 / -1; margin: 0; }
+.strategic-submenu [data-testid="military-prebattle-note"] { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
 .strategic-submenu button { min-height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strategic-action-footer { min-height: 48px; display: grid; align-items: center; padding-top: 4px; border-top: 1px solid var(--bronze); }
 .strategic-action-footer > button { min-height: 44px; }
@@ -134,3 +134,7 @@
 .duel-side { display: grid; justify-items: center; gap: 4px; padding: 6px; border: 1px solid var(--bronze); border-radius: 4px; }
 .duel-meter { display: flex; align-items: center; gap: 5px; width: 100%; }
 .duel-meter progress { flex: 1; min-width: 0; }
+.city-card { min-width: 0; max-width: 100%; }
+.city-card h2 { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
+.city-card [aria-label="驻城将领"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+.city-card .roster-chip { min-height: 26px; padding: 2px 4px; font-size: 11px; }
