@@ -188,7 +188,10 @@ function buildExpeditionUnits(next: State, command: Extract<Command, { type: 'di
     officer.status = 'on-expedition'; officer.cityId = null; officer.expeditionUnitId = unitId;
     units.push({ id: unitId, officerId: officer.id, factionId: officer.factionId, x: 7, y: Math.min(5, index + 1), troops: officer.troops, woundedTroops: 0, killedTroops: 0, stamina: officer.stamina, acted: false, statusEffects: [] });
   });
-  if (!defenders.length && target.garrison > 0) units.push({ id: 'unit-neutral', officerId: null, factionId: target.factionId, x: 7, y: 3, troops: target.garrison, woundedTroops: 0, killedTroops: 0, stamina: 100, acted: false, statusEffects: [] });
+  if (!defenders.length && target.garrison > 0) {
+    units.push({ id: 'unit-neutral', officerId: null, factionId: target.factionId, x: 7, y: 3, troops: target.garrison, woundedTroops: 0, killedTroops: 0, stamina: 100, acted: false, statusEffects: [] });
+    target.garrison = 0;
+  }
   for (const unit of units) {
     unit.initialTroops = unit.troops; unit.maxTroops = unit.troops; unit.eliminated = false;
     unit.morale = unit.officerId ? next.officers.find((officer) => officer.id === unit.officerId)?.morale ?? 80 : 80;
@@ -245,13 +248,23 @@ function createExpeditionBattle(state: State, next: State, command: Extract<Comm
   next.battle = { id: `battle-${next.step + 1}`, type: target.defense > 0 ? 'siege' : 'field', ...sides,
     commanderIds: { [command.factionId]: command.commanderId, ...(target.factionId && defenders[0] ? { [target.factionId]: defenders[0].id } : {}) },
     activeFactionId: command.factionId, round: 1, turnLimit: 30, gateDefense,
-    maxGateHp: gateDefense, width: 9, height: 7, mapTemplate: battleMap.template, attackerSupply: supply,
+    maxGateHp: gateDefense, width: 9, height: 7, mapTemplate: battleMap.template, attackerSupply: supply, attackerSupplyInitial: supply,
     ...(defenderSupply !== undefined ? { defenderSupply, defenderSupplyInitial: defenderSupply, defenderFoodConsumed: 0 } : {}),
     attackerStarveRounds: 0, defenderStarveRounds: 0, tiles, units, pendingDuel: null, activeDuel: null,
     gates: battleMap.gates.map((gate) => ({ ...gate })), attackerCamp: { ...battleMap.attackerCamp }, defenderCamp: { ...battleMap.defenderCamp }, duelDeclinedFactions: [],
     attackerInitialTroops: troops, defenderInitialTroops: defenderTroops,
     formations: { [command.factionId]: command.formation ?? 'fish', ...(target.factionId ? { [target.factionId]: 'fish' as const } : {}) }, formationChangedSides: [], traitTriggers: Object.fromEntries(units.filter((unit) => unit.officerId).map((unit) => [unit.officerId!, []])) };
   const windRoll = drawUint32(next.prng); next.prng = windRoll.next; initializeV3FireBattle(next.battle, windRoll.value);
+  const targetVault = next.cities.find((city) => city.id === target.id)!;
+  next.battle.economyLedger = { preTotal: {
+    troops: next.battle.units.reduce((sum, unit) => sum + unit.troops, 0) + targetVault.garrison,
+    gold: targetVault.gold,
+    food: supply + targetVault.food,
+  }, cityVault: { troops: targetVault.garrison + next.battle.units.filter((unit) => unit.factionId !== command.factionId).reduce((sum, unit) => sum + unit.troops, 0), gold: targetVault.gold, food: targetVault.food },
+  carried: { troops: next.battle.units.filter((unit) => unit.factionId === command.factionId).reduce((sum, unit) => sum + unit.troops, 0), gold: 0, food: supply },
+  inBattleConsumed: { troops: 0, gold: 0, food: 0 }, winnerRecoveredWounded: { troops: 0, gold: 0, food: 0 },
+  spoils: { troops: 0, gold: 0, food: 0 }, escapeLoss: { troops: 0, gold: 0, food: 0 },
+  postWinner: { troops: 0, gold: 0, food: 0 }, postLoserRetreated: { troops: 0, gold: 0, food: 0 }, conserved: false };
   applyBattleOpeningTraits(state, next);
   return sides;
 }
@@ -886,7 +899,16 @@ export function findConnectedFriendlyRetreatCities(state: State, factionId: stri
 
 function zeroLedger(): BattleEconomyLedger {
   const z = () => ({ troops: 0, gold: 0, food: 0 });
-  return { preTotal: z(), inBattleConsumed: z(), winnerRecoveredWounded: z(), spoils: z(), escapeLoss: z(), postWinner: z(), postLoserRetreated: z(), conserved: true };
+  return { preTotal: z(), cityVault: z(), carried: z(), inBattleConsumed: z(), winnerRecoveredWounded: z(), spoils: z(), escapeLoss: z(), postWinner: z(), postLoserRetreated: z(), conserved: true };
+}
+function closePrebattleLedger(ledger: BattleEconomyLedger): BattleEconomyLedger {
+  const closed = JSON.parse(JSON.stringify(ledger)) as BattleEconomyLedger;
+  closed.postWinner = { ...closed.preTotal };
+  closed.postLoserRetreated = { troops: 0, gold: 0, food: 0 };
+  closed.escapeLoss = { troops: 0, gold: 0, food: 0 };
+  closed.inBattleConsumed = { troops: 0, gold: 0, food: 0 };
+  closed.conserved = (['troops', 'gold', 'food'] as const).every((resource) => closed.postWinner[resource] === closed.preTotal[resource]);
+  return closed;
 }
 function openPrebattle(state: State, command: Extract<Command, { type: 'openPrebattle' }>): Transition {
   if (state.phase !== 'strategic') return illegal(state, '当前无法进入战前准备');
@@ -899,6 +921,13 @@ function openPrebattle(state: State, command: Extract<Command, { type: 'openPreb
     selectedOfficerIds: [...new Set(command.officerIds ?? [command.commanderId])], commanderId: command.commanderId, troopAllocations: {}, troopTypes: {},
     carriedGold: 0, supplyFood: command.supplyFood ?? 0, positions: {}, retreatCandidates: candidates, isIsolatedCity: candidates.length === 0,
     excludedOfficerIds: [], ledger: zeroLedger(), priorBattleSnapshot: null, openedState: JSON.parse(JSON.stringify(state)), expedition: { ...command } };
+  p.ledger.preTotal = {
+    troops: source.garrison + state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === source.id).reduce((sum, officer) => sum + officer.troops, 0)
+      + target.garrison + state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === target.id).reduce((sum, officer) => sum + officer.troops, 0),
+    gold: source.gold + target.gold, food: source.food + target.food,
+  };
+  p.ledger.cityVault = { troops: source.garrison + target.garrison, gold: source.gold + target.gold, food: source.food + target.food };
+  p.ledger.postWinner = { ...p.ledger.preTotal };
   next.prebattle = p; next.phase = 'prebattle'; next.battle = null; next.undoState = null;
   return applied(state, next, [event(state, 'event-prebattle-opened', { mode, sourceCityId: source.id, targetCityId: target.id })]);
 }
@@ -948,14 +977,63 @@ function prebattleCommand(state: State, command: Command): Transition {
     const targetCityId = command.targetCityId ?? prep.retreatCandidates[0];
     if (!targetCityId || !prep.retreatCandidates.includes(targetCityId)) return illegal(state, '目标不在连通撤退城池内');
     const next = strategicDraft(state); next.phase = 'strategic'; next.prebattle = null;
-    return applied(state, next, [event(state, 'event-prebattle-retreated', { targetCityId })]);
+    const ledger = closePrebattleLedger(prep.ledger);
+    return applied(state, next, [event(state, 'event-prebattle-retreated', { targetCityId, ledger }), event(state, 'event-battle-settled', { outcome: 'retreat-prebattle', ledger })]);
   }
   if (command.type === 'surrenderPrebattle') {
-    const next = strategicDraft(state), target = cityFor(next, prep.targetCityId)!; target.factionId = prep.attackerFactionId;
+    const next = strategicDraft(state), target = cityFor(next, prep.targetCityId)!;
+    const surrenderedFactionId = target.factionId;
+    for (const officerId of target.stationedOfficers) {
+      const officer = next.officers.find((item) => item.id === officerId);
+      if (!officer || officer.factionId !== surrenderedFactionId) continue;
+      officer.status = 'captured'; officer.captorFactionId = prep.attackerFactionId; officer.cityId = null; officer.expeditionUnitId = null;
+    }
+    target.stationedOfficers = [];
+    target.factionId = prep.attackerFactionId;
     next.phase = 'strategic'; next.prebattle = null;
-    return applied(state, next, [event(state, 'event-prebattle-surrendered', { targetCityId: target.id, factionId: prep.attackerFactionId })]);
+    const ledger = closePrebattleLedger(prep.ledger);
+    return applied(state, next, [event(state, 'event-prebattle-surrendered', { targetCityId: target.id, factionId: prep.attackerFactionId, surrenderedFactionId, ledger }), event(state, 'event-battle-settled', { outcome: 'surrender-prebattle', ledger })]);
   }
   if (command.type === 'confirmPrebattle') {
+    if (prep.mode === 'wave' && prep.priorBattleSnapshot) {
+      const next = strategicDraft(state);
+      const battle = JSON.parse(JSON.stringify(prep.priorBattleSnapshot)) as NonNullable<State['battle']>;
+      const target = cityFor(next, prep.targetCityId);
+      if (!target || target.food <= 0) return illegal(state, '守城粮草不足');
+      const reserveIds = prep.selectedOfficerIds.filter((id) => !prep.excludedOfficerIds.includes(id));
+      if (!reserveIds.length && target.garrison <= 0) return illegal(state, '没有可用守军');
+      const reserved = new Set(battle.units.filter((unit) => unit.troops > 0 && !unit.eliminated).map((unit) => `${unit.x},${unit.y}`));
+      for (const [index, officerId] of reserveIds.entries()) {
+        const officer = next.officers.find((item) => item.id === officerId);
+        if (!officer || officer.status !== 'stationed' || officer.cityId !== target.id || officer.troops <= 0) continue;
+        target.stationedOfficers = target.stationedOfficers.filter((id) => id !== officerId);
+        const old = battle.units.filter((unit) => unit.factionId === prep.defenderFactionId && unit.eliminated)[index];
+        const fallback = battle.tiles.filter((tile) => tile.terrain !== 'wall' && tile.terrain !== 'water')
+          .sort((a, b) => b.x - a.x || a.y - b.y).find((tile) => !reserved.has(`${tile.x},${tile.y}`));
+        officer.status = 'on-expedition'; officer.cityId = null; officer.expeditionUnitId = `wave-${prep.waveIndex}-${officer.id}`;
+        const amount = prep.troopAllocations[officerId] ?? officer.troops;
+        if (battle.economyLedger) { battle.economyLedger.preTotal.troops += amount; battle.economyLedger.cityVault.troops += amount; }
+        const position = old && !reserved.has(`${old.x},${old.y}`) ? old : fallback;
+        if (!position) return illegal(state, '没有可用守军位置');
+        const unit: BattleUnit = { id: officer.expeditionUnitId, officerId, factionId: prep.defenderFactionId, x: position.x, y: position.y,
+          troops: amount, initialTroops: amount, maxTroops: officer.troopLimit, woundedTroops: 0, killedTroops: 0, stamina: officer.stamina, acted: false, statusEffects: [],
+          weaponDurability: 0, maxDurability: 0, healingItems: 2, maxHealingItems: 2 };
+        battle.units.push(unit);
+        reserved.add(`${position.x},${position.y}`);
+      }
+      if (!battle.units.some((unit) => unit.factionId === prep.defenderFactionId && unit.troops > 0) && target.garrison > 0) {
+        const amount = target.garrison; target.garrison = 0;
+        battle.units.push({ id: `wave-${prep.waveIndex}-garrison`, officerId: null, factionId: prep.defenderFactionId, x: 7, y: 3,
+          troops: amount, initialTroops: amount, maxTroops: amount, woundedTroops: 0, killedTroops: 0, stamina: 100, acted: false, statusEffects: [],
+          weaponDurability: 0, maxDurability: 0, healingItems: 0, maxHealingItems: 0 });
+      }
+      battle.activeFactionId = prep.attackerFactionId;
+      battle.waveIndex = prep.waveIndex;
+      battle.defenderInitialTroops = battle.units.filter((unit) => unit.factionId === prep.defenderFactionId).reduce((sum, unit) => sum + unit.troops, 0);
+      battle.attackerCarriedGold = prep.carriedGold; battle.attackerSupply = prep.supplyFood;
+      next.battle = battle; next.phase = 'battle'; next.prebattle = null;
+      return applied(state, next, [event(state, 'event-siege-wave-started', { waveIndex: prep.waveIndex, defenderUnitIds: reserveIds })]);
+    }
     if (!prep.expedition) return illegal(state, 'missing expedition');
     if (prep.selectedOfficerIds.length > 5) return illegal(state, '最多出阵 5 人');
     const staged = strategicDraft(state); staged.phase = 'strategic'; staged.prebattle = null; staged.battle = prep.priorBattleSnapshot;
@@ -967,6 +1045,7 @@ function prebattleCommand(state: State, command: Command): Transition {
     if (result.outcome !== 'applied' || !result.state.battle) return result;
     const battle = result.state.battle;
     battle.attackerCarriedGold = prep.carriedGold;
+    if (battle.economyLedger) { battle.economyLedger.preTotal.gold += prep.carriedGold; battle.economyLedger.carried.gold += prep.carriedGold; }
     const reserved = new Set(battle.units.filter((unit) => unit.troops > 0).map((unit) => `${unit.x},${unit.y}`));
     const slots = prep.mode === 'active' ? ['front', 'main', 'rear'] : ['gate', 'inner', 'flank'];
     const candidates = (slot: string) => battle.tiles.filter((tile) => tile.terrain !== 'wall' && tile.terrain !== 'water' && tile.terrain !== 'gate')

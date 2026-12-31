@@ -360,6 +360,21 @@ function adjacentFriendlyCity(state: State, cityId: string, factionId: string | 
   const id = [...distance].filter(([candidate]) => candidate !== cityId).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))[0]?.[0];
   return state.cities.find((city) => city.id === id);
 }
+function connectedFriendlyRoute(state: State, fromCityId: string, targetCityId: string, factionId: string | null) {
+  if (!factionId || state.cities.find((city) => city.id === targetCityId)?.factionId !== factionId) return false;
+  const seen = new Set([fromCityId]), queue = [fromCityId];
+  while (queue.length) {
+    const currentId = queue.shift()!, current = state.cities.find((city) => city.id === currentId);
+    for (const edgeId of current?.edges ?? []) {
+      const edge = state.edges.find((item) => item.id === edgeId);
+      const otherId = edge?.from === currentId ? edge.to : edge?.to === currentId ? edge.from : undefined;
+      if (!otherId || seen.has(otherId) || otherId !== fromCityId && state.cities.find((city) => city.id === otherId)?.factionId !== factionId) continue;
+      if (otherId === targetCityId) return true;
+      seen.add(otherId); queue.push(otherId);
+    }
+  }
+  return fromCityId === targetCityId;
+}
 
 function awardBattleExperience(state: State, battle: Battle, attackerWon: boolean, events: SimEvent[]) {
   const thresholds = [100, 200, 350, 500];
@@ -423,10 +438,19 @@ function resolveBattleDeaths(state: State, battle: Battle, events: SimEvent[]) {
 }
 
 function settleCityAndOfficerPlacement(state: State, battle: Battle, target: City, source: City, attackerWon: boolean,
-  defenderRetreatId: string | undefined, events: SimEvent[]) {
+  defenderRetreatId: string | undefined, events: SimEvent[], attackerRetreatId?: string) {
   // Remove all battle officers from old rosters first, then rebuild reciprocal city assignments.
   const attackers = battle.units.filter((item) => item.factionId === battle.attackerFactionId);
   const defenders = battle.units.filter((item) => item.factionId !== battle.attackerFactionId);
+  const creditGarrison = (preferred: City, factionId: string | null, amount: number) => {
+    let remaining = Math.max(0, amount);
+    const recipients = [preferred, ...state.cities.filter((city) => city.id !== preferred.id && city.factionId === factionId)];
+    for (const city of recipients) {
+      const credited = Math.min(remaining, Math.max(0, 10000 - city.garrison));
+      city.garrison += credited; remaining -= credited;
+      if (remaining <= 0) break;
+    }
+  };
   const moveOfficer = (unit: BattleUnit, cityId: string | null, status: Officer['status']) => {
     if (!unit.officerId) return;
     const officer = state.officers.find((item) => item.id === unit.officerId); if (!officer) return;
@@ -442,9 +466,15 @@ function settleCityAndOfficerPlacement(state: State, battle: Battle, target: Cit
     if (officer.status === 'captured') events.push(event(state, 'event-prisoner-captured', { officerId: officer.id, factionId: officer.captorFactionId, cityId: target.id }));
     if (officer.status === 'inactive') officer.factionId = null;
     officer.cityId = cityId; officer.expeditionUnitId = null;
-    officer.troops = Math.max(0, unit.troops); officer.stamina = Math.max(0, unit.stamina); officer.statusEffects = [];
+    const winnerFactionId = attackerWon ? battle.attackerFactionId : battle.defenderFactionId;
+    const victorious = unit.factionId === winnerFactionId && unit.troops > 0 && !unit.eliminated;
+    const recoveredTroops = victorious ? Math.max(0, unit.troops + unit.woundedTroops) : Math.max(0, unit.troops);
+    const carryCap = officerCarryCap(officer);
+    const overflow = victorious ? Math.max(0, recoveredTroops - carryCap) : 0;
+    officer.troops = Math.min(carryCap, recoveredTroops); officer.stamina = Math.max(0, unit.stamina); officer.statusEffects = [];
     if (cityId) {
       const city = state.cities.find((item) => item.id === cityId);
+      if (city && overflow) creditGarrison(city, officer.factionId, overflow);
       if (city && !city.stationedOfficers.includes(officer.id)) city.stationedOfficers.push(officer.id);
     }
   };
@@ -477,32 +507,81 @@ function settleCityAndOfficerPlacement(state: State, battle: Battle, target: Cit
     }
   } else {
     for (const unit of attackers) {
-      applyBattleLoss(unit, Math.ceil(unit.troops * .15), 'attrition');
-      if (source.factionId === battle.attackerFactionId) moveOfficer(unit, source.id, 'stationed');
+      if (!attackerRetreatId) applyBattleLoss(unit, Math.ceil(unit.troops * .15), 'attrition');
+      if (source.factionId === battle.attackerFactionId) moveOfficer(unit, attackerRetreatId ?? source.id, 'stationed');
       else moveOfficer(unit, null, 'captured');
     }
     for (const unit of defenders) if (unit.officerId) moveOfficer(unit, target.id, 'stationed');
     const neutral = defenders.find((item) => item.officerId === null);
-    if (neutral) target.garrison = Math.max(0, neutral.troops);
+    if (neutral) target.garrison = Math.max(0, neutral.troops + (!neutral.eliminated ? neutral.woundedTroops : 0));
   }
   if (!attackerWon) source.garrison = Math.max(0, source.garrison);
   return { attackers, defenders };
 }
 
-function settle(state: State, attackerWon: boolean, defenderRetreatId?: string): { state: State; events: SimEvent[] } {
+function settle(state: State, attackerWon: boolean, defenderRetreatId?: string, attackerRetreatId?: string): { state: State; events: SimEvent[] } {
   const battle = state.battle;
   if (!battle) return { state, events: [] };
   const target = state.cities.find((city) => city.id === battle.targetCityId);
   const source = state.cities.find((city) => city.id === battle.sourceCityId);
   if (!target || !source) return { state, events: [] };
+  const creditGarrison = (preferred: City, factionId: string | null, amount: number) => {
+    let remaining = Math.max(0, amount);
+    const recipients = [preferred, ...state.cities.filter((city) => city.id !== preferred.id && city.factionId === factionId)];
+    for (const city of recipients) {
+      const credited = Math.min(remaining, Math.max(0, 10000 - city.garrison));
+      city.garrison += credited; remaining -= credited;
+      if (remaining <= 0) break;
+    }
+  };
+  const targetFoodBeforeSettlement = target.food;
   // Defender rations belong to the target city even when its side wins; burn losses already reduced this stock.
   if (battle.defenderSupplyInitial !== undefined) {
     target.food = Math.max(0, target.food - Math.max(0, battle.defenderFoodConsumed ?? 0));
   }
-  source.gold += battle.attackerCarriedGold ?? 0;
+  if (attackerWon) {
+    source.gold += battle.attackerCarriedGold ?? 0;
+    source.food += battle.attackerSupply ?? 0;
+  }
   const attackers = battle.units.filter((item) => item.factionId === battle.attackerFactionId);
   const defenders = battle.units.filter((item) => item.factionId !== battle.attackerFactionId);
   const remaining = (units: BattleUnit[]) => units.reduce((sum, unit) => sum + Math.max(0, unit.troops), 0);
+  const ledger = battle.economyLedger ?? {
+    preTotal: { troops: battle.units.reduce((sum, unit) => sum + (unit.initialTroops ?? unit.troops), 0) + target.garrison,
+      gold: target.gold + (battle.attackerCarriedGold ?? 0), food: targetFoodBeforeSettlement + (battle.attackerSupplyInitial ?? battle.attackerSupply ?? 0) },
+    cityVault: { troops: target.garrison, gold: target.gold, food: targetFoodBeforeSettlement },
+    carried: { troops: battle.units.reduce((sum, unit) => sum + (unit.initialTroops ?? unit.troops), 0), gold: battle.attackerCarriedGold ?? 0, food: battle.attackerSupplyInitial ?? battle.attackerSupply ?? 0 },
+    inBattleConsumed: { troops: 0, gold: 0, food: 0 }, winnerRecoveredWounded: { troops: 0, gold: 0, food: 0 }, spoils: { troops: 0, gold: 0, food: 0 },
+    escapeLoss: { troops: 0, gold: 0, food: 0 }, postWinner: { troops: 0, gold: 0, food: 0 }, postLoserRetreated: { troops: 0, gold: 0, food: 0 }, conserved: false,
+  };
+  const winners = attackerWon ? attackers : defenders;
+  const losers = attackerWon ? defenders : attackers;
+  const garrisonSpoils = attackerWon ? target.garrison : 0;
+  const neutralSpoilsTroops = attackerWon ? defenders.filter((unit) => !unit.officerId).reduce((sum, unit) => sum + unit.troops, 0) : 0;
+  const winnerWounded = winners.filter((unit) => unit.troops > 0 && !unit.eliminated).reduce((sum, unit) => sum + unit.woundedTroops, 0);
+  const capturedLoserWounded = losers.filter((unit) => unit.fate === 'captured').reduce((sum, unit) => sum + unit.woundedTroops, 0);
+  const neutralSpoilsWounded = attackerWon ? defenders.filter((unit) => !unit.officerId).reduce((sum, unit) => sum + unit.woundedTroops, 0) : 0;
+  const escapedLoserWounded = battle.units.reduce((sum, unit) => sum + unit.woundedTroops, 0) - winnerWounded - capturedLoserWounded - neutralSpoilsWounded;
+  const attackerFoodSpent = Math.max(0, (battle.attackerSupplyInitial ?? battle.attackerSupply ?? 0) - (battle.attackerSupply ?? 0));
+  const defenderFoodSpent = Math.max(0, battle.defenderFoodConsumed ?? 0);
+  ledger.inBattleConsumed = { troops: battle.units.reduce((sum, unit) => sum + unit.killedTroops, 0), gold: 0, food: attackerFoodSpent + defenderFoodSpent };
+  ledger.winnerRecoveredWounded = { troops: winnerWounded, gold: 0, food: 0 };
+  ledger.spoils = attackerWon ? { troops: target.garrison + neutralSpoilsTroops + neutralSpoilsWounded + capturedLoserWounded, gold: target.gold, food: target.food }
+    : { troops: capturedLoserWounded, gold: 0, food: 0 };
+  ledger.postWinner = {
+    troops: winners.reduce((sum, unit) => sum + unit.troops + (unit.troops > 0 && !unit.eliminated ? unit.woundedTroops : 0), 0) + target.garrison + capturedLoserWounded + neutralSpoilsTroops + neutralSpoilsWounded,
+    gold: target.gold + (attackerWon ? (battle.attackerCarriedGold ?? 0) : 0),
+    food: targetFoodBeforeSettlement - defenderFoodSpent + (attackerWon ? (battle.attackerSupply ?? 0) : 0),
+  };
+  ledger.postLoserRetreated = { troops: losers.filter((unit) => unit.officerId && unit.fate !== 'captured').reduce((sum, unit) => sum + unit.troops, 0), gold: 0, food: 0 };
+  ledger.escapeLoss = {
+    troops: escapedLoserWounded,
+    gold: attackerWon ? 0 : (battle.attackerCarriedGold ?? 0),
+    food: attackerWon ? 0 : (battle.attackerSupply ?? 0),
+  };
+  ledger.conserved = (['troops', 'gold', 'food'] as const).every((resource) => ledger.postWinner[resource] + ledger.postLoserRetreated[resource]
+    + ledger.escapeLoss[resource] + ledger.inBattleConsumed[resource] === ledger.preTotal[resource]);
+  battle.economyLedger = ledger;
   const events: SimEvent[] = [event(state, 'event-battle-settlement', {
     attackerWon, attackerFactionId: battle.attackerFactionId, defenderFactionId: battle.defenderFactionId,
     sourceCityId: source.id, targetCityId: target.id, battleType: battle.type,
@@ -511,11 +590,15 @@ function settle(state: State, attackerWon: boolean, defenderRetreatId?: string):
     woundedAtEnd: battle.units.reduce((sum, unit) => sum + unit.woundedTroops, 0),
     killedAtEnd: battle.units.reduce((sum, unit) => sum + unit.killedTroops, 0),
     gateDefenseRemaining: battle.gateDefense,
+    ledger: JSON.parse(JSON.stringify(ledger)),
   })];
   // Keep settlement ordering stable: ownership, XP, loot, deaths, then faction elimination checks.
-  settleCityAndOfficerPlacement(state, battle, target, source, attackerWon, defenderRetreatId, events);
+  settleCityAndOfficerPlacement(state, battle, target, source, attackerWon, defenderRetreatId, events, attackerRetreatId);
+  creditGarrison(target, attackerWon ? battle.attackerFactionId : battle.defenderFactionId,
+    garrisonSpoils + neutralSpoilsTroops + neutralSpoilsWounded + capturedLoserWounded);
   events[0]!.woundedAtEnd = battle.units.reduce((sum, unit) => sum + unit.woundedTroops, 0);
   events[0]!.killedAtEnd = battle.units.reduce((sum, unit) => sum + unit.killedTroops, 0);
+  events.push(event(state, 'event-battle-settled', { attackerWon, ledger: JSON.parse(JSON.stringify(ledger)) }));
   awardBattleExperience(state, battle, attackerWon, events);
   if (attackerWon) lootCapturedCityEquipment(state, battle, target, defenders, events);
   resolveBattleDeaths(state, battle, events);
@@ -539,6 +622,32 @@ export function maybeSettle(state: State): { settled: boolean; events: SimEvent[
   const gateBroken = !battle.gates?.length || battle.gates.some((gate) => gate.gateHp === 0);
   const attackerWon = defendersRemaining === 0 || attackerInCamp && gateBroken;
   const defenderWon = attackersRemaining === 0 || defenderInCamp;
+  // A defeated siege wave is followed by the next reserve garrison while the
+  // attackers are still alive. Keep the live battle snapshot as the carry-over.
+  if (battle.type === 'siege' && defendersRemaining === 0 && attackersRemaining > 0
+    && battle.defenderFactionId) {
+    const target = state.cities.find((city) => city.id === battle.targetCityId);
+    const excludedOfficerIds = battle.units.filter((unit) => unit.factionId === battle.defenderFactionId && unit.officerId)
+      .map((unit) => unit.officerId!);
+    const reserves = target?.stationedOfficers.map((id) => state.officers.find((officer) => officer.id === id))
+      .filter((officer) => officer?.status === 'stationed' && officer.troops > 0 && !excludedOfficerIds.includes(officer.id)) ?? [];
+    if (target && target.food > 0 && reserves.some(Boolean)) {
+      const prep = {
+        mode: 'wave' as const, controllingFactionId: battle.defenderFactionId,
+        attackerFactionId: battle.attackerFactionId, defenderFactionId: battle.defenderFactionId,
+        sourceCityId: battle.sourceCityId, targetCityId: battle.targetCityId, waveIndex: (battle.waveIndex ?? 1) + 1,
+        selectedOfficerIds: reserves.filter((officer): officer is NonNullable<typeof officer> => Boolean(officer)).slice(0, 5).map((officer) => officer.id),
+        commanderId: reserves[0]?.id ?? null, troopAllocations: {}, troopTypes: {}, carriedGold: battle.attackerCarriedGold ?? 0,
+        supplyFood: battle.attackerSupply ?? 0, positions: {}, retreatCandidates: [], isIsolatedCity: true,
+        excludedOfficerIds: [...new Set([...(state.prebattle?.excludedOfficerIds ?? []), ...excludedOfficerIds])],
+        ledger: battle.economyLedger ?? state.prebattle?.ledger ?? { preTotal: { troops: 0, gold: 0, food: 0 }, cityVault: { troops: 0, gold: 0, food: 0 }, carried: { troops: 0, gold: 0, food: 0 }, inBattleConsumed: { troops: 0, gold: 0, food: 0 }, winnerRecoveredWounded: { troops: 0, gold: 0, food: 0 }, spoils: { troops: 0, gold: 0, food: 0 }, escapeLoss: { troops: 0, gold: 0, food: 0 }, postWinner: { troops: 0, gold: 0, food: 0 }, postLoserRetreated: { troops: 0, gold: 0, food: 0 }, conserved: false },
+        priorBattleSnapshot: JSON.parse(JSON.stringify(battle)),
+        expedition: { factionId: battle.attackerFactionId, sourceCityId: battle.sourceCityId, targetCityId: battle.targetCityId, commanderId: battle.units.find((unit) => unit.factionId === battle.attackerFactionId && unit.officerId)?.officerId ?? '', officerIds: [] },
+      };
+      state.battle = null; state.phase = 'prebattle'; state.prebattle = prep;
+      return { settled: true, events: [event(state, 'event-siege-wave-ready', { targetCityId: target.id, waveIndex: prep.waveIndex, excludedOfficerIds: prep.excludedOfficerIds })] };
+    }
+  }
   if (attackerWon || defenderWon) {
     const settled = settle(state, attackerWon && !defenderWon); return { settled: true, events: settled.events };
   }
@@ -915,9 +1024,14 @@ function retreatPlan(state: State, command: Extract<Command, { type: 'battleRetr
   }
   if (battle.activeFactionId === battle.attackerFactionId) {
     if (!livingUnits(battle, battle.attackerFactionId).length) return { reason: 'no attacking unit' } as const;
-    return { defenderRetreatId: undefined } as const;
+    const retreatId = command.targetCityId ?? battle.sourceCityId;
+    return connectedFriendlyRoute(state, battle.sourceCityId, retreatId, battle.attackerFactionId)
+      ? { defenderRetreatId: undefined, attackerRetreatId: retreatId } as const : { reason: 'no retreat route' } as const;
   }
-  const retreat = battle.activeFactionId === battle.defenderFactionId ? adjacentFriendlyCity(state, battle.targetCityId, battle.defenderFactionId) : undefined;
+  const defaultRetreat = adjacentFriendlyCity(state, battle.targetCityId, battle.defenderFactionId);
+  const requestedRetreat = command.targetCityId ? state.cities.find((city) => city.id === command.targetCityId) : defaultRetreat;
+  const retreat = battle.activeFactionId === battle.defenderFactionId && requestedRetreat
+    && connectedFriendlyRoute(state, battle.targetCityId, requestedRetreat.id, battle.defenderFactionId) ? requestedRetreat : undefined;
   return retreat ? { defenderRetreatId: retreat.id } as const : { reason: 'no retreat route' } as const;
 }
 
@@ -1244,8 +1358,9 @@ function dispatchBattleCommandCore(state: State, command: Command): Transition {
       const garrisonUnit = next.battle!.units.find((unit) => unit.factionId === battle.defenderFactionId && !unit.officerId);
       destination.garrison = Math.min(10000, destination.garrison + (garrisonUnit?.troops ?? Math.max(0, target.garrison - 15)));
     }
-    const result = settle(next, !!plan.defenderRetreatId, plan.defenderRetreatId);
-    return transitionApplied(state, next, [event(state, 'event-battle-withdrawal', { factionId: battle.activeFactionId, defender: !!plan.defenderRetreatId }), ...result.events]);
+    const result = settle(next, !!plan.defenderRetreatId, plan.defenderRetreatId, 'attackerRetreatId' in plan ? plan.attackerRetreatId : undefined);
+    return transitionApplied(state, next, [event(state, 'event-battle-withdrawal', { factionId: battle.activeFactionId, defender: !!plan.defenderRetreatId,
+      targetCityId: plan.defenderRetreatId ?? ('attackerRetreatId' in plan ? plan.attackerRetreatId : undefined) }), ...result.events]);
   }
   if (command.type === 'battleEndTurn') {
     const next = battleDraft(state); if (!next.battle) return illegal(state, 'no battle'); next.battle.activeFactionId = next.battle.activeFactionId === next.battle.attackerFactionId ? (next.battle.defenderFactionId ?? next.battle.attackerFactionId) : next.battle.attackerFactionId;

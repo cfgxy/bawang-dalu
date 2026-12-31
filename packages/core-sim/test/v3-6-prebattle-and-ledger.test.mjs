@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, dispatchCommand, findConnectedFriendlyRetreatCities, validateStateInvariants } from '../dist/index.js';
+import { createGame, dispatchCommand, findConnectedFriendlyRetreatCities, settleBattle, validateStateInvariants } from '../dist/index.js';
 
 const game = (seed = 991) => createGame('modernized', seed, { scenarioId: 'national-campaign' });
 
@@ -40,4 +40,160 @@ test('friendly retreat BFS traverses connected friendly cities and stops at enem
   assert.ok(result.every((id) => state.cities.find((city) => city.id === id)?.factionId === factionId));
   assert.ok(!result.includes(origin.id));
   assert.deepEqual(result, [...result].sort((a, b) => a.localeCompare(b)).sort());
+});
+
+function siegeState(seed = 713) {
+  const state = game(seed);
+  const source = state.cities.find((city) => city.factionId === state.activeFactionId);
+  const edge = state.edges.filter((item) => (item.from === source.id || item.to === source.id)
+    && state.cities.find((city) => city.id === (item.from === source.id ? item.to : item.from))?.factionId
+      && state.cities.find((city) => city.id === (item.from === source.id ? item.to : item.from))?.factionId !== state.activeFactionId)
+    .sort((a, b) => {
+      const aId = a.from === source.id ? a.to : a.from, bId = b.from === source.id ? b.to : b.from;
+      return state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === bId).length
+        - state.officers.filter((officer) => officer.status === 'stationed' && officer.cityId === aId).length;
+    })[0];
+  const targetId = edge.from === source.id ? edge.to : edge.from;
+  const target = state.cities.find((city) => city.id === targetId);
+  target.defense = 20;
+  const commander = state.officers.find((officer) => officer.cityId === source.id && officer.status === 'stationed' && officer.troops > 0);
+  const opened = dispatchCommand(state, { type: 'openPrebattle', factionId: state.activeFactionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id, officerIds: [commander.id], supplyFood: 50 });
+  assert.equal(opened.outcome, 'applied');
+  const configured = dispatchCommand(opened.state, { type: 'updatePrebattle', carriedGold: 20, supplyFood: 50 });
+  const started = dispatchCommand(configured.state, { type: 'confirmPrebattle' });
+  assert.equal(started.outcome, 'applied');
+  return { state: started.state, source, target };
+}
+
+function assertConserved(ledger, label) {
+  assert.equal(ledger.conserved, true, JSON.stringify(ledger));
+  for (const resource of ['troops', 'gold', 'food']) {
+    assert.equal(ledger.postWinner[resource] + ledger.postLoserRetreated[resource] + ledger.escapeLoss[resource] + ledger.inBattleConsumed[resource], ledger.preTotal[resource], resource);
+  }
+  if (process.env.SLICE4B_LEDGER_REPORT) console.log(`LEDGER ${label} ${JSON.stringify({ preTotal: ledger.preTotal, postWinner: ledger.postWinner, postLoserRetreated: ledger.postLoserRetreated, escapeLoss: ledger.escapeLoss, inBattleConsumed: ledger.inBattleConsumed })}`);
+}
+
+function casualty(unit, wounded, killed = 0) {
+  unit.woundedTroops = wounded;
+  unit.killedTroops = killed;
+  unit.troops = Math.max(0, unit.initialTroops - wounded - killed);
+  unit.eliminated = unit.troops === 0;
+}
+
+test('siege attacker victory restores winner wounds and transfers vault/garrison and captured wounds once', () => {
+  const { state } = siegeState();
+  const attacker = state.battle.units.find((unit) => unit.factionId === state.battle.attackerFactionId);
+  const defender = state.battle.units.find((unit) => unit.factionId === state.battle.defenderFactionId && unit.officerId);
+  casualty(attacker, 12, 3); casualty(defender, 5, defender.initialTroops - 5); defender.fate = 'captured'; defender.eliminated = true; defender.troops = 0;
+  const settled = settleBattle(state, true);
+  const ledger = settled.events.find((item) => item.type === 'event-battle-settled').ledger;
+  assertConserved(ledger, 'attacker-victory');
+  assert.equal(ledger.winnerRecoveredWounded.troops, 12);
+  assert.equal(ledger.spoils.troops >= 19 + 5, true);
+  assert.equal(ledger.postWinner.gold, ledger.preTotal.gold);
+  assert.equal(settled.officers.find((officer) => officer.id === attacker.officerId).troops, attacker.troops + 12);
+});
+
+test('siege defender victory restores defender wounds and records attacker carried losses', () => {
+  const { state } = siegeState(714);
+  const attacker = state.battle.units.find((unit) => unit.factionId === state.battle.attackerFactionId);
+  const defender = state.battle.units.find((unit) => unit.factionId === state.battle.defenderFactionId && unit.officerId);
+  casualty(attacker, 9, 2);
+  const officer = state.officers.find((item) => item.id === defender.officerId);
+  const levelBonus = officer.level <= 5 ? officer.level * 80 : 400 + (officer.level - 5) * 40;
+  const cap = Math.floor(200 + 6 * officer.baseAttributes.command + levelBonus);
+  const oldInitial = defender.initialTroops, newInitial = cap + 54;
+  defender.initialTroops = newInitial; defender.maxTroops = newInitial; defender.troops = cap + 37; defender.woundedTroops = 13; defender.killedTroops = 4;
+  state.battle.economyLedger.preTotal.troops += newInitial - oldInitial;
+  state.battle.economyLedger.cityVault.troops += newInitial - oldInitial;
+  const targetGarrison = state.cities.find((city) => city.id === state.battle.targetCityId).garrison;
+  const settled = settleBattle(state, false);
+  const ledger = settled.events.find((item) => item.type === 'event-battle-settled').ledger;
+  assertConserved(ledger, 'defender-victory');
+  assert.equal(ledger.winnerRecoveredWounded.troops, 13);
+  assert.equal(ledger.escapeLoss.troops >= 9, true);
+  assert.equal(ledger.escapeLoss.gold, 20);
+  assert.equal(ledger.escapeLoss.food, 50);
+  assert.equal(settled.officers.find((item) => item.id === defender.officerId).troops, cap);
+  assert.equal(settled.cities.find((city) => city.id === state.battle.targetCityId).garrison, targetGarrison + 50);
+});
+
+test('prebattle retreat closes a no-loss ledger and isolated retreat is refused', () => {
+  const state = game(715);
+  const source = state.cities.find((city) => city.factionId === state.activeFactionId);
+  const route = state.edges.find((edge) => (edge.from === source.id || edge.to === source.id)
+    && state.cities.find((city) => city.id === (edge.from === source.id ? edge.to : edge.from))?.factionId
+    && state.cities.find((city) => city.id === (edge.from === source.id ? edge.to : edge.from))?.factionId !== state.activeFactionId);
+  const target = state.cities.find((city) => city.id === (route.from === source.id ? route.to : route.from));
+  const commander = state.officers.find((officer) => officer.cityId === source.id && officer.status === 'stationed' && officer.troops > 0);
+  const opened = dispatchCommand(state, { type: 'openPrebattle', factionId: state.activeFactionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id, officerIds: [commander.id] });
+  const retreat = dispatchCommand(opened.state, { type: 'retreatPrebattle', targetCityId: opened.state.prebattle.retreatCandidates[0] });
+  const ledger = retreat.eventLog.find((item) => item.type === 'event-battle-settled').ledger;
+  assertConserved(ledger, 'prebattle-retreat');
+  target.edges = [];
+  for (const edge of state.edges.filter((item) => item.from === target.id || item.to === target.id)) {
+    const other = edge.from === target.id ? edge.to : edge.from;
+    const city = state.cities.find((item) => item.id === other);
+    if (city?.factionId === target.factionId) city.edges = city.edges.filter((id) => id !== edge.id);
+  }
+  target.edges = [];
+  const isolated = dispatchCommand(state, { type: 'openPrebattle', factionId: state.activeFactionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id, officerIds: [commander.id] });
+  assert.equal(dispatchCommand(isolated.state, { type: 'retreatPrebattle' }).reason, '孤城无连通己方城池可撤退');
+  assert.ok(route);
+});
+
+test('battle retreat and isolated surrender settle with exact ledgers', () => {
+  const { state } = siegeState(716);
+  const retreat = dispatchCommand(state, { type: 'battleRetreat', targetCityId: state.battle.sourceCityId });
+  assert.equal(retreat.outcome, 'applied');
+  assertConserved(retreat.state.events.find((item) => item.type === 'event-battle-settled').ledger, 'battle-retreat');
+  const isolatedBattle = siegeState(719).state;
+  isolatedBattle.cities.find((city) => city.id === isolatedBattle.battle.sourceCityId).factionId = isolatedBattle.battle.defenderFactionId;
+  assert.equal(dispatchCommand(isolatedBattle, { type: 'battleRetreat' }).reason, 'no retreat route');
+  const surrenderState = game(717);
+  const source = surrenderState.cities.find((city) => city.factionId === surrenderState.activeFactionId);
+  const surrenderRoute = surrenderState.edges.find((edge) => (edge.from === source.id || edge.to === source.id)
+    && surrenderState.cities.find((city) => city.id === (edge.from === source.id ? edge.to : edge.from))?.factionId
+    && surrenderState.cities.find((city) => city.id === (edge.from === source.id ? edge.to : edge.from))?.factionId !== surrenderState.activeFactionId);
+  const target = surrenderState.cities.find((city) => city.id === (surrenderRoute.from === source.id ? surrenderRoute.to : surrenderRoute.from));
+  const commander = surrenderState.officers.find((officer) => officer.cityId === source.id && officer.status === 'stationed' && officer.troops > 0);
+  const opened = dispatchCommand(surrenderState, { type: 'openPrebattle', factionId: surrenderState.activeFactionId, sourceCityId: source.id, targetCityId: target.id, commanderId: commander.id, officerIds: [commander.id] });
+  target.edges = [];
+  const surrendered = dispatchCommand(opened.state, { type: 'surrenderPrebattle' });
+  assert.equal(surrendered.state.cities.find((city) => city.id === target.id).factionId, surrenderState.activeFactionId);
+  assertConserved(surrendered.eventLog.find((item) => item.type === 'event-battle-settled').ledger, 'surrender');
+});
+
+test('reserve wave retains attacker wounds, excludes defeated defenders, then settles cumulative ledger', () => {
+  const { state } = siegeState(718);
+  const target = state.cities.find((city) => city.id === state.battle.targetCityId);
+  const factionOfficers = state.officers.filter((officer) => officer.factionId === target.factionId && officer.status === 'stationed' && officer.troops > 0);
+  for (const officer of factionOfficers) if (officer.cityId !== target.id) {
+    state.cities.find((city) => city.id === officer.cityId).stationedOfficers = state.cities.find((city) => city.id === officer.cityId).stationedOfficers.filter((id) => id !== officer.id);
+    officer.cityId = target.id; target.stationedOfficers.push(officer.id);
+  }
+  const template = factionOfficers[0] ?? state.officers.find((officer) => officer.factionId === target.factionId);
+  while (target.stationedOfficers.length < 6) {
+    const officer = structuredClone(template);
+    officer.id = `reserve-test-${target.stationedOfficers.length}`; officer.name = `Reserve ${target.stationedOfficers.length}`;
+    officer.cityId = target.id; officer.expeditionUnitId = null; officer.captorFactionId = null; officer.status = 'stationed';
+    officer.troops = Math.min(100, officer.troopLimit); officer.equipmentIds = [];
+    state.officers.push(officer); target.stationedOfficers.push(officer.id);
+  }
+  assert.ok(target.stationedOfficers.length > 5);
+  const attacker = state.battle.units.find((unit) => unit.factionId === state.battle.attackerFactionId);
+  casualty(attacker, 17, 2);
+  const firstWaveIds = state.battle.units.filter((unit) => unit.factionId === state.battle.defenderFactionId && unit.officerId).map((unit) => unit.officerId);
+  for (const unit of state.battle.units.filter((item) => item.factionId === state.battle.defenderFactionId)) {
+    unit.woundedTroops = 3; unit.killedTroops = unit.initialTroops - 3; unit.troops = 0; unit.eliminated = true; unit.fate = 'routed';
+  }
+  const waved = dispatchCommand(state, { type: 'battleWait', unitId: attacker.id });
+  assert.equal(waved.state.phase, 'prebattle');
+  assert.equal(waved.state.prebattle.mode, 'wave');
+  assert.ok(firstWaveIds.every((id) => waved.state.prebattle.excludedOfficerIds.includes(id)));
+  const confirming = dispatchCommand(waved.state, { type: 'confirmPrebattle' });
+  const carriedAttacker = confirming.state.battle.units.find((unit) => unit.id === attacker.id);
+  assert.equal(carriedAttacker.woundedTroops, 17);
+  const final = settleBattle(confirming.state, true);
+  assertConserved(final.events.find((item) => item.type === 'event-battle-settled').ledger, 'multi-wave');
 });

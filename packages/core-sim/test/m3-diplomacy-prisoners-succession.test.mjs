@@ -266,8 +266,8 @@ test('elimination on the last turn rolls the month, resets quota and ticks survi
   const battle = approach.phase === 'prebattle' ? apply(approach, { type: 'confirmPrebattle' }).state : approach;
   // Model loss of the now-empty base before the expedition returns.
   city(battle, sourceId).factionId = player;
-  const result = apply(battle, { type: 'battleRetreat' });
-  const next = result.state;
+  const next = settleBattle(battle, false);
+  const result = { state: next, eventLog: next.events };
   assert.ok(has(result, 'event-faction-eliminated'));
   assert.equal(officer(next, rulerId).status, 'captured');
   assert.equal(faction(next, weak).ended, true);

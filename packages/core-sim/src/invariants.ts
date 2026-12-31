@@ -132,6 +132,16 @@ export function validateStateInvariants(state: State) {
     }
   }
   if (state.battle) {
+    const ledger = state.battle.economyLedger;
+    if (ledger) {
+      for (const [sectionName, section] of Object.entries({ preTotal: ledger.preTotal, cityVault: ledger.cityVault, carried: ledger.carried,
+        inBattleConsumed: ledger.inBattleConsumed, winnerRecoveredWounded: ledger.winnerRecoveredWounded, spoils: ledger.spoils,
+        escapeLoss: ledger.escapeLoss, postWinner: ledger.postWinner, postLoserRetreated: ledger.postLoserRetreated })) {
+        for (const [resource, value] of Object.entries(section)) if (!nonNegativeInteger(value)) errors.push(`invalid battle economy ledger ${sectionName}.${resource}`);
+      }
+      if (ledger.conserved && !(['troops', 'gold', 'food'] as const).every((resource) => ledger.postWinner[resource] + ledger.postLoserRetreated[resource]
+        + ledger.escapeLoss[resource] + ledger.inBattleConsumed[resource] === ledger.preTotal[resource])) errors.push('battle economy ledger conservation mismatch');
+    }
     const unitOfficers = new Set<string>();
     const tileKeys = new Set<string>();
     const { width, height } = state.battle;
@@ -227,7 +237,14 @@ export function validateStateInvariants(state: State) {
   if (state.prebattle) {
     const p = state.prebattle;
     if (p.selectedOfficerIds.length > 5 || p.isIsolatedCity !== (p.retreatCandidates.length === 0)) errors.push('invalid prebattle preparation');
-    if (p.ledger?.conserved !== true) errors.push('invalid prebattle ledger');
+    if (p.mode !== 'wave' && p.ledger?.conserved !== true) errors.push('invalid prebattle ledger');
+    if (p.ledger && !(['troops', 'gold', 'food'] as const).every((resource) => p.ledger.postWinner[resource] + p.ledger.postLoserRetreated[resource]
+      + p.ledger.escapeLoss[resource] + p.ledger.inBattleConsumed[resource] === p.ledger.preTotal[resource])) errors.push('prebattle economy ledger conservation mismatch');
+    if (p.ledger) for (const [sectionName, section] of Object.entries({ preTotal: p.ledger.preTotal, cityVault: p.ledger.cityVault, carried: p.ledger.carried,
+      inBattleConsumed: p.ledger.inBattleConsumed, winnerRecoveredWounded: p.ledger.winnerRecoveredWounded, spoils: p.ledger.spoils,
+      escapeLoss: p.ledger.escapeLoss, postWinner: p.ledger.postWinner, postLoserRetreated: p.ledger.postLoserRetreated })) {
+      for (const [resource, value] of Object.entries(section)) if (!nonNegativeInteger(value)) errors.push(`invalid prebattle economy ledger ${sectionName}.${resource}`);
+    }
   }
   if (cities.size === 0) errors.push('no cities');
   for (const officer of state.officers) if (officer.actedStrategicThisTurn !== undefined && typeof officer.actedStrategicThisTurn !== 'boolean') errors.push(`invalid strategic action marker ${officer.id}`);
