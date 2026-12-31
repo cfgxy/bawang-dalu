@@ -24,6 +24,7 @@
 .dashboard-alerts, .dashboard-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 
 .dashboard-grid:has(.officer-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dashboard-tabs button { white-space: nowrap; }
 .dashboard-card, .officer-card, .officer-card > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .codex-entry, .codex-entry > *, .codex-entry small { min-width: 0; overflow-wrap: anywhere; }
 

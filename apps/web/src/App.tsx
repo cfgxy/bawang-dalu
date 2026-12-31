@@ -43,9 +43,9 @@ const eventCues: Record<string, SoundCue> = {
 type CommandsProps = { session: Session; onCommand: (command: Command) => void; onAi: (scope: AiScope) => void };
 type Drawer = 'load' | 'dashboard' | 'tutorial' | 'help' | 'codex';
 
-function Layout({ stage, panel, panelOpen = false, activeDock = null, cityCardCollapsed = false }: { stage: ReactNode; panel: ReactNode; panelOpen?: boolean; activeDock?: string | null; cityCardCollapsed?: boolean }) {
+function Layout({ stage, panel, panelOpen = false, activeDock = null, cityCardCollapsed = false, panelHidden = false }: { stage: ReactNode; panel: ReactNode; panelOpen?: boolean; activeDock?: string | null; cityCardCollapsed?: boolean; panelHidden?: boolean }) {
   return <div className="layout"><section className="stage" aria-label="地图">{stage}</section>
-    <aside className="inspector" data-testid="inspector-panel" data-open={panelOpen} data-city-collapsed={cityCardCollapsed} data-active-dock={activeDock ?? 'none'} aria-label="命令与详情" tabIndex={0}>{panel}</aside></div>;
+    <aside className={`inspector${panelHidden ? ' is-hidden' : ''}`} data-testid="inspector-panel" data-open={panelOpen} data-city-collapsed={cityCardCollapsed} data-active-dock={activeDock ?? 'none'} aria-label="命令与详情" tabIndex={0} hidden={panelHidden}>{panel}</aside></div>;
 }
 
 function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlement, manualAi, onManualAi, result, onResultDismiss, onReselect, news, onDismissNews, overlayOpen, onOpenChronicle, focus, onClearFocus, initialDock, restoredTarget, onConsumeRestoredTarget, prebattlePending, pendingId, onResumePrebattle, onOpenDashboard, onOpenCodex, ...props }: CommandsProps & {
@@ -106,7 +106,7 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
       {(['domestic', 'personnel', 'military', 'diplomacy', 'intel'] as const).map((key) => <button ref={(node) => { dockButtons.current[key] = node; }} type="button" key={key} data-testid={`dock-${key}`} aria-expanded={activeDock === key} aria-pressed={activeDock === key} onClick={() => setActiveDock(key)}>{({ domestic: '内政', personnel: '人事', military: '军事', diplomacy: '外交', intel: '情报' })[key]}</button>)}
       <div className="dock-end" data-testid="end-turn"><button type="button" data-testid="action-end-turn" disabled={Boolean(ending) || state.phase === 'prebattle'} onClick={() => props.onCommand({ type: 'endFactionTurn', factionId: state.activeFactionId })}>结束</button></div>
     </nav>
-  </>} panel={<>
+  </>} panelHidden={Boolean(prebattlePending)} panel={<>
     {!prebattlePending && <StrategicPanel {...props} city={city} activeDock={activeDock} summaryHostRef={setSummaryHost} briefing={briefing} briefingRef={briefingRef} manualAi={manualAi} onManualAi={onManualAi} cityCardCollapsed={cityCardCollapsed} onToggleCityCard={() => setCityCardCollapsed((value) => !value)} onClose={() => { const old = activeDock; setActiveDock(null); if (old) dockButtons.current[old]?.focus(); }} onOpenDashboard={onOpenDashboard} onOpenCodex={onOpenCodex} restoredTarget={restoredTarget} onConsumeRestoredTarget={onConsumeRestoredTarget} />}
   </>} panelOpen={activeDock !== null} activeDock={activeDock} cityCardCollapsed={cityCardCollapsed} />;
 }

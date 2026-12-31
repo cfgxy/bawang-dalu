@@ -59,6 +59,16 @@ for (const browserName of process.env.PLAYWRIGHT_BROWSER ? [process.env.PLAYWRIG
         await game.click('officer-detail-close');
         await game.page.locator('.map-art').hover({ position: { x: 1, y: 100 } });
 
+        await game.city('city-001');
+        await game.openAction('personnel', 'stationed-officers');
+        const stationedOfficer = game.page.locator('[data-testid^="roster-officer-"]').first();
+        await stationedOfficer.click();
+        await game.get('officer-detail-card').waitFor({ state: 'visible' });
+        assert.equal(await game.get('officer-detail-close').count(), 0);
+        await game.click('strategic-back');
+        await game.get('strategic-action').waitFor({ state: 'visible' });
+        await game.click('btn-dock-close');
+
         const rosterHover = await hoverCity(game, 'city-002');
         const rosterCount = game.state.officers.filter(({ cityId }) => cityId === 'city-002').length;
         await assertLoaded(rosterHover.locator('img.officer-portrait'), rosterCount);

@@ -71,6 +71,7 @@
 .shell:not(:has(.tactical-art)) .stage-heading, .shell:not(:has(.tactical-art)) .stage-key, .shell:not(:has(.tactical-art)) .map-grammar, .shell:not(:has(.tactical-art)) .settlement-banner { display: none; }
 .shell:not(:has(.tactical-art)) .stage .map-art { position: absolute; inset: 0; min-height: 0; margin: 0; border: 0; border-radius: 0; }
 .shell:not(:has(.tactical-art)) .inspector { position: absolute; z-index: 8; top: 60px; left: 10px; width: min(268px, 25vw); max-height: min(165px, 24vh); padding: 6px; overflow: auto; }
+.shell:not(:has(.tactical-art)) .inspector.is-hidden { display: none; }
 .shell:not(:has(.tactical-art)) .inspector[data-open=true] { z-index: 25; top: auto; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: min(45vh, 420px); padding: 0 8px 8px; }
 .shell:not(:has(.tactical-art)) .inspector[data-open=true] { grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; overflow: hidden; }
 .shell:not(:has(.tactical-art)) .inspector[data-open=true]:has([data-testid="strategic-submenu"]) { width: min(640px, calc(100vw - 32px)); max-height: min(52vh, 460px); }
@@ -83,9 +84,9 @@
 .strategic-action-footer > button { min-height: 44px; }
 .city-readonly-summary { min-width: 0; overflow-wrap: anywhere; }
 .levy-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; min-width: 0; box-sizing: border-box; }
-.levy-preview > div { min-width: 0; overflow-wrap: anywhere; }
+.levy-preview > div { min-width: 0; padding: 4px 6px; border: 1px solid var(--palette-15); border-radius: 4px; overflow-wrap: anywhere; }
 .inspector:has([data-testid="strategic-action"]) { grid-template-rows: auto minmax(0, 1fr) auto; }
-.inspector:has([data-testid="strategic-action"]) > .strategic-action-body { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.inspector:has([data-testid="strategic-action"]) > .strategic-action-body { display: grid; align-content: start; gap: 8px; padding: 4px 2px; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .inspector-sticky-header { position: static; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin: 0 -8px 2px; padding: 4px 8px; border-bottom: 1px solid var(--bronze); background: var(--jade-850); }
 .inspector-sticky-header .drawer-close { flex: 0 0 auto; min-width: 78px; min-height: 36px; }
 .inspector:has(> .inspector-sticky-header) .city-overview > .panel-heading { margin-top: 14px; }

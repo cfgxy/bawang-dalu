@@ -69,6 +69,11 @@ test(`v3.7 AI passive defense pending resume defend and retreat (${browser})`, {
     const defenders = await game.get('prebattle-roster').innerText().catch(() => game.get('prebattle-staging').innerText());
     assert.ok(expectedDefenders.length > 0 && expectedDefenders.every((name) => defenders.includes(name)), `defending officers must be the city-001 roster: ${expectedDefenders}`);
     assert.doesNotMatch(defenders, /officer-055|officer-056|officer-057/, 'attacking city-022 officers must not appear in the defense roster');
+    if (browser === 'chromium') {
+      await game.page.setViewportSize({ width: 360, height: 780 });
+      await capture(game.page, '07-mobile-360-prebattle-defense-ai.png', 360, 780);
+      await game.page.setViewportSize(SMALL);
+    }
     await game.page.keyboard.press('Escape');
     await game.get('prebattle-pending').waitFor({ state: 'visible' });
     const pending = await game.attr('prebattle-pending', 'data-pending-id');
@@ -77,7 +82,8 @@ test(`v3.7 AI passive defense pending resume defend and retreat (${browser})`, {
     assert.equal(await game.digest(), digest);
     if (browser === 'chromium') {
       await game.page.setViewportSize({ width: 360, height: 780 });
-      await capture(game.page, '07-mobile-360-prebattle-defense-ai.png', 360, 780);
+      assert.equal(await game.page.locator('.inspector:visible').count(), 0);
+      await capture(game.page, '07b-mobile-360-prebattle-pending.png', 360, 780);
       await game.page.setViewportSize(SMALL);
     }
     await game.click('prebattle-resume');
@@ -128,6 +134,12 @@ test(`v3.7 multilevel strategic orders and readonly city (${browser})`, { timeou
     assert.equal(await game.get('action-levy-troops').isDisabled(), true);
     await game.page.setViewportSize({ width: 360, height: 780 });
     await capture(game.page, '03-mobile-360-l3-levy-2x2.png', 360, 780);
+    const levyGap = await game.page.evaluate(() => {
+      const input = document.querySelector('[data-testid="levy-amount"]')?.getBoundingClientRect();
+      const preview = document.querySelector('[data-testid="levy-preview"]')?.getBoundingClientRect();
+      return input && preview ? preview.top - input.bottom : null;
+    });
+    assert.ok(levyGap > 0, `levy input and preview need a positive gap, got ${levyGap}`);
     await game.page.setViewportSize(SMALL);
     await game.openAction('military', 'transport');
     assert.ok(await game.get('transport-target').locator('option').count() > 1);
@@ -252,18 +264,29 @@ test(`v3.7 four viewport overflow and surface audit (${browser})`, { timeout: 18
     await game.openAction('personnel', 'stationed-officers');
     await game.page.getByTestId(`roster-officer-${jiaxu.id}`).click();
     await game.get('officer-detail-card').waitFor({ state: 'visible' });
+    await game.page.waitForFunction(() => { const img = document.querySelector('[data-testid="officer-detail-portrait"] img'); return img?.complete && img.naturalWidth > 0; });
+    assert.equal(await game.get('officer-detail-close').count(), 0);
     await capture(game.page, '04-mobile-360-officer-jiaxu.png', 360, 780);
-    await game.get('officer-detail-close').click();
+    await game.page.locator('.officer-stats').scrollIntoViewIfNeeded();
+    await capture(game.page, '04b-mobile-360-officer-jiaxu-stats.png', 360, 780);
+    await game.click('strategic-back');
     await game.click('btn-dock-close');
     await game.page.setViewportSize(SMALL);
     await game.click('btn-dashboard');
     await game.click('dashboard-tab-officers');
     await game.page.setViewportSize({ width: 360, height: 780 });
+    const dashboardTabLines = await game.page.locator('[data-testid^="dashboard-tab-"]').evaluateAll((buttons) => buttons.map((button) => button.getClientRects().length));
+    assert.deepEqual(dashboardTabLines, [1, 1, 1]);
+    await game.page.locator('.dialog-body').evaluate((body) => { body.scrollTop = body.scrollHeight; });
     await capture(game.page, '05-mobile-360-dashboard-officers.png', 360, 780);
     await game.click('btn-close-dashboard');
     await game.city('city-001');
-    await game.openAction('domestic', 'develop-farm');
+    await game.click('dock-domestic');
+    await game.page.setViewportSize({ width: 360, height: 780 });
+    await game.get('strategic-submenu').waitFor({ state: 'visible' });
+    assert.equal(await game.attr('strategic-submenu', 'data-category'), 'domestic');
     await capture(game.page, '01-mobile-360-l2-domestic.png', 360, 780);
+    await game.openAction('domestic', 'develop-farm');
     await game.page.setViewportSize({ width: 844, height: 390 });
     await game.openAction('military', 'expedition');
     await capture(game.page, '08-landscape-844-l3-expedition.png', 844, 390);
@@ -276,14 +299,21 @@ test(`v3.7 four viewport overflow and surface audit (${browser})`, { timeout: 18
 
 test(`v3.7 proof PNG unique checks (${browser})`, async (t) => {
   if (browser !== 'chromium' || !proofDir) return;
-  const names = ['01-mobile-360-l2-domestic.png', '02-mobile-360-l3-expedition-enemy.png', '03-mobile-360-l3-levy-2x2.png', '04-mobile-360-officer-jiaxu.png', '05-mobile-360-dashboard-officers.png', '06-mobile-360-prebattle-active-enemy.png', '07-mobile-360-prebattle-defense-ai.png', '08-landscape-844-l3-expedition.png', '09-desktop-1280-l2-and-orders-help.png', '10-mobile-360-tactical-battle.png'];
+  const dimensions = new Map([
+    ['01-mobile-360-l2-domestic.png', '360x780'], ['02-mobile-360-l3-expedition-enemy.png', '360x780'], ['03-mobile-360-l3-levy-2x2.png', '360x780'],
+    ['04-mobile-360-officer-jiaxu.png', '360x780'], ['04b-mobile-360-officer-jiaxu-stats.png', '360x780'], ['05-mobile-360-dashboard-officers.png', '360x780'],
+    ['06-mobile-360-prebattle-active-enemy.png', '360x780'], ['07-mobile-360-prebattle-defense-ai.png', '360x780'], ['07b-mobile-360-prebattle-pending.png', '360x780'],
+    ['08-landscape-844-l3-expedition.png', '844x390'], ['09-desktop-1280-l2-and-orders-help.png', '1280x720'], ['10-mobile-360-tactical-battle.png', '360x780'],
+  ]);
+  const names = [...dimensions.keys()];
   const files = [];
   for (const name of names) {
     const bytes = await readFile(join(proofDir, name));
     const info = { name, size: (await stat(join(proofDir, name))).size, dimensions: `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`, sha256: createHash('sha256').update(bytes).digest('hex') };
     assert.ok(info.size > 10_000);
+    assert.equal(info.dimensions, dimensions.get(name));
     files.push(info);
   }
-  assert.equal(new Set(files.map((item) => item.sha256)).size, 10);
+  assert.equal(new Set(files.map((item) => item.sha256)).size, 12);
   t.diagnostic(JSON.stringify(files));
 });
