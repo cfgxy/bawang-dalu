@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseBattleAiCommand, chooseStrategicAiCommand, createGame, getFactionAiPersonality, runGame } from '../dist/index.js';
+import { chooseBattleAiCommand, chooseNationalCommand, chooseStrategicAiCommand, createGame, getFactionAiPersonality, runGame } from '../dist/index.js';
 const chooseAiCommand = (state, difficulty = 'advanced') => state.phase === 'battle'
   ? chooseBattleAiCommand(state, difficulty) : state.phase === 'prebattle' ? { type: 'confirmPrebattle' } : chooseStrategicAiCommand(state, state.activeFactionId, difficulty);
 
@@ -70,9 +70,26 @@ test('opening six month AI launches never originate from an empty source', () =>
 });
 
 test('truce cooldown is six event-month boundaries', () => {
-  const proposals = [];
-  runGame('modernized', 7, 36, 10_000, (state) => chooseAiCommand(state, 'advanced'), (result) => {
-    for (const event of result.eventLog) if (event.type === 'event-truce-agreed') proposals.push({ pair: [event.factionId, event.targetFactionId].sort().join(':'), boundary: result.state.events.filter((item) => item.type === 'event-month-open').length });
-  }, { scenarioId: 'national-campaign', aiDifficulty: 'advanced' });
-  assert.ok(proposals.length > 0);
+  let fixture;
+  runGame('modernized', 7, 36, 10_000, (state) => {
+    const command = chooseAiCommand(state, 'advanced');
+    if (!fixture && command.type === 'proposeTruce') fixture = { state: structuredClone(state), command };
+    return command;
+  }, () => {}, { scenarioId: 'national-campaign', aiDifficulty: 'advanced' });
+  assert.ok(fixture, 'simulation must provide a real multi-front truce candidate');
+  const { state: afterFailure, command } = fixture;
+  afterFailure.events.push({ type: 'event-legal-attempt-failed', step: afterFailure.step, command: 'proposeTruce',
+    factionId: command.factionId, targetFactionId: command.targetFactionId });
+  const withBoundaries = (count) => {
+    const state = structuredClone(afterFailure);
+    state.events.push(...Array.from({ length: count }, (_, index) => ({ type: 'event-month-open', step: state.step + index + 1, month: state.month })));
+    return state;
+  };
+  for (const boundaries of [0, 1, 5]) {
+    const next = chooseNationalCommand(withBoundaries(boundaries), command.factionId, 'advanced');
+    assert.notDeepEqual(next, command, `must suppress the same rival at ${boundaries} boundaries`);
+    assert.equal(next.type === 'proposeTruce' && next.targetFactionId === command.targetFactionId, false);
+  }
+  const allowed = chooseNationalCommand(withBoundaries(6), command.factionId, 'advanced');
+  assert.deepEqual(allowed, command, 'must allow the same rival truce again at six boundaries');
 });

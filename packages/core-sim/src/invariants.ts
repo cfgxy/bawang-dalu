@@ -236,10 +236,28 @@ export function validateStateInvariants(state: State) {
   } else if (!state.prebattle || state.prebattle.mode !== 'wave') {
     if (state.officers.some((officer) => officer.status === 'on-expedition')) errors.push('expedition without battle');
   } else {
-    const priorUnitIds = new Set((state.prebattle.priorBattleSnapshot?.units ?? [])
-      .map((unit) => unit.officerId).filter((id): id is string => Boolean(id)));
-    if (state.officers.some((officer) => officer.status === 'on-expedition' && !priorUnitIds.has(officer.id))) {
-      errors.push('orphan expedition without prior wave unit');
+    const prep = state.prebattle;
+    const prior = prep.priorBattleSnapshot;
+    if (!prior) errors.push('wave missing prior battle snapshot');
+    else {
+      if (prior.attackerFactionId !== prep.attackerFactionId || prior.defenderFactionId !== prep.defenderFactionId
+        || prior.sourceCityId !== prep.sourceCityId || prior.targetCityId !== prep.targetCityId) errors.push('wave prior battle snapshot mismatch');
+      for (const unit of prior.units) {
+        if (unit.factionId !== prep.attackerFactionId && unit.factionId !== prep.defenderFactionId && !(unit.factionId === null && !unit.officerId)) {
+          errors.push(`invalid prior wave unit faction ${unit.id}`);
+        }
+        if (unit.officerId !== null) {
+          const officer = officers.get(unit.officerId);
+          if (!officer || officer.factionId !== unit.factionId) errors.push(`prior wave officer ownership ${unit.officerId}`);
+          if (unit.fate === 'retreated' && (!officer || officer.status !== 'stationed' || officer.cityId !== unit.retreatCityId || officer.expeditionUnitId !== null)) {
+            errors.push(`prior wave retreat reciprocity ${unit.officerId}`);
+          }
+        }
+      }
+      for (const officer of state.officers) if (officer.status === 'on-expedition') {
+        const unit = prior.units.find((item) => item.officerId === officer.id && item.factionId === officer.factionId && item.fate !== 'retreated' && officer.expeditionUnitId === item.id);
+        if (!unit) errors.push(`orphan expedition without prior wave unit ${officer.id}`);
+      }
     }
   }
   if (state.phase === 'ended' !== state.ended) errors.push('ended phase mismatch');

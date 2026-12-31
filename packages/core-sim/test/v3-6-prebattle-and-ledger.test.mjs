@@ -196,7 +196,9 @@ test('battle retreat and isolated surrender settle with exact ledgers', () => {
   assert.equal(retreat.outcome, 'applied');
   assertConserved(retreat.state.events.find((item) => item.type === 'event-battle-settled').ledger, 'battle-retreat');
   const isolatedBattle = siegeState(719).state;
-  isolatedBattle.cities.find((city) => city.id === isolatedBattle.battle.sourceCityId).factionId = isolatedBattle.battle.defenderFactionId;
+  for (const city of isolatedBattle.cities) if (city.id !== isolatedBattle.battle.targetCityId
+    && city.factionId === isolatedBattle.battle.defenderFactionId) city.factionId = null;
+  isolatedBattle.battle.activeFactionId = isolatedBattle.battle.defenderFactionId;
   assert.equal(dispatchCommand(isolatedBattle, { type: 'battleRetreat' }).reason, 'no retreat route');
   const surrenderState = game(717);
   const source = surrenderState.cities.find((city) => city.factionId === surrenderState.activeFactionId);
@@ -248,6 +250,11 @@ test('reserve wave retains attacker wounds, excludes defeated defenders, then se
   const waved = dispatchCommand(state, { type: 'battleWait', unitId: attacker.id });
   assert.equal(waved.state.phase, 'prebattle');
   assert.equal(waved.state.prebattle.mode, 'wave');
+  const tamperedWave = structuredClone(waved.state);
+  const snapshotUnit = tamperedWave.prebattle.priorBattleSnapshot.units[0];
+  snapshotUnit.factionId = snapshotUnit.factionId === tamperedWave.prebattle.attackerFactionId
+    ? tamperedWave.prebattle.defenderFactionId : tamperedWave.prebattle.attackerFactionId;
+  assert.equal(validateStateInvariants(tamperedWave).valid, false);
   assert.ok(firstWaveIds.every((id) => waved.state.prebattle.excludedOfficerIds.includes(id)));
   const confirming = dispatchCommand(waved.state, { type: 'confirmPrebattle' });
   const carriedAttacker = confirming.state.battle.units.find((unit) => unit.id === attacker.id);

@@ -1047,23 +1047,30 @@ function retreatPlan(state: State, command: Extract<Command, { type: 'battleRetr
     if (battle.activeFactionId === battle.attackerFactionId) {
       const preferred = command.targetCityId ?? battle.sourceCityId;
       const retreat = state.cities.find((city) => city.id === preferred && connectedFriendlyRoute(state, battle.sourceCityId, city.id, battle.attackerFactionId))
+        ?? state.cities.find((city) => city.id === battle.sourceCityId && connectedFriendlyRoute(state, battle.sourceCityId, city.id, battle.attackerFactionId))
         ?? adjacentFriendlyCity(state, battle.sourceCityId, battle.attackerFactionId);
       return retreat ? { unitId: unit.id, retreatCityId: retreat.id, defenderRetreatId: undefined, attackerRetreatId: retreat.id } as const : { reason: 'no retreat route' } as const;
     }
-    const requested = command.targetCityId ? state.cities.find((city) => city.id === command.targetCityId) : adjacentFriendlyCity(state, battle.targetCityId, battle.defenderFactionId);
-    const retreat = requested && requested.id !== battle.targetCityId && connectedFriendlyRoute(state, battle.targetCityId, requested.id, battle.defenderFactionId) ? requested : undefined;
+    const requested = command.targetCityId ? state.cities.find((city) => city.id === command.targetCityId) : undefined;
+    const validRequested = requested && requested.id !== battle.targetCityId && connectedFriendlyRoute(state, battle.targetCityId, requested.id, battle.defenderFactionId) ? requested : undefined;
+    const fallback = adjacentFriendlyCity(state, battle.targetCityId, battle.defenderFactionId);
+    const retreat = validRequested ?? fallback;
     return retreat ? { unitId: unit.id, retreatCityId: retreat.id, defenderRetreatId: retreat.id } as const : { reason: 'no retreat route' } as const;
   }
   if (battle.activeFactionId === battle.attackerFactionId) {
     if (!livingUnits(battle, battle.attackerFactionId).length) return { reason: 'no attacking unit' } as const;
     const retreatId = command.targetCityId ?? battle.sourceCityId;
-    return connectedFriendlyRoute(state, battle.sourceCityId, retreatId, battle.attackerFactionId)
-      ? { defenderRetreatId: undefined, attackerRetreatId: retreatId } as const : { reason: 'no retreat route' } as const;
+    const requested = state.cities.find((city) => city.id === retreatId && connectedFriendlyRoute(state, battle.sourceCityId, city.id, battle.attackerFactionId));
+    const fallback = state.cities.find((city) => city.id === battle.sourceCityId && connectedFriendlyRoute(state, battle.sourceCityId, city.id, battle.attackerFactionId))
+      ?? adjacentFriendlyCity(state, battle.sourceCityId, battle.attackerFactionId);
+    const retreat = requested ?? fallback;
+    return retreat ? { defenderRetreatId: undefined, attackerRetreatId: retreat.id } as const : { reason: 'no retreat route' } as const;
   }
   const defaultRetreat = adjacentFriendlyCity(state, battle.targetCityId, battle.defenderFactionId);
   const requestedRetreat = command.targetCityId ? state.cities.find((city) => city.id === command.targetCityId) : defaultRetreat;
-  const retreat = battle.activeFactionId === battle.defenderFactionId && requestedRetreat && requestedRetreat.id !== battle.targetCityId
+  const validRequested = battle.activeFactionId === battle.defenderFactionId && requestedRetreat && requestedRetreat.id !== battle.targetCityId
     && connectedFriendlyRoute(state, battle.targetCityId, requestedRetreat.id, battle.defenderFactionId) ? requestedRetreat : undefined;
+  const retreat = battle.activeFactionId === battle.defenderFactionId ? (validRequested ?? defaultRetreat) : undefined;
   return retreat ? { defenderRetreatId: retreat.id } as const : { reason: 'no retreat route' } as const;
 }
 
