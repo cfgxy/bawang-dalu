@@ -44,7 +44,7 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss, onNextSte
   result: ResultSnapshot; onCommand: (command: Command) => void; onReselect: () => void; onDismiss: () => void; onNextStep: (dock: 'personnel' | 'military', action: 'recruit-officer' | 'expedition') => void;
 }) {
   useEffect(() => {
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); onDismiss(); } };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { if (document.querySelector('dialog[open]')) return; if (event.target instanceof Element && event.target.closest('select')) return; event.preventDefault(); event.stopImmediatePropagation(); onDismiss(); } };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [onDismiss]);

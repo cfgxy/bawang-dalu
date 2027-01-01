@@ -18,7 +18,8 @@
 .staging-officer { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 5px; border: 1px solid var(--palette-15); border-radius: 4px; }
 .staging-officer > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; text-align: left; }
 .staging-officer > button[aria-pressed=true] { border-color: var(--gold); }
-.staging-officer.is-reserve { opacity: .62; }
+.staging-officer.is-reserve { border-color: var(--palette-13); background: var(--palette-12); }
+.staging-officer.is-reserve .officer-portrait { opacity: .72; }
 .staging-officer.is-deployed { background: color-mix(in srgb, var(--gold) 10%, transparent); }
 .staging-check { flex: 0 0 auto; font-size: 20px; }
 .staging-status { flex: 0 0 auto; padding: 3px 5px; border: 1px solid var(--palette-15); border-radius: 3px; white-space: nowrap; }
@@ -48,7 +49,7 @@
 .staging-surrender-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; border: 1px solid var(--danger); border-radius: 4px; }
 .staging-surrender-confirm button { min-height: 44px; }
 @media (max-width: 900px) { .prebattle-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } .prebattle-staging { padding: 8px; } }
-@media (max-width: 767px) { .prebattle-staging { top: 52px; height: calc(100dvh - 52px); padding: 8px; } }
+@media (max-width: 767px) { .prebattle-staging { top: 52px; height: calc(100dvh - 52px); padding: 8px; } .staging-officer { gap: 4px; padding: 3px; } .staging-officer > button:first-child { gap: 4px; } }
 @media (max-width: 640px) { .prebattle-columns { height: auto; grid-template-columns: 1fr; } .staging-roster, .staging-deploy, .staging-positions { overflow: visible; } .staging-actions > button { flex: 1 1 140px; } }
 @media (min-width: 641px) { .prebattle-body { overflow: hidden; } }
 @media (min-width: 641px) and (max-width: 900px) { .prebattle-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } .prebattle-staging { padding: 8px; } }
