@@ -13,9 +13,18 @@
 .staging-roster, .staging-deploy, .staging-positions { display: grid; align-content: start; gap: 6px; padding: 8px; border: 1px solid var(--palette-15); border-radius: 5px; }
 .staging-roster, .staging-deploy, .staging-positions { min-height: 0; overflow-y: auto; }
 .staging-roster h2, .staging-deploy h2, .staging-positions h2 { margin: 0; font-size: 16px; }
+.staging-roster-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+.staging-roster-tools button { min-height: 40px; padding: 4px 7px; white-space: nowrap; }
 .staging-officer { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 5px; border: 1px solid var(--palette-15); border-radius: 4px; }
 .staging-officer > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; text-align: left; }
 .staging-officer > button[aria-pressed=true] { border-color: var(--gold); }
+.staging-officer.is-reserve { opacity: .62; }
+.staging-officer.is-deployed { background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.staging-check { flex: 0 0 auto; font-size: 20px; }
+.staging-status { flex: 0 0 auto; padding: 3px 5px; border: 1px solid var(--palette-15); border-radius: 3px; white-space: nowrap; }
+.staging-officer.is-deployed .staging-status { color: var(--friendly); border-color: var(--friendly); }
+.staging-officer.is-reserve .staging-status { color: var(--muted); }
+.staging-officer-actions[hidden], .staging-fields[hidden] { display: none; }
 .staging-officer small { display: block; color: var(--muted); font-size: 11px; }
 .staging-officer-actions { display: flex; gap: 3px; }
 .staging-officer-actions button { min-width: 36px; min-height: 36px; padding: 2px; }
@@ -29,6 +38,7 @@
 .position-grid span { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .position-roster { display: flex; flex-wrap: wrap; gap: 4px; }
 .position-roster button { min-height: 40px; }
+.staging-roster-tools strong { white-space: nowrap; }
 .staging-decision { display: grid; gap: 8px; outline: none; }
 .staging-actions { flex-wrap: wrap; }
 .staging-actions > button { min-height: 44px; min-width: 120px; }
