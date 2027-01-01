@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { previewCommandRepeatability } from '@bawang-dalu/core-sim';
 import type { Command, State } from '@bawang-dalu/core-sim';
 import { commandLabel } from './labels.js';
@@ -43,7 +44,7 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss, onNextSte
   result: ResultSnapshot; onCommand: (command: Command) => void; onReselect: () => void; onDismiss: () => void; onNextStep: (dock: 'personnel' | 'military', action: 'recruit-officer' | 'expedition') => void;
 }) {
   useEffect(() => {
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); onDismiss(); } };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { if (document.querySelector('dialog[open]')) return; if (event.target instanceof Element && event.target.closest('select')) return; event.preventDefault(); event.stopImmediatePropagation(); onDismiss(); } };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [onDismiss]);
@@ -66,7 +67,7 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss, onNextSte
   const nextStep = command.type === 'searchCity' && (foundOfficer || searchCityName) ? { label: '前往登庸在野', dock: 'personnel' as const, action: 'recruit-officer' as const }
     : command.type === 'recruitOfficer' ? { label: '继续登庸在野', dock: 'personnel' as const, action: 'recruit-officer' as const }
       : command.type === 'levyTroops' || command.type === 'refillCityTroops' ? { label: '前往出征攻城', dock: 'military' as const, action: 'expedition' as const } : null;
-  return <section className="result-card" data-testid="result-card" data-scene={category.id} data-step={step} aria-label="指令结果">
+  const card = <section className="result-card" data-testid="result-card" data-scene={category.id} data-step={step} aria-label="指令结果">
     <div className="result-art">{illustration(category.id)}{officer && <OfficerPortrait officer={officer} size={56} />}</div>
     <div className="result-copy"><div className="result-heading"><strong>{category.title} · {commandLabel(command.type)}</strong><button type="button" data-testid="result-dismiss" aria-label="收起结果" onClick={onDismiss}>收起</button></div>
       {searchEvent && <aside className="search-clue" data-testid="search-clue"><strong>寻访回报</strong><span>实付 {typeof searchEvent.paidGold === 'number' ? searchEvent.paidGold : 20} 金</span>{typeof searchEvent.refundGold === 'number' && searchEvent.refundGold > 0 && <span>返还 {searchEvent.refundGold} 金</span>}{searchCityName && <span>情报线索：{searchCityName} 尚有未访名士</span>}{typeof searchEvent.clueMessage === 'string' && <span>当前无可核线索</span>}</aside>}
@@ -82,4 +83,5 @@ export function ResultCard({ result, onCommand, onReselect, onDismiss, onNextSte
       {nextStep && <button type="button" data-testid="result-next-step" onClick={() => onNextStep(nextStep.dock, nextStep.action)}>{nextStep.label}</button>}
     </div>
   </section>;
+  return typeof document === 'undefined' ? card : createPortal(card, document.body);
 }

@@ -74,6 +74,8 @@ function StrategicScreen({ cityId, onCity, speed, settlement, onDismissSettlemen
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || overlayOpen) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (event.target instanceof Element && event.target.closest('select')) return;
       if (activeDock) return;
       if (result) { event.preventDefault(); onResultDismiss(); }
       else if (news) { event.preventDefault(); onDismissNews(); }
